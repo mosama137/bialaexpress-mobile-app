@@ -1,0 +1,357 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../features/splash/presentation/views/splash_screen.dart';
+import '../../features/onboarding/presentation/views/onboarding_screen.dart';
+import '../../features/auth/presentation/views/login_screen.dart';
+import '../../features/customer_layout/presentation/views/customer_layout_screen.dart';
+import '../../features/driver_home/presentation/views/driver_layout_screen.dart';
+import '../../features/customer_home/presentation/cubit/ads_cubit.dart';
+import '../../features/customer_home/presentation/cubit/home_cubit.dart';
+import '../../features/customer_home/presentation/views/home_screen.dart';
+import '../../features/customer_profile/presentation/views/profile_screen.dart';
+import '../../features/customer_profile/presentation/cubit/profile_cubit.dart';
+import '../../features/customer_history/presentation/views/history_screen.dart';
+import '../../features/customer_history/presentation/cubit/history_cubit.dart';
+import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart';
+import '../../features/customer_shipping/presentation/views/shipping_request_screen.dart';
+import '../../features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
+import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
+import '../../features/customer_shop/presentation/views/shop_category_screen.dart';
+import '../../features/customer_shop/presentation/views/shop_item_entry_screen.dart';
+import '../../features/customer_shop/presentation/views/shop_cart_screen.dart';
+import '../../features/customer_order_details/presentation/cubit/order_details_cubit.dart';
+import '../../features/customer_order_details/presentation/views/order_details_screen.dart';
+import '../../features/customer_pricing/presentation/cubit/pricing_cubit.dart';
+import '../../features/notifications/presentation/views/notifications_screen.dart';
+
+import '../../features/driver_home/presentation/cubit/driver_session_cubit.dart';
+import '../../features/driver_dashboard/presentation/views/driver_dashboard_screen.dart';
+import '../../features/driver_order_details/presentation/views/active_order_details_screen.dart';
+import '../../features/driver_order_details/presentation/views/order_completion_screen.dart';
+import '../../features/driver_earnings/presentation/views/driver_earnings_screen.dart';
+import '../../features/driver_earnings/presentation/cubit/driver_stats_cubit.dart';
+import '../../features/driver_profile/presentation/views/driver_profile_screen.dart';
+import '../../features/driver_profile/presentation/cubit/driver_profile_cubit.dart';
+
+import '../../features/maintenance/presentation/views/maintenance_screen.dart';
+
+import '../di/injection.dart';
+import '../network/maintenance_notifier.dart';
+import '../network/update_required_notifier.dart';
+import '../widgets/update_required_screen.dart';
+import '../services/storage_service.dart';
+
+final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'root',
+);
+
+final GoRouter appRouter = GoRouter(
+  navigatorKey: _rootNavigatorKey,
+  initialLocation: '/splash',
+  // Flipping maintenance on/off must re-run the redirect below immediately,
+  // not wait for the next navigation.
+  refreshListenable: Listenable.merge([
+    maintenanceNotifier,
+    updateRequiredNotifier,
+  ]),
+  redirect: (context, state) {
+    final location = state.uri.toString();
+    if (updateRequiredNotifier.value) {
+      return location == '/update-required' ? null : '/update-required';
+    }
+    if (location == '/update-required') return '/splash';
+
+    // 0. Maintenance beats everything: the backend 503s every /api/v1 route,
+    // so onboarding, login and every logged-in screen are equally useless.
+    if (maintenanceNotifier.isDown) {
+      if (location != '/maintenance') {
+        maintenanceNotifier.returnLocation = location;
+        return '/maintenance';
+      }
+      return null;
+    }
+    if (location == '/maintenance') {
+      final back = maintenanceNotifier.returnLocation ?? '/splash';
+      maintenanceNotifier.returnLocation = null;
+      // Fall through the normal guards below rather than returning `back`
+      // blind — the session may have expired during the outage, in which
+      // case those rules bounce this to /login as usual.
+      return back == '/maintenance' ? '/splash' : back;
+    }
+
+    final storage = getIt<StorageService>();
+    final isOnboardingCompleted = storage.isOnboardingCompleted();
+    final role = storage.getUserRole();
+    final isLoggedIn = role != null;
+
+    // 1. Enforce onboarding first
+    if (!isOnboardingCompleted) {
+      if (location != '/onboarding' && location != '/splash') {
+        return '/onboarding';
+      }
+      return null;
+    }
+
+    // 2. Enforce login if not logged in
+    if (!isLoggedIn) {
+      if (location != '/login' && location != '/splash') {
+        return '/login';
+      }
+      return null;
+    }
+
+    // 3. If logged in, redirect away from entry pages — NOT '/splash': it's
+    // meant to always show fully on cold start (its own timer moves on to
+    // '/onboarding' after 2.5s), so it must never be bounced away from
+    // immediately just because the user is already logged in.
+    if (location == '/login' || location == '/onboarding') {
+      if (role == 'customer') {
+        return '/customer/home';
+      } else if (role == 'driver') {
+        return '/driver/home';
+      }
+    }
+
+    return null;
+  },
+  routes: [
+    GoRoute(
+      path: '/update-required',
+      builder: (context, state) => const UpdateRequiredScreen(),
+    ),
+    // ── Splash Route ──────────────────────────────────────────────────────────
+    GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
+
+    // ── Maintenance Route ─────────────────────────────────────────────────────
+    GoRoute(
+      path: '/maintenance',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const MaintenanceScreen(),
+    ),
+
+    // ── Onboarding Route ──────────────────────────────────────────────────────
+    GoRoute(
+      path: '/onboarding',
+      builder: (context, state) => const OnboardingScreen(),
+    ),
+
+    // ── Login Route ───────────────────────────────────────────────────────────
+    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+
+    GoRoute(
+      path: '/customer/shipping_type',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const ShippingTypeSelectionScreen(),
+    ),
+
+    GoRoute(
+      path: '/customer/shipping_request',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final bool isOutside = state.extra as bool? ?? false;
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (context) => getIt<ShippingCubit>()..init(isOutside),
+            ),
+            BlocProvider.value(value: getIt<PricingCubit>()),
+          ],
+          child: ShippingRequestScreen(isOutsideType: isOutside),
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/customer/shop',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => BlocProvider.value(
+        value: getIt<ShopCubit>(),
+        child: const ShopCategoryScreen(),
+      ),
+    ),
+
+    GoRoute(
+      path: '/customer/shop/items',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final extra = state.extra;
+        final category = extra is ShopItemEntryArgs
+            ? extra.category
+            : extra as String? ?? 'اخرى';
+        final existingItems = extra is ShopItemEntryArgs
+            ? extra.existingItems
+            : null;
+        final existingPlaceName = extra is ShopItemEntryArgs
+            ? extra.existingPlaceName
+            : null;
+        return BlocProvider.value(
+          value: getIt<ShopCubit>(),
+          child: ShopItemEntryScreen(
+            category: category,
+            existingItems: existingItems,
+            existingPlaceName: existingPlaceName,
+          ),
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/customer/shop/cart',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: getIt<ShopCubit>()),
+          BlocProvider.value(value: getIt<PricingCubit>()),
+        ],
+        child: const ShopCartScreen(),
+      ),
+    ),
+
+    GoRoute(
+      path: '/notifications',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const NotificationsScreen(),
+    ),
+
+    GoRoute(
+      path: '/customer/order_details/:id',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        return BlocProvider(
+          create: (context) => getIt<OrderDetailsCubit>()..loadOrderDetails(id),
+          child: OrderDetailsScreen(orderId: id),
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/driver/order_details/:id',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        // Since it's outside the Shell, we must provide DriverSessionCubit here as well if we want to access it
+        // Or we can just use the globally available singleton instance.
+        return BlocProvider.value(
+          value: getIt<DriverSessionCubit>(),
+          child: ActiveOrderDetailsScreen(orderId: id),
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/driver/order_details/:id/complete',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        return BlocProvider.value(
+          value: getIt<DriverSessionCubit>(),
+          child: OrderCompletionScreen(orderId: id),
+        );
+      },
+    ),
+
+    // ── Customer Layout Shell Route ───────────────────────────────────────────
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) {
+        return CustomerLayoutScreen(navigationShell: navigationShell);
+      },
+      branches: [
+        // Home Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/customer',
+              redirect: (context, state) => '/customer/home',
+            ),
+            GoRoute(
+              path: '/customer/home',
+              builder: (context, state) => MultiBlocProvider(
+                providers: [
+                  BlocProvider(create: (context) => getIt<HomeCubit>()),
+                  BlocProvider(create: (context) => getIt<AdsCubit>()),
+                ],
+                child: const HomeScreen(),
+              ),
+              routes: const [],
+            ),
+          ],
+        ),
+        // History Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/customer/history',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<HistoryCubit>()..loadHistory(),
+                child: const HistoryScreen(),
+              ),
+            ),
+          ],
+        ),
+        // Profile Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/customer/profile',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<ProfileCubit>()..loadProfile(),
+                child: const ProfileScreen(),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+
+    // ── Driver Layout Shell Route ─────────────────────────────────────────────
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) {
+        return BlocProvider.value(
+          value: getIt<DriverSessionCubit>()..ensureStarted(),
+          child: DriverLayoutScreen(navigationShell: navigationShell),
+        );
+      },
+      branches: [
+        // Home Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/driver',
+              redirect: (context, state) => '/driver/home',
+            ),
+            GoRoute(
+              path: '/driver/home',
+              builder: (context, state) => const DriverDashboardScreen(),
+            ),
+          ],
+        ),
+        // Earnings Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/driver/earnings',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<DriverStatsCubit>()..loadStats(),
+                child: const DriverEarningsScreen(),
+              ),
+            ),
+          ],
+        ),
+        // Profile Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/driver/profile',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<DriverProfileCubit>()..loadProfile(),
+                child: const DriverProfileScreen(),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+);

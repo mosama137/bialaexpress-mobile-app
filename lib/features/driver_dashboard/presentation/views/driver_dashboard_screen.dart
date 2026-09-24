@@ -1,0 +1,707 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../driver_home/domain/entities/captain_order_entity.dart';
+import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
+import '../../../driver_home/presentation/cubit/driver_session_state.dart';
+
+class DriverDashboardScreen extends StatelessWidget {
+  const DriverDashboardScreen({super.key});
+
+  static Future<void> _confirmDeliver(BuildContext context) async {
+    final confirmed = await AppDialog.confirm(
+      context,
+      title: 'تأكيد تسليم الطلب',
+      message: 'هل أنت متأكد من إتمام تسليم هذا الطلب للعميل؟',
+      primaryLabel: 'تم التسليم',
+      secondaryLabel: 'تراجع',
+    );
+    if (confirmed != true || !context.mounted) return;
+    context.read<DriverSessionCubit>().completeActiveOrder();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.white,
+      child: SafeArea(
+        top: false,
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: BlocBuilder<DriverSessionCubit, DriverSessionState>(
+            builder: (context, state) {
+              if (state is DriverSessionInitial) {
+                return const Center(
+                  child: AppLoadingIndicator(),
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      'الرئيسية',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  _buildStatusCard(context, state),
+                  const SizedBox(height: 24),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Text(
+                      'فرص التوصيل الجديدة',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(child: _buildBody(context, state)),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, DriverSessionState state) {
+    final activeOrder = state.activeOrder;
+    if (activeOrder != null) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+        children: [_buildActiveOrderCard(context, activeOrder)],
+      );
+    }
+
+    if (state is! DriverSessionError && !state.isAvailable) {
+      return _buildMessage(
+        icon: Icons.power_settings_new_rounded,
+        title: 'أنت غير متاح حالياً',
+        subtitle: 'فعّل حالتك لاستقبال طلبات جديدة',
+      );
+    }
+
+    final offer = state.availableOffer;
+    return AppRefreshIndicator(
+      onRefresh: () =>
+          context.read<DriverSessionCubit>().refreshAvailableOrder(),
+      padding: state is DriverSessionError
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+      slivers: [
+        SliverList.list(children: [
+          if (state is DriverSessionError) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.error_outline_rounded,
+              title: state.message,
+              subtitle: 'اسحب للأسفل لإعادة المحاولة',
+            ),
+          ] else if (offer == null) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.inbox_rounded,
+              title: 'لا توجد فرص توصيل حالياً',
+              subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
+            ),
+          ] else
+            _buildOfferCard(
+              context,
+              offer,
+              isAccepting: state is DriverSessionReady && state.isAccepting,
+            ),
+        ]),
+      ],
+    );
+  }
+
+  Widget _buildMessage({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 64, color: AppColors.primary),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusCard(BuildContext context, DriverSessionState state) {
+    final bool isBusy = state.activeOrder != null;
+    final String statusText = isBusy
+        ? 'في اوردر'
+        : (state.isAvailable ? 'متاح' : 'غير متاح');
+    final Color statusColor = isBusy
+        ? AppColors.busy // Orange for busy
+        : (state.isAvailable ? AppColors.primary : AppColors.textSecondary);
+
+    return Container(
+      margin: const EdgeInsets.all(16.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.power_settings_new_rounded,
+                color: statusColor,
+                size: 24,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'الحالة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Text(
+                statusText,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: statusColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                value: isBusy ? true : state.isAvailable,
+                onChanged: isBusy
+                    ? null
+                    : (val) {
+                        context.read<DriverSessionCubit>().toggleAvailability();
+                      },
+                activeThumbColor: AppColors.white,
+                activeTrackColor: isBusy ? statusColor : AppColors.primary,
+                inactiveThumbColor: AppColors.white,
+                inactiveTrackColor: AppColors.textSecondary.withValues(
+                  alpha: 0.5,
+                ),
+                // Visually greyed out or colored orange if busy
+                trackColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.disabled)) {
+                    return isBusy
+                        ? statusColor.withValues(alpha: 0.5)
+                        : AppColors.textSecondary.withValues(alpha: 0.3);
+                  }
+                  if (states.contains(WidgetState.selected)) {
+                    return AppColors.primary;
+                  }
+                  return AppColors.textSecondary.withValues(alpha: 0.5);
+                }),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveOrderCard(BuildContext context, CaptainOrderEntity order) {
+    final isShopping = order.type == CaptainOrderType.shopping;
+    final badgeBgColor = isShopping
+        ? AppColors.primaryLightTint
+        : AppColors.border;
+    final badgeText = isShopping ? 'طلبات الكشك' : 'شحنات';
+    final iconData = isShopping
+        ? Icons.storefront_outlined
+        : Icons.local_shipping_outlined;
+    final iconColor = isShopping
+        ? AppColors.primaryDark
+        : AppColors.neutralDark;
+
+    return InkWell(
+      onTap: () => context.push('/driver/order_details/${order.id}'),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16.0),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.5),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${order.deliveryCost.toStringAsFixed(2)} ج.م',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const Text(
+                      'المكسب المتوقع',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBgColor,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: iconColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: badgeBgColor.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(iconData, color: iconColor, size: 20),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  order.formattedOrderId,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGlow,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'قيد التوصيل',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Icon(
+                  Icons.location_on_outlined,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'من: ${order.routeFrom}',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(
+                  Icons.person_outline,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'إلى: ${order.routeTo}',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            if (isShopping)
+              // Shopping orders must go through the collect-checklist + the
+              // delivery-confirmation page first — no direct-complete shortcut.
+              OutlinedButton(
+                onPressed: () => context.push('/driver/order_details/${order.id}'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 50),
+                  side: const BorderSide(color: AppColors.primary),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: const Text(
+                  'عرض تفاصيل الطلب',
+                  style: TextStyle(fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
+                ),
+              )
+            else
+              ElevatedButton(
+                onPressed: () => _confirmDeliver(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  minimumSize: const Size(double.infinity, 50),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'تم التسليم للمكتب',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.white,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfferCard(
+    BuildContext context,
+    CaptainOrderEntity order, {
+    required bool isAccepting,
+  }) {
+    final isShopping = order.type == CaptainOrderType.shopping;
+    final badgeBgColor = isShopping
+        ? AppColors.primaryLightTint
+        : AppColors.border;
+    final badgeText = isShopping ? 'طلبات الكشك' : 'شحنات';
+    final iconData = isShopping
+        ? Icons.storefront_outlined
+        : Icons.local_shipping_outlined;
+    final iconColor = isShopping
+        ? AppColors.primaryDark
+        : AppColors.neutralDark;
+
+    return InkWell(
+      onTap: () {
+        context.push('/driver/order_details/${order.id}');
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(16.0),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.inactive, width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header Row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.lock_outline, size: 16, color: AppColors.textSecondary),
+                        SizedBox(width: 4),
+                        Text(
+                          'يظهر بعد القبول',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Text(
+                      'المكسب المتوقع',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBgColor,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: iconColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: badgeBgColor.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(iconData, color: iconColor, size: 20),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            Text(
+              order.formattedOrderId,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Full route/receiver/shop details are revealed only after accept.
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text(
+                      'باقي تفاصيل الطلب تظهر بعد القبول',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Action Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: isAccepting
+                        ? null
+                        : () => context
+                              .read<DriverSessionCubit>()
+                              .declineCurrentOffer(),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      side: const BorderSide(
+                        color: AppColors.olive,
+                        width: 1,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text(
+                      'رفض',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.olive,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: isAccepting
+                        ? null
+                        : () async {
+                            final cubit = context.read<DriverSessionCubit>();
+                            await cubit.acceptCurrentOffer();
+                            if (context.mounted &&
+                                cubit.state.activeOrder?.id == order.id) {
+                              context.push('/driver/order_details/${order.id}');
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: isAccepting
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.white,
+                            ),
+                          )
+                        : const Text(
+                            'قبول',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              color: AppColors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

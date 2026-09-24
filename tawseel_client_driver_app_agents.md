@@ -1,0 +1,201 @@
+# Tawseel Client/Captain Agent Guide
+
+Source-reviewed 2026-09-20. This guide covers the customer/captain Flutter
+repository. Read [README.md](README.md) for setup, payload tables and release
+workflow behavior. Historical plans and source comments are context, not evidence
+that a feature still works that way.
+
+## Pending Updates
+
+Read [PENDING_UPDATES.md](PENDING_UPDATES.md) when the user asks to implement
+**Pharmacy Entry (`image_picker`)**. It records the agreed API/mobile file scope,
+migration-free JSON design, public image-storage choice, and verification plan.
+This is pending work, not shipped behavior or permission to deploy.
+
+## Scope And Safety
+
+- Inspect this repository's Git status before editing. Preserve unrelated changes, including work added during a review. Do not commit, push, fetch, dispatch releases or deploy without explicit authorization.
+- In this workspace, `../..` is the live API repository and `../admin-app` is the independent admin repository. The parent ignores `.related_apps`; a parent status/commit does not represent this app's worktree. Do not modify sibling/API files as an incidental app fix.
+- Keep documentation-only tasks documentation-only. Do not install dependencies, generate code or build in this app checkout or the live API root during such a task. Use an approved developer checkout for later app work.
+- Do not read or print `.env`, secrets, signing keys/certificates/profiles, production logs, embedded API keys, OTP values, tokens or reviewer credentials. Inspect configuration *usage* and secret names, not values. Never disable TLS verification to make an integration test pass.
+- Order creation, captain status, accept/reject/deliver, profile updates and deletion are real server mutations. Do not perform production smoke tests with customers, captains or reserved test identities without a separately approved arrangement.
+- Do not run or generate full test suites unless explicitly requested. Run only single targeted test files if needed.
+
+## Project Identity
+
+- App branding is 3alsaree3 Biala; Dart package is `tawseel`, version `1.0.1+3`. Both native application IDs are `com.express.biala`.
+- `pubspec.yaml` requires Dart `^3.11.5`; both release workflows select Flutter stable `3.41.9`. Use the lockfile, not an unreviewed dependency upgrade.
+- Android uses Flutter-provided SDK levels and Java/Kotlin target 17. The iOS deployment target is 15.0 and Runner is iPhone/portrait. Android and iOS runner/workflow files exist; there are no web/desktop runners. This does not establish store approval, tested iPad support or successful push delivery.
+- UI intent remains Arabic, RTL, light-only Material 3. `App` uses locale `ar_AE` and `ThemeMode.light`. Use the actual `AppColors` palette: primary `#8BC34A`, logo green `#90C14C`, existing neutral/error/busy colors. Cairo is bundled at `assets/fonts/Cairo-Variable.ttf`, not downloaded through Google Fonts.
+- Most Arabic copy lives directly in widgets; there is no current `core/l10n` catalog. Preserve LTR phone/OTP/numeric input inside RTL layouts, directional navigation, keyboard/large-text behavior and existing native-style refresh widgets.
+- Reuse `AppDialog`, `AppSnackbar`, `AppLoadingIndicator`, `AppRefreshIndicator`, `NetworkStateView`, cached/offline banners and the custom `core/widgets/shimmer.dart`. `lottie` is present; a third-party `shimmer` or `flutter_form_builder` package is not. Do not add packages just to satisfy the obsolete guide.
+
+## Source Map
+
+| Start here | Purpose |
+| --- | --- |
+| `lib/main.dart`, `lib/app.dart` | Boot order, Firebase timeout, configuration loading, profile/FCM restore and resume checks |
+| `lib/core/router/app_router.dart` | Splash/onboarding/login guards, update/maintenance redirects, two stateful tab shells |
+| `lib/core/di/injection.dart`, `register_module.dart`, `injection.config.dart` | DI bootstrap, platform services and generated registrations |
+| `lib/core/network/api_client.dart`, `api_endpoints.dart` | All API paths, app/Bearer headers, on-demand refresh and interceptors |
+| `lib/core/services/storage_service.dart`, `user_profile_service.dart`, `lib/core/storage/token_storage.dart` | Session metadata, profile write/read ordering and token storage |
+| `lib/core/services/fcm_service.dart`, `notification_store.dart` | Push/token lifecycle, display and per-user local inbox |
+| `lib/core/cache/cache_store.dart` | Timestamped SharedPreferences cache envelopes |
+| `lib/features/auth/` | Phone/OTP/complete-profile steps under one route-scoped Cubit |
+| `lib/features/customer_history/` | Shared client order repository/use cases and persisted creation detail |
+| `lib/features/customer_home/`, `customer_pricing/`, `customer_shipping/`, `customer_shop/` | Ads/recent activity, prices, shipping and grouped cart submission |
+| `lib/features/customer_order_details/` | Client detail lookup through the history endpoint |
+| `lib/features/driver_home/` | Captain order data layer, session state, active/completed/collection stores |
+| `lib/features/driver_dashboard/`, `driver_order_details/`, `driver_earnings/` | Availability/offers, collection/delivery screens, backend period statistics |
+| `lib/features/customer_profile/`, `driver_profile/` | Profile editors, logout and self-deletion cleanup |
+| `test/`, `.github/workflows/`, `android/`, `ios/` | Targeted coverage, release scripts and native configuration |
+
+The usual data flow is view -> Cubit -> use case -> repository -> data source.
+Use the existing local `Result<T>` (`Success`/`Failure`) and Arabic error mapping.
+Do not impose three empty layers on presentation-only features or claim strict
+domain purity: some entities import presentation models and have JSON helpers,
+and some views invoke services/use cases directly. Keep new changes focused.
+
+Cubit states use a mixture of sealed classes, Equatable and `copyWith`.
+`DriverSessionReady.copyWith` and history state copying are existing patterns,
+not prohibited conventions. Keep rendering separate from navigation/snackbar
+effects where the feature uses listeners, and guard late async results after
+close/session changes rather than assuming a widget remains mounted.
+
+## DI And Setup
+
+`main` loads the required bundled `.env` before its guarded Firebase attempt,
+awaits `configureDependencies()`, renders, then initializes FCM asynchronously.
+Missing configuration can therefore fail before rendering. Read the README's
+configuration table: `API_BASE_URL` defaults to the live API, `APP_TOKEN` is sent
+verbatim, and only the Android web-store fallback uses `PLAY_STORE_URL`.
+There is no current `.env.example` or configurable `APP_STORE_URL` consumer.
+
+In a configured, approved development checkout only:
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+```
+
+`RegisterModule` pre-resolves SharedPreferences. Data sources, repositories,
+shared services/stores, `ConnectivityCubit`, `ShopCubit`, `PricingCubit` and
+`DriverSessionCubit` are lazy singletons. Most use cases and screen Cubits are
+factories. Regenerate the checked-in `injection.config.dart` after changing
+annotations/constructors; the release workflows do not do this for you.
+Preserve `BlocProvider.value` ownership for singleton Cubits and their reset
+paths; disposing a route must not accidentally close shared state.
+
+## Auth And Accounts
+
+- `/auth/otp/request` and `/auth/otp/verify` send `clientType: "mobile"`. There is no password login. Request OTP has a 130-second receive timeout; other HTTP operations use 15-second connect/send/receive timeouts.
+- The phone/OTP/profile views share `AuthCubit` on `/login`. `HOME` accepts `USER` or `CAPTAIN`; `COMPLETE_PROFILE` keeps only a registration credential in memory until `/auth/register/complete` receives `registrationToken`, `fullName`, `address` and optional `fcmToken`.
+- Initial session keys are lowercase `accesstoken` / `refreshtoken`; refresh returns camelCase `accessToken` / `refreshToken`. Preserve that actual contract, including the existing parser's handling of both spellings.
+- Input validation is `^01[0-9]{9}$` for phones, six ASCII digits for OTPs, and trimmed 1-50 character name/address values in app registration/editors. Resend starts with a two-minute cooldown and can honor server `Retry-After`; account restrictions are not OTP-expiry errors.
+- Tokens live in secure storage. Profile/local role/onboarding/recipient drafts live in SharedPreferences. `StorageService.sessionGeneration` and `UserProfileService` serialize profile writes and fence old responses. Preserve those protections when touching address autofill or login/account switching.
+- Fresh captain login attempts to set availability false and sync FCM. A restored role is only a router hint; server authentication/authorization remains authoritative. There is no periodic session-refresh timer; authenticated 401s attempt refresh before local logout. Protected 403 `ACCOUNT_DISABLED` responses trigger local logout without refresh, so idle users discover restrictions on their next request.
+- Profile logout uses shared `ApiClient.logout()`: fence session requests and stop captain polling first, call `/auth/logout` best-effort within a three-second network budget, then clear local tokens/session and the active-order store. This is not a fixed delay or a total storage deadline. Server captain logout can unassign pending/in-progress orders. Do not equate logout with revoking issued JWTs.
+- Profile self-deletion calls `/auth/delete-user`. The current API marks the user soft-deleted, unverified and inactive; it is distinct from the admin captain-deletion endpoint and not a complete erasure of histories or local caches.
+- Logout no longer posts an empty `fcmToken` or a separate captain-status update; server `/auth/logout` owns that cleanup. Preserve session-generation fencing, serialized token writes and the rule that cleanup-only refreshed tokens are never persisted. Customer logout keeps the profile visible with a disabled spinner button rather than the initial-loading skeleton.
+- The API's 2026-09-20 reserved-test-identity OTP exception is server-owned. Do not add a client bypass, distribute credentials, or reuse historical Apple password/review instructions as the current login procedure.
+
+## Orders And Status
+
+Read the payload tables in [README.md](README.md#client-orders) and compare narrow
+API source paths before changing models: `../../src/modules/order/routes.ts`,
+its controllers/services, `../../src/utils/db.get.ts`, and client/captain routes.
+
+- All client orders use `POST /order/client`. Preserve `receiverAddress`, `ShippingType`, `ShipmentType`, `collectedPrice`, sender fields, decimal-string money and numeric item quantities. Shopping item names live under `items[].itemName`; don't substitute cart-internal `name` keys.
+- External shipping has a first Route Data card with route, pickup and dropoff dropdowns using the existing UI components. Read endpoints directly from `ShippingRoute`, not its combined label. Either location can swap direction at the same route price; submit the chosen pickup/dropoff as `from`/`to`. A different route resets recipient details and direction, but a swap or same-route reselection preserves recipient data. Keep the matching AppTour targets and internal address form intact.
+- Creation returns IDs/type, not a full order. `OrdersHistoryStore` seeds provisional detail from the form. Client history is paginated (`orders` plus `pagination`) and now includes rich shipping/shop data; older plans describing summary-only results are obsolete.
+- Home requests three recent orders; history requests 20 per page. Creation/cancellation/foreground FCM/app resume trigger the shared store's refresh stream. Details currently refetch only the first page of 20 and can fall back to stale local detail. There is no client single-order detail endpoint or customer delivery-confirmation action.
+- Pricing uses backend shopping-count tiers/internal prices/external routes. `PricingCubit` memoizes its first success for its lifetime. Promo preview is a GET with a JSON body and numeric `data.discount`; the UI submits its computed delivery fee. Coordinate fee/discount changes with the API/admin app instead of assuming the server reprices the request.
+- `PENDING` is cancellable, `IN_PROGRESS` is accepted, `IN_OFFICE` is active external shipping awaiting admin completion, and `COMPLETED`/`CANCELLED` are terminal in the client mapper. Unknown statuses are displayed raw. Do not invent `PICKED_UP` or persisted `ON_THE_WAY` steps.
+- `DriverSessionCubit.pollInterval` is 30 seconds despite stale 10-second comments. The normal idle/available poll fetches one offer; the busy poll checks the active assignment. The server returns `{captainId, order}` with nullable `order`, and uses `orderStatus`, `order_id`, `DeliveryCost` and nested `shoppingDetails.shops` for captain data.
+- `/captain/status` supports GET and POST with `currentStatus`. `/order/captain/accept`, `/reject`, `/delivered` and `/on-the-way` take no order ID and act on the current server assignment. Accept includes the accepted `orderId`; reconciliation must not assume a cached offer stayed assigned during the request.
+- Current API rejection attempts immediate reassignment; stale comments saying only an admin-panel timer can reassign are not the contract. Admin changes, logout and server workers also affect assignments. There are no sockets or continuously running mobile background workers here.
+- Shop collection posts the shop row's ID as `shopOrderId`, not its sequence, to `/order/captain/shop/status`. The UI additionally persists a local sequence checklist. `/on-the-way` only notifies the customer; delivery then completes shopping/internal shipping or moves external shipping to `IN_OFFICE`.
+- Captain earnings come from `/captain/stats` and `statsByPeriod`, not local completion snapshots. Ads use returned absolute image URLs; support uses the deliberately misspelled `/client/cusomer-service` route.
+
+## Caches And Push
+
+SharedPreferences caches are not a database or an offline write queue. History
+page 1 and captain stats use timestamped `CacheStore` envelopes and offline-only
+fallback after failed requests. Ads additionally restore/prefetch disk-cached
+images. `ConnectivityCubit` reflects connectivity interfaces, not reachability.
+Do not assume every mutation is disabled offline or that a network failure proves
+an order was cancelled. Orders, amounts and assignment remain server-owned.
+
+FCM subscribes to `all_users`; token sync occurs on login/restore/token refresh
+without blocking authentication. Foreground messages refresh customer lists,
+and notification payloads also enter the local inbox and display locally.
+Background handling persists through SharedPreferences without DI. Inbox entries
+are capped at 100 per user ID, with a separate anonymous bucket. It is not a
+server-synchronized inbox or an order deep-link router, and it does not refresh
+captain offers instead of polling.
+
+There are no notification-tap/terminated-launch routing handlers. For iOS, inspect
+`AppDelegate.swift`, `Info.plist` and `Runner.entitlements` together with Dart FCM:
+native foreground presentation and Dart local notifications coexist, background
+remote notifications and production APS are declared, but APNs waiting/retry
+code is commented out. Test real-device permission/registration, foreground,
+background and terminated delivery before claiming support. Do not inspect
+signing material or Firebase keys to infer a successful delivery test.
+
+## Review Hotspots
+
+These source-observed issues were not fixed by the documentation update:
+
+- Session isolation: `CacheStore` keys `history_orders` and `captain_stats`, `OrdersHistoryStore` and cart items lack consistent user scoping/cleanup. `StorageService.clearSession()` is not a complete private-data wipe. Home's three-row fetch also shares the history cache key with 20-row fetches.
+- Captain reconnect: `_onConnectivityChanged` cancels the polling timer when an available captain goes offline. `toggleAvailability` does not restart it after reconnect.
+- Captain recovery: two failed assignment reads, or failed delivery/collection actions, can release local active state without a confirmed server reassignment. The accept repository drops the returned order ID, and failed accept can resume a repeated `PENDING` offer as active.
+- Captain persistence: `ActiveOrderStore._encode` omits `collectedPrice` and `senderAddress`; restored shipping information is incomplete. Same-ID assignment checks do not refresh those fields.
+- Client details: page-2-or-later navigation is not backed by a matching detail fetch. Cached creation-time status is not current truth.
+- Shop-status request: `lib/features/customer_history/data/datasources/order_remote_datasource.dart:64` sends `shoppingOrderId` as a query parameter to `GET /client/shop/status`, but `../../src/modules/client/controllers/order.controller.ts:8` reads it from `req.body`. The query-only call is rejected with HTTP 400; do not document its app implementation as the server contract or confuse it with inline history data.
+- Maintenance: the app probes `/auth/refresh-token` with an empty body and treats non-503 as recovery. `../../src/modules/routesV1.ts` mounts auth before maintenance, so its 400 response is a false recovery signal. Neither `/health` nor the 204 app-check establishes maintenance readiness.
+
+The update gate is different: `/api` app-token rejection is exactly 403,
+`error: "FORBIDDEN"`, `message: "Invalid Token"`. `ApiClient` sets the global
+update notifier; GoRouter puts `/update-required` ahead of other guards. A 503
+`SERVICE_UNAVAILABLE` selects maintenance, with a 20-second recovery timer.
+Do not turn offline/timeouts or unrelated 403s into forced-update proof.
+
+## Release And Tests
+
+Both workflows use tag/manual triggers and `github.run_number` build numbers.
+They write manual `app_token` inputs verbatim and update shared `ENV_FILE` even
+without store publication. Neither prefixes the token. Artifact-upload and
+GitHub Release steps are commented out; tags alone do not create downloadable
+releases. Neither workflow runs analysis/tests/codegen. Read the README release
+section and workflow conditions rather than their obsolete header comments.
+
+Android can fall back to debug signing locally. iOS uses macOS/latest-stable
+Xcode, distribution signing/export options and an optional TestFlight upload.
+These scripts are not evidence of store acceptance, production release access,
+matching APNs credentials or device verification. Leave release configuration,
+server compatibility rollout and signing to separately approved work.
+
+Choose one relevant file in an approved development checkout:
+
+```bash
+flutter test test/features/auth/presentation/cubit/auth_cubit_test.dart
+```
+
+```bash
+flutter test test/features/driver_home/presentation/cubit/driver_session_cubit_test.dart
+```
+
+Useful additional targets are `test/address_autofill_test.dart`,
+`test/features/customer_profile/profile_cubit_test.dart`,
+`test/features/customer_history/presentation/cubit/history_cubit_test.dart`,
+`test/features/customer_order_details/presentation/cubit/order_details_cubit_test.dart`,
+`test/core/cache/cache_store_test.dart`, `test/core/network/force_update_integration_test.dart`,
+`test/shipping_test.dart` and `test/shop_test.dart`. Existing mocked tests are not
+end-to-end production checks; the captain-session file only covers immediate
+offline state behavior, and the FCM file only covers absent-token sync.
+
+The 2026-09-20 documentation pass ran no Flutter tests, analyzer, codegen,
+dependency install, build, device flow or live API mutation. Flutter/Dart/Java/
+Xcode tools were unavailable in the shell. Report exact checks and gaps on each
+future task rather than carrying forward historical pass counts. Keep findings
+separate from documentation changes and request approval before fixing code.

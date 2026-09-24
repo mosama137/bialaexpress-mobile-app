@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/di/injection.dart';
+import 'core/network/api_client.dart';
+import 'core/services/storage_service.dart';
+import 'core/services/user_profile_service.dart';
+import 'core/services/fcm_service.dart';
+import 'core/theme/app_theme.dart';
+import 'core/router/app_router.dart';
+import 'features/customer_history/data/orders_history_store.dart';
+
+class App extends StatefulWidget {
+  const App({super.key});
+
+  @override
+  State<App> createState() => _AppState();
+}
+
+class _AppState extends State<App> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) getIt<ApiClient>().checkAppCompatibility();
+    });
+    if (getIt<StorageService>().getUserRole() != null) {
+      getIt<UserProfileService>().refresh();
+      getIt<FcmService>().syncTokenWithBackend();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // FirebaseMessaging.onMessage only fires while foregrounded, so a push
+    // that arrives while backgrounded never nudges history/home to refetch.
+    // Catch up here instead of leaving the UI stale until a manual pull.
+    if (state == AppLifecycleState.resumed) {
+      getIt<ApiClient>().checkAppCompatibility();
+      getIt<OrdersHistoryStore>().notifyOrdersChanged();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
+      title: 'ع السريع بيلا',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      themeMode: ThemeMode.light, // Strictly enforce light mode
+      locale: const Locale('ar', 'AE'), // Enforce Arabic RTL globally
+      supportedLocales: const [Locale('ar', 'AE')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      routerConfig: appRouter,
+    );
+  }
+}

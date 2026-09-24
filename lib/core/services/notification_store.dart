@@ -1,0 +1,173 @@
+import 'dart:convert';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:injectable/injectable.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class AppNotification {
+  final String title;
+  final String body;
+  final DateTime receivedAt;
+  bool read;
+
+  AppNotification({
+    required this.title,
+    required this.body,
+    required this.receivedAt,
+    this.read = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'body': body,
+    'receivedAt': receivedAt.toIso8601String(),
+    'read': read,
+  };
+
+  factory AppNotification.fromJson(Map<String, dynamic> json) =>
+      AppNotification(
+        title: json['title'] as String? ?? '',
+        body: json['body'] as String? ?? '',
+        receivedAt:
+            DateTime.tryParse(json['receivedAt'] as String? ?? '') ??
+            DateTime.now(),
+        read: json['read'] as bool? ?? false,
+      );
+}
+
+/// Persists received push notifications so client/captain can revisit them
+/// from the bell icon. Keyed per logged-in user id — client and captain
+/// accounts sharing the same device (and therefore the same FCM token) must
+/// not see each other's notification history. Written directly against
+/// SharedPreferences (no GetIt) so it's also reachable from the background
+/// FCM isolate in fcm_service.dart.
+@lazySingleton
+class NotificationStore {
+  final SharedPreferences _prefs;
+  NotificationStore(this._prefs);
+
+  static const _maxStored = 100;
+
+  /// Must match StorageService's private `_userIdKey` — duplicated here
+  /// because the background isolate can't reach StorageService via GetIt.
+  static const _userIdKey = 'user_id';
+  static const _keyPrefix = 'received_notifications_';
+  static const _anonymousKey = '${_keyPrefix}anonymous';
+
+  static String _keyFor(SharedPreferences prefs) {
+    final userId = prefs.getInt(_userIdKey);
+    return userId == null ? _anonymousKey : '$_keyPrefix$userId';
+  }
+
+  String get _key => _keyFor(_prefs);
+
+  List<AppNotification> readAll() {
+    final raw = _prefs.getString(_key);
+    if (raw == null) return [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map<String, dynamic>>()
+          .map(AppNotification.fromJson)
+          .toList()
+          .reversed
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  int get unreadCount => readAll().where((n) => !n.read).length;
+
+  Future<void> markAllRead() async {
+    final all = readAll()..forEach((n) => n.read = true);
+    await _writeNewestFirst(all);
+  }
+
+  Future<void> clearAll() async {
+    await _prefs.remove(_key);
+  }
+
+  /// Removes the notification matching [target] (identity via receivedAt,
+  /// unique per stored entry) and returns its index in the newest-first list
+  /// so callers can re-insert it at the same spot on undo.
+  Future<int> remove(AppNotification target) async {
+    final newestFirst = readAll();
+    final index = newestFirst.indexWhere(
+      (n) => n.receivedAt == target.receivedAt,
+    );
+    if (index == -1) return -1;
+    newestFirst.removeAt(index);
+    await _writeNewestFirst(newestFirst);
+    return index;
+  }
+
+  /// Re-inserts [notification] at [index] in the newest-first list (undo).
+  Future<void> insertAt(int index, AppNotification notification) async {
+    final newestFirst = readAll();
+    final clampedIndex = index.clamp(0, newestFirst.length);
+    newestFirst.insert(clampedIndex, notification);
+    await _writeNewestFirst(newestFirst);
+  }
+
+  Future<void> add(AppNotification notification) =>
+      addFromPrefs(_prefs, notification);
+
+  /// Static so the background FCM isolate can persist without a GetIt instance.
+  static Future<void> addFromPrefs(
+    SharedPreferences prefs,
+    AppNotification notification,
+  ) async {
+    final key = _keyFor(prefs);
+    final raw = prefs.getString(key);
+    // Runs in the background isolate, where a throw is an unhandled error that
+    // silently drops the incoming notification. An unreadable backlog is worth
+    // discarding to keep delivering new ones.
+    List<AppNotification> existing;
+    try {
+      final parsed = raw == null ? const [] : jsonDecode(raw);
+      existing = parsed is! List
+          ? <AppNotification>[]
+          : parsed.whereType<Map<String, dynamic>>().map(AppNotification.fromJson).toList();
+    } catch (_) {
+      existing = <AppNotification>[];
+    }
+    final list = existing..add(notification);
+    final trimmed = list.length > _maxStored
+        ? list.sublist(list.length - _maxStored)
+        : list;
+    await prefs.setString(
+      key,
+      jsonEncode(trimmed.map((n) => n.toJson()).toList()),
+    );
+  }
+
+  Future<void> _writeNewestFirst(List<AppNotification> newestFirst) async {
+    final oldestFirst = newestFirst.reversed.toList();
+    await _prefs.setString(
+      _key,
+      jsonEncode(oldestFirst.map((n) => n.toJson()).toList()),
+    );
+  }
+
+  static AppNotification fromRemoteMessage(RemoteMessage message) =>
+      AppNotification(
+        title: message.notification?.title ?? 'إشعار جديد',
+        body: message.notification?.body ?? '',
+        receivedAt: DateTime.now(),
+      );
+}
+
+Future<void> persistRemoteMessage(RemoteMessage message) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await NotificationStore.addFromPrefs(
+      prefs,
+      NotificationStore.fromRemoteMessage(message),
+    );
+  } catch (e) {
+    if (kDebugMode) debugPrint('[notifications] persist failed: $e');
+  }
+}

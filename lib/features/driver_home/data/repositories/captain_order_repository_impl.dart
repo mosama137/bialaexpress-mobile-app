@@ -1,0 +1,117 @@
+import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
+import '../../../../core/network/result.dart';
+import '../../domain/entities/captain_order_entity.dart';
+import '../../domain/repositories/captain_order_repository.dart';
+import '../datasources/captain_order_remote_datasource.dart';
+
+@LazySingleton(as: CaptainOrderRepository)
+class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
+  final CaptainOrderRemoteDataSource _remote;
+  CaptainOrderRepositoryImpl(this._remote);
+
+  @override
+  Future<Result<CaptainOrderEntity?>> getAvailableOrder() async {
+    try {
+      final response = await _remote.getAvailableOrder();
+      return Success(response.order?.toEntity());
+    } on DioException catch (e) {
+      // 404 is the backend's "nothing available right now" — not an error worth surfacing.
+      if (e.response?.statusCode == 404) return const Success(null);
+      return Failure(_mapError(e));
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<String>> acceptOrder() async {
+    try {
+      final response = await _remote.acceptOrder();
+      return Success(response.status);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<void>> rejectOrder() async {
+    try {
+      await _remote.rejectOrder();
+      return const Success(null);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<void>> deliverOrder() async {
+    try {
+      await _remote.deliverOrder();
+      return const Success(null);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<void>> updateStatus(bool isAvailable) async {
+    try {
+      await _remote.updateStatus(isAvailable);
+      return const Success(null);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<bool>> getStatus() async {
+    try {
+      final currentStatus = await _remote.getStatus();
+      return Success(currentStatus);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<String>> confirmShopCollected(int shopOrderId) async {
+    try {
+      final status = await _remote.confirmShopCollected(shopOrderId);
+      return Success(status);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<void>> markOnTheWay() async {
+    try {
+      await _remote.markOnTheWay();
+      return const Success(null);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  String _mapError(Object error) {
+    if (error is DioException) {
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        return 'تحقق من اتصال الإنترنت';
+      }
+      final data = error.response?.data;
+      final serverMessage = data is Map ? data['message'] as String? : null;
+      // The backend mixes raw English technical strings (e.g. "Order not
+      // found") into this field alongside proper Arabic ones — only surface
+      // it if it's actually Arabic, otherwise fall through to the generic
+      // message below rather than showing English in an Arabic-only UI.
+      if (serverMessage != null && _containsArabic(serverMessage)) return serverMessage;
+    }
+    return 'حدث خطأ غير متوقع، حاول مرة أخرى';
+  }
+
+  bool _containsArabic(String text) => RegExp(r'[؀-ۿ]').hasMatch(text);
+}

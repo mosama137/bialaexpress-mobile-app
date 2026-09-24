@@ -1,0 +1,358 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tawseel/core/di/injection.dart';
+import 'package:tawseel/core/services/app_tour_service.dart';
+import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/tour/app_tour_controller.dart';
+import 'package:tawseel/core/tour/app_tour_help_button.dart';
+import 'package:tawseel/core/tour/app_tour_mixin.dart';
+import 'package:tawseel/core/tour/app_tour_step.dart';
+import 'package:tawseel/core/tour/app_tour_tooltip.dart';
+import 'package:tawseel/core/widgets/branded_app_bar.dart';
+import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
+
+Future<void> _pumpTour(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Widget _app(Widget child) => MaterialApp(
+  builder: (_, child) =>
+      Directionality(textDirection: TextDirection.rtl, child: child!),
+  home: child,
+);
+
+IconButton _help(WidgetTester tester) => tester.widget<IconButton>(
+  find
+      .descendant(
+        of: find.byType(AppTourHelpButton),
+        matching: find.byType(IconButton),
+      )
+      .first,
+);
+
+void main() {
+  late AppTourService service;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    service = AppTourService(await SharedPreferences.getInstance());
+    getIt.registerSingleton<AppTourService>(service);
+  });
+  tearDown(() => getIt.reset());
+
+  testWidgets(
+    'completed tour replays repeatedly without resetting other flags',
+    (tester) async {
+      await service.markCompleted('screen');
+      await service.markCompleted('other');
+      final key = GlobalKey<_ReplayScreenState>();
+      await tester.pumpWidget(_app(_ReplayScreen(key: key)));
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(_help(tester).onPressed, isNotNull);
+
+      for (final action in ['إنهاء', 'تخطي']) {
+        await tester.tap(find.byType(AppTourHelpButton));
+        key.currentState!.replayTour();
+        key.currentState!.replayTour();
+        await _pumpTour(tester);
+        expect(find.byType(AppTourTooltip), findsOneWidget);
+        expect(_help(tester).onPressed, isNull);
+        expect(service.isCompleted('screen'), isTrue);
+        expect(service.isCompleted('other'), isTrue);
+        await tester.tap(find.text(action));
+        await _pumpTour(tester);
+        expect(find.byType(AppTourTooltip), findsNothing);
+        expect(_help(tester).onPressed, isNotNull);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'automatic launch and repeated manual requests share one overlay',
+    (tester) async {
+      final key = GlobalKey<_ReplayScreenState>();
+      await tester.pumpWidget(_app(_ReplayScreen(key: key)));
+      key.currentState!.replayTour();
+      key.currentState!.replayTour();
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsOneWidget);
+      expect(service.isCompleted('screen'), isFalse);
+      await tester.tap(find.text('تخطي'));
+      await _pumpTour(tester);
+      expect(service.isCompleted('screen'), isTrue);
+      expect(_help(tester).onPressed, isNotNull);
+    },
+  );
+
+  testWidgets('loading disables help and becoming ready enables it', (
+    tester,
+  ) async {
+    await service.markCompleted('screen');
+    final key = GlobalKey<_ReplayScreenState>();
+    await tester.pumpWidget(
+      _app(_ReplayScreen(key: key, initiallyReady: false)),
+    );
+    await tester.pump();
+    expect(_help(tester).onPressed, isNull);
+    key.currentState!.replayTour();
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    key.currentState!.setReady(true);
+    await tester.pump();
+    await tester.pump();
+    expect(_help(tester).onPressed, isNotNull);
+    await tester.tap(find.byType(AppTourHelpButton));
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    key.currentState!.setReady(false);
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    expect(_help(tester).onPressed, isNull);
+  });
+
+  testWidgets(
+    'dispose cancels delayed automatic launch without completing it',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(const _ReplayScreen(delay: Duration(seconds: 5))),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(_app(const SizedBox.shrink()));
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(service.isCompleted('screen'), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('leaving during preparation cannot insert a ghost overlay', (
+    tester,
+  ) async {
+    await service.markCompleted('screen');
+    final preparation = Completer<void>();
+    await tester.pumpWidget(
+      _app(_ReplayScreen(prepare: () => preparation.future)),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(AppTourHelpButton));
+    await tester.pump();
+    await tester.pumpWidget(_app(const SizedBox.shrink()));
+    preparation.complete();
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pushing a route closes an active uncompleted tour', (
+    tester,
+  ) async {
+    final key = GlobalKey<_ReplayScreenState>();
+    await tester.pumpWidget(_app(_ReplayScreen(key: key)));
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    Navigator.of(key.currentContext!).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('another page')),
+      ),
+    );
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip, skipOffstage: false), findsNothing);
+    expect(service.isCompleted('screen'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'shared header selects current tab instead of last registered tab',
+    (tester) async {
+      await service.markCompleted('one');
+      await service.markCompleted('two');
+      final registry = AppTourRegistry();
+      final index = ValueNotifier(0);
+      addTearDown(registry.dispose);
+      addTearDown(index.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<int>(
+            valueListenable: index,
+            builder: (_, active, _) => AppTourScope(
+              registry: registry,
+              isCurrent: () => true,
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: ListenableBuilder(
+                    listenable: registry,
+                    builder: (_, _) => AppTourHelpButton(
+                      controller: registry[active == 0 ? 'one' : 'two'],
+                    ),
+                  ),
+                ),
+                body: IndexedStack(
+                  index: active,
+                  children: [
+                    TickerMode(
+                      enabled: active == 0,
+                      child: const _ReplayScreen(
+                        tourId: 'one',
+                        localHelp: false,
+                      ),
+                    ),
+                    TickerMode(
+                      enabled: active == 1,
+                      child: const _ReplayScreen(
+                        tourId: 'two',
+                        localHelp: false,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      for (final tab in [0, 1, 0]) {
+        registry.cancelAll();
+        index.value = tab;
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.byType(AppTourHelpButton));
+        await _pumpTour(tester);
+        expect(find.byType(AppTourTooltip), findsOneWidget);
+        expect(
+          tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
+          tab == 0 ? 'one' : 'two',
+        );
+      }
+      registry.cancelAll();
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('standalone help is on the left and back stays right at 320px', (
+    tester,
+  ) async {
+    await service.markCompleted('shipping_type_screen_tour');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(_app(const ShippingTypeSelectionScreen()));
+    await tester.pump();
+    expect(tester.getCenter(find.byType(AppTourHelpButton)).dx, lessThan(160));
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    expect(
+      tester.getCenter(find.byIcon(Icons.arrow_back_ios_new_rounded)).dx,
+      greaterThan(160),
+    );
+    expect(tester.getSize(find.byType(AppTourHelpButton)), const Size(48, 48));
+    expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
+    await tester.tap(find.byType(AppTourHelpButton));
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('branded header fits help, branding and two actions at 320px', (
+    tester,
+  ) async {
+    getIt.registerSingleton<StorageService>(
+      StorageService(await SharedPreferences.getInstance()),
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          appBar: BrandedAppBar(
+            trailingActions: [
+              IconButton(
+                onPressed: () {},
+                icon: const Icon(Icons.notifications_none_rounded),
+              ),
+              IconButton(
+                onPressed: () {},
+                icon: const Icon(Icons.shopping_cart_outlined),
+              ),
+              const AppTourHelpButton(),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getCenter(find.byType(AppTourHelpButton)).dx, lessThan(160));
+    expect(find.text('ع السريع بيلا'), findsOneWidget);
+    expect(find.byIcon(Icons.shopping_cart_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _ReplayScreen extends StatefulWidget {
+  final String tourId;
+  final bool initiallyReady;
+  final bool localHelp;
+  final Duration delay;
+  final Future<void> Function()? prepare;
+
+  const _ReplayScreen({
+    super.key,
+    this.tourId = 'screen',
+    this.initiallyReady = true,
+    this.localHelp = true,
+    this.delay = Duration.zero,
+    this.prepare,
+  });
+
+  @override
+  State<_ReplayScreen> createState() => _ReplayScreenState();
+}
+
+class _ReplayScreenState extends State<_ReplayScreen> with AppTourMixin {
+  final _target = GlobalKey();
+  late bool _ready;
+
+  @override
+  void initState() {
+    super.initState();
+    _ready = widget.initiallyReady;
+    setTourAvailable(_ready);
+    startTourOnce(
+      tourId: widget.tourId,
+      startDelay: widget.delay,
+      prepare: widget.prepare,
+      steps: () => [
+        AppTourStep(
+          targetKey: _target,
+          title: widget.tourId,
+          description: 'test instructions',
+        ),
+      ],
+    );
+  }
+
+  void setReady(bool value) => setState(() => _ready = value);
+
+  @override
+  Widget build(BuildContext context) {
+    setTourAvailable(_ready);
+    return Scaffold(
+      appBar: widget.localHelp
+          ? AppBar(leading: AppTourHelpButton(controller: tourController))
+          : null,
+      body: _ready
+          ? Center(child: SizedBox(key: _target, width: 100, height: 100))
+          : const SizedBox.shrink(),
+    );
+  }
+}

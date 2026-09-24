@@ -1,0 +1,14 @@
+# Copy to android/key.properties (git-ignored) and fill in with your real
+# upload keystore before building a release AAB for Google Play.
+#
+# Generate the keystore once, then keep it and this file backed up somewhere
+# safe — losing them means you can never update the published app:
+#
+#   keytool -genkey -v -keystore upload-keystore.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+storePassword=<password you chose>
+keyPassword=<password you chose>
+keyAlias=upload
+# Absolute path, or relative to android/app/
+storeFile=/absolute/path/to/upload-keystore.jks

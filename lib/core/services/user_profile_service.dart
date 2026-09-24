@@ -1,0 +1,83 @@
+import 'dart:async';
+import 'package:injectable/injectable.dart';
+import '../network/api_client.dart';
+import '../network/api_endpoints.dart';
+import 'storage_service.dart';
+
+/// Refreshes cached identities without allowing an old request to cross sessions.
+@lazySingleton
+class UserProfileService {
+  final ApiClient _api;
+  final StorageService _storage;
+  int _readRevision = 0;
+  Future<void> _pendingWrites = Future<void>.value();
+  UserProfileService(this._api, this._storage);
+
+  Future<bool> refresh() async {
+    if (_storage.getUserRole() == null || _storage.getUserId() == null) {
+      return false;
+    }
+    try {
+      return await _request();
+    } catch (_) {
+      return false; // Offline profiles continue to use the real cached identity.
+    }
+  }
+
+  Future<bool> update({String? fullName, String? address}) => _request(
+    data: {
+      if (fullName != null) 'fullName': fullName.trim(),
+      if (address != null) 'address': address.trim(),
+    },
+  );
+
+  Future<bool> _request({Map<String, dynamic>? data}) async {
+    final id = _storage.getUserId();
+    final generation = _storage.sessionGeneration;
+    final writeDone = data == null ? null : Completer<void>();
+    if (writeDone != null) {
+      // Invalidate pre-write reads immediately, but never invalidate a write.
+      _readRevision++;
+      final previousWrites = _pendingWrites;
+      _pendingWrites = writeDone.future;
+      await previousWrites;
+    } else {
+      Future<void> writes;
+      do {
+        writes = _pendingWrites;
+        await writes;
+      } while (!identical(writes, _pendingWrites));
+    }
+    final readRevision = data == null ? ++_readRevision : null;
+    try {
+      if (id == null ||
+          !_storage.isCurrentSession(generation) ||
+          id != _storage.getUserId()) {
+        return false;
+      }
+      final response = data == null
+          ? await _api.dio.get(ApiEndpoints.updateProfile)
+          : await _api.dio.post(ApiEndpoints.updateProfile, data: data);
+      if (!_storage.isCurrentSession(generation) ||
+          id != _storage.getUserId() ||
+          (readRevision != null && readRevision != _readRevision)) {
+        return false;
+      }
+      final user = response.data['data'] as Map<String, dynamic>;
+      if (user['userId'] != null && user['userId'] != id) return false;
+      await _storage.saveUserProfile(
+        userId: id,
+        fullName: user['fullName'] as String? ?? _storage.getFullName()!,
+        phoneNumber:
+            user['phoneNumber'] as String? ?? _storage.getPhoneNumber()!,
+        address: user.containsKey('address')
+            ? user['address'] as String?
+            : _storage.getAddress(),
+      );
+      return _storage.isCurrentSession(generation) &&
+          id == _storage.getUserId();
+    } finally {
+      writeDone?.complete();
+    }
+  }
+}

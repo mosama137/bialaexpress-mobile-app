@@ -1,0 +1,47 @@
+/// Single source of truth for the backend base URL and every API path used
+/// by this app (captain + client). Update an endpoint here, not at the call site.
+class ApiConfig {
+  ApiConfig._();
+
+  static const String baseUrl = 'https://130.110.247.98/api/v1';
+  static const String privacyPolicyUrl = 'https://130.110.247.98/privacy';
+}
+
+class ApiEndpoints {
+  ApiEndpoints._();
+
+  // Auth
+  static const String appCheck = '/auth/app-check';
+  static const String requestOtp = '/auth/otp/request';
+  static const String verifyOtp = '/auth/otp/verify';
+  static const String completeRegistration = '/auth/register/complete';
+  static const String refreshToken = '/auth/refresh-token';
+  static const String deleteAccount = '/auth/delete-user';
+  static const String logout = '/auth/logout';
+  static const String updateProfile = '/auth/user';
+  static const String refreshFcmToken = '/auth/refresh-fcmtoken';
+
+  // Client
+  static const String clientPricing = '/client/pricing';
+  static const String clientAds = '/client/ads';
+  static const String clientCheckPromo = '/client/check-promo';
+  static const String clientShopStatus = '/client/shop/status';
+  // Note: 'cusomer' typo matches the live backend route exactly — do not "fix" it here.
+  static const String customerService = '/client/cusomer-service';
+
+  // Orders — client
+  static const String orderClient = '/order/client';
+  static const String orderClientCancel = '/order/client/cancel';
+
+  // Captain
+  static const String captainStats = '/captain/stats';
+  static const String captainStatus = '/captain/status';
+
+  // Orders — captain
+  static const String orderCaptain = '/order/captain';
+  static const String captainOrderAccept = '/order/captain/accept';
+  static const String captainOrderReject = '/order/captain/reject';
+  static const String captainOrderDelivered = '/order/captain/delivered';
+  static const String captainOrderOnTheWay = '/order/captain/on-the-way';
+  static const String captainShopStatus = '/order/captain/shop/status';
+}

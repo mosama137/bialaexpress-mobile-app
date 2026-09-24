@@ -1,0 +1,244 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
+
+import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/result.dart';
+import '../../../../core/services/fcm_service.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../core/storage/token_storage.dart';
+import '../../../driver_home/domain/usecases/update_status_usecase.dart';
+import '../../domain/entities/auth_user.dart';
+import '../../domain/entities/otp_result.dart';
+import '../../domain/usecases/complete_registration_usecase.dart';
+import '../../domain/usecases/request_otp_usecase.dart';
+import '../../domain/usecases/verify_otp_usecase.dart';
+import '../../../../core/utils/app_regex.dart';
+import 'auth_state.dart';
+
+@injectable
+class AuthCubit extends Cubit<AuthState> {
+  final CompleteRegistrationUseCase _completeRegistration;
+  final VerifyOtpUseCase _verifyOtpUseCase;
+  final RequestOtpUseCase _requestOtp;
+  final TokenStorage _tokenStorage;
+  final StorageService _storageService;
+
+  DateTime? _otpRetryAt;
+  DateTime? get otpRetryAt => _otpRetryAt;
+  String? _phoneNumber;
+  String? get phoneNumber => _phoneNumber;
+  String? _registrationToken;
+  bool get needsProfile => _registrationToken != null;
+  bool _needsOtpResend = false;
+  bool get needsOtpResend => _needsOtpResend;
+  bool get isBusy =>
+      state is AuthLoading || state is OtpSending || state is OtpVerifying;
+  final Map<String, DateTime> _retryDeadlines = {};
+
+  AuthCubit(
+    this._completeRegistration,
+    this._verifyOtpUseCase,
+    this._requestOtp,
+    this._tokenStorage,
+    this._storageService,
+  ) : super(const AuthInitial());
+
+  void restart() {
+    if (isBusy) return;
+    _phoneNumber = null;
+    _registrationToken = null;
+    _otpRetryAt = null;
+    _needsOtpResend = false;
+    emit(const AuthInitial());
+  }
+
+  Future<void> completeProfile(String fullName, String address) async {
+    if (isClosed || isBusy || _registrationToken == null) return;
+    final name = fullName.trim();
+    final savedAddress = address.trim();
+    if (name.isEmpty ||
+        name.length > 50 ||
+        savedAddress.isEmpty ||
+        savedAddress.length > 50) {
+      emit(const AuthError('أدخل الاسم والعنوان (حتى 50 حرفاً لكل منهما)'));
+      return;
+    }
+    emit(const AuthLoading());
+    try {
+      final result = await _completeRegistration(
+        _registrationToken!,
+        name,
+        savedAddress,
+      );
+      if (isClosed) return;
+      if (result is Failure<AuthUser> &&
+          (result.code == 'UNAUTHORIZED' ||
+              (result.code ?? '').contains('REGISTRATION') ||
+              (result.code ?? '').contains('TOKEN'))) {
+        _registrationToken = null;
+        _phoneNumber = null;
+        emit(
+          const AuthError('انتهت صلاحية التحقق، أدخل رقم الهاتف للبدء من جديد'),
+        );
+        return;
+      }
+      if (result is Success<AuthUser> && result.data.role != 'USER') {
+        emit(const AuthError('تعذر إنشاء الحساب'));
+        return;
+      }
+      await _handleResult(result);
+    } catch (_) {
+      if (!isClosed) emit(const AuthError('حدث خطأ غير متوقع، حاول مرة أخرى'));
+    }
+  }
+
+  Future<void> verifyOtp(String otp) async {
+    if (isClosed ||
+        isBusy ||
+        _phoneNumber == null ||
+        needsProfile ||
+        _needsOtpResend) {
+      return;
+    }
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(otp)) return;
+    emit(const OtpVerifying());
+    try {
+      final result = await _verifyOtpUseCase.call(_phoneNumber!, otp);
+      if (isClosed) return;
+      switch (result) {
+        case Success(data: final step):
+          switch (step) {
+            case OtpSession(user: final user):
+              await _handleResult(Success(user));
+            case OtpCompleteProfile(registrationToken: final token):
+              _registrationToken = token;
+              emit(const CompleteProfileRequired());
+          }
+        case Failure(
+          message: final message,
+          code: final code,
+          retryAfterSeconds: final retryAfter,
+        ):
+          _needsOtpResend = const {
+            'OTP_EXPIRED',
+            'OTP_ALREADY_USED',
+            'OTP_ATTEMPTS_EXCEEDED',
+          }.contains(code);
+          if (retryAfter != null && retryAfter >= 0 && retryAfter <= 86400) {
+            _otpRetryAt = clock.now().add(Duration(seconds: retryAfter));
+            _retryDeadlines[_phoneNumber!] = _otpRetryAt!;
+          }
+          emit(
+            OtpVerifyError(message, code: code, retryAfterSeconds: retryAfter),
+          );
+      }
+    } catch (_) {
+      if (!isClosed) {
+        emit(const OtpVerifyError('تعذر التحقق من الرمز، حاول مرة أخرى'));
+      }
+    }
+  }
+
+  Future<void> requestOtp(String phoneNumber) async {
+    if (isClosed || isBusy || needsProfile) return;
+    phoneNumber = phoneNumber.trim();
+    if (!AppRegex.phone.hasMatch(phoneNumber)) {
+      emit(const AuthError('رقم الهاتف يجب أن يبدأ بـ 01 ويتكون من 11 رقم'));
+      return;
+    }
+    _phoneNumber = phoneNumber;
+    final now = clock.now();
+    _otpRetryAt = _retryDeadlines[phoneNumber];
+    if (_otpRetryAt != null && now.isBefore(_otpRetryAt!)) {
+      emit(const OtpSent());
+      return;
+    }
+    _otpRetryAt = now.add(const Duration(minutes: 2));
+    _retryDeadlines[phoneNumber] = _otpRetryAt!;
+    emit(const OtpSending());
+    try {
+      final result = await _requestOtp.call(phoneNumber);
+      if (isClosed) return;
+      switch (result) {
+        case Success():
+          _needsOtpResend = false;
+          emit(const OtpSent());
+        case Failure(
+          message: final message,
+          retryAfterSeconds: final retryAfter,
+        ):
+          if (retryAfter != null && retryAfter >= 0 && retryAfter <= 86400) {
+            final delay = Duration(seconds: retryAfter);
+            try {
+              if (delay.inSeconds == retryAfter) {
+                _otpRetryAt = clock.now().add(delay);
+              }
+            } on ArgumentError {
+              // An invalid server deadline must not hide the original send error.
+            }
+          }
+          _retryDeadlines[phoneNumber] = _otpRetryAt!;
+          emit(OtpSendError(message));
+      }
+    } catch (_) {
+      if (!isClosed) {
+        emit(
+          const OtpSendError(
+            'تعذر إرسال رمز التحقق، حاول مرة أخرى بعد انتهاء المهلة',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleResult(Result<AuthUser> result) async {
+    switch (result) {
+      case Success(data: final user):
+        if (user.role != 'USER' && user.role != 'CAPTAIN') {
+          emit(const AuthError('تعذر تسجيل الدخول بهذا الرقم'));
+          return;
+        }
+        await _tokenStorage.saveTokens(
+          accessToken: user.token,
+          refreshToken: user.refreshToken,
+        );
+        await _storageService.saveUserProfile(
+          userId: user.userId,
+          fullName: user.fullName,
+          phoneNumber: user.phoneNumber,
+          address: user.address,
+        );
+        _registrationToken = null;
+        _phoneNumber = null;
+        if (user.role == 'CAPTAIN') {
+          await _storageService.setUserRole('driver');
+          emit(AuthenticatedAsDriver(user));
+          // Every login starts offline until the captain manually toggles
+          // available — force it server-side too, not just the local default,
+          // in case the backend kept a stale "online" status from a session
+          // that ended without a clean logout (app killed, crash, etc).
+          unawaited(getIt<UpdateStatusUseCase>().call(false));
+        } else {
+          await _storageService.setUserRole('customer');
+          emit(AuthenticatedAsCustomer(user));
+        }
+        // Re-associate this device's FCM token with the freshly logged-in
+        // account — without this, the backend keeps whichever account last
+        // synced (e.g. a previous session-restore), so pushes for THIS user
+        // can land on a different account still holding the same token.
+        unawaited(getIt<FcmService>().syncTokenWithBackend());
+      case Failure(message: final message):
+        emit(AuthError(message));
+    }
+  }
+
+  /// Ends the shared session before resetting the login flow.
+  Future<void> logout() async {
+    await getIt<ApiClient>().logout();
+    if (!isClosed) emit(const AuthInitial());
+  }
+}

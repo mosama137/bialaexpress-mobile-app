@@ -1,0 +1,161 @@
+import 'package:injectable/injectable.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+@lazySingleton
+class StorageService {
+  final SharedPreferences _prefs;
+
+  StorageService(this._prefs);
+
+  static const String _onboardingCompletedKey = 'is_onboarding_completed';
+  static const String _userRoleKey = 'user_role';
+  static const String _userIdKey = 'user_id';
+  static const String _fullNameKey = 'user_full_name';
+  static const String _phoneNumberKey = 'user_phone_number';
+  static const String _addressKey = 'user_address';
+  int _sessionGeneration = 0;
+  int get sessionGeneration => _sessionGeneration;
+  bool _isLoggingOut = false;
+  bool get isLoggingOut => _isLoggingOut;
+
+  static const String _cartKey = 'shop_cart';
+  static const String _cartRecipientNameKey = 'shop_cart_recipient_name';
+  static const String _cartRecipientPhoneKey = 'shop_cart_recipient_phone';
+  static const String _cartRecipientAddressKey = 'shop_cart_recipient_address';
+  static const String _cartRecipientNotesKey = 'shop_cart_recipient_notes';
+  static const String _customerServicePhoneKey = 'customer_service_phone';
+
+  bool isCurrentSession(int generation) =>
+      !_isLoggingOut && generation == _sessionGeneration;
+
+  void beginLogout() {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
+    _sessionGeneration++;
+  }
+
+  void endLogout() => _isLoggingOut = false;
+
+  /// Check if the user has completed the onboarding flow.
+  bool isOnboardingCompleted() {
+    return _prefs.getBool(_onboardingCompletedKey) ?? false;
+  }
+
+  /// Set the onboarding completion state.
+  Future<bool> setOnboardingCompleted(bool completed) async {
+    return await _prefs.setBool(_onboardingCompletedKey, completed);
+  }
+
+  /// Get the stored user role ('customer' or 'driver') if logged in.
+  String? getUserRole() {
+    return _prefs.getString(_userRoleKey);
+  }
+
+  /// Set the logged-in user role. Null values clear the session.
+  Future<bool> setUserRole(String? role) async {
+    if (role != null && _isLoggingOut) return false;
+    if (role == null) {
+      return await _prefs.remove(_userRoleKey);
+    }
+    return await _prefs.setString(_userRoleKey, role);
+  }
+
+  /// Persist the logged-in user's profile fields for use after app restart.
+  Future<void> saveUserProfile({
+    required int userId,
+    required String fullName,
+    required String phoneNumber,
+    String? address,
+  }) async {
+    if (_isLoggingOut) return;
+    if (getUserId() != userId) {
+      _sessionGeneration++;
+      final generation = _sessionGeneration;
+      await clearCartRecipientInfo();
+      if (!isCurrentSession(generation)) return;
+    }
+    final generation = _sessionGeneration;
+    await _prefs.setInt(_userIdKey, userId);
+    if (!isCurrentSession(generation)) return;
+    await _prefs.setString(_fullNameKey, fullName);
+    if (!isCurrentSession(generation)) return;
+    await _prefs.setString(_phoneNumberKey, phoneNumber);
+    if (!isCurrentSession(generation)) return;
+    if (address == null) {
+      await _prefs.remove(_addressKey);
+    } else {
+      await _prefs.setString(_addressKey, address);
+    }
+  }
+
+  int? getUserId() => _prefs.getInt(_userIdKey);
+  String? getFullName() => _prefs.getString(_fullNameKey);
+  String? getPhoneNumber() => _prefs.getString(_phoneNumberKey);
+  String? getAddress() => _prefs.getString(_addressKey);
+
+  /// Persists the shop cart as a raw JSON string (encoding is the caller's job).
+  Future<void> saveCartJson(String json) async {
+    await _prefs.setString(_cartKey, json);
+  }
+
+  String? getCartJson() => _prefs.getString(_cartKey);
+
+  Future<void> clearCart() async {
+    await _prefs.remove(_cartKey);
+  }
+
+  /// Persists the shop cart's recipient form fields (name/phone/address/notes)
+  /// so they survive navigating away from the cart screen or an app restart.
+  Future<void> saveCartRecipientInfo({
+    required String name,
+    required String phone,
+    required String address,
+    required String notes,
+  }) async {
+    await _prefs.setString(_cartRecipientNameKey, name);
+    await _prefs.setString(_cartRecipientPhoneKey, phone);
+    await _prefs.setString(_cartRecipientAddressKey, address);
+    await _prefs.setString(_cartRecipientNotesKey, notes);
+  }
+
+  String? getCartRecipientName() => _prefs.getString(_cartRecipientNameKey);
+  String? getCartRecipientPhone() => _prefs.getString(_cartRecipientPhoneKey);
+  String? getCartRecipientAddress() =>
+      _prefs.getString(_cartRecipientAddressKey);
+  String? getCartRecipientNotes() => _prefs.getString(_cartRecipientNotesKey);
+
+  Future<void> clearCartRecipientInfo() async {
+    await Future.wait([
+      _prefs.remove(_cartRecipientNameKey),
+      _prefs.remove(_cartRecipientPhoneKey),
+      _prefs.remove(_cartRecipientAddressKey),
+      _prefs.remove(_cartRecipientNotesKey),
+    ]);
+  }
+
+  /// Caches the support phone number so it can be shown offline-first on the
+  /// next app open, before the network refresh completes.
+  Future<void> saveCustomerServicePhone(String phone) async {
+    await _prefs.setString(_customerServicePhoneKey, phone);
+  }
+
+  String? getCustomerServicePhone() =>
+      _prefs.getString(_customerServicePhoneKey);
+
+  /// Clear user login session data while preserving onboarding completion.
+  Future<bool> clearSession() async {
+    _sessionGeneration++;
+    final results = await Future.wait([
+      _prefs.remove(_userRoleKey),
+      _prefs.remove(_cartRecipientNameKey),
+      _prefs.remove(_cartRecipientPhoneKey),
+      _prefs.remove(_cartRecipientAddressKey),
+      _prefs.remove(_cartRecipientNotesKey),
+      _prefs.remove(_addressKey),
+      _prefs.remove(_userIdKey),
+      _prefs.remove(_fullNameKey),
+      _prefs.remove(_phoneNumberKey),
+    ]);
+    return results.every((removed) => removed);
+  }
+}

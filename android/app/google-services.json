@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "667818821442",
+    "project_id": "bialaexpress-b8834",
+    "storage_bucket": "bialaexpress-b8834.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:667818821442:android:919cf04e3c748be163aadb",
+        "android_client_info": {
+          "package_name": "com.express.biala"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAokVzWMsdwBiPmR7f5wc6BZut4K0WYSJw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

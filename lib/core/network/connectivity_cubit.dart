@@ -1,0 +1,55 @@
+import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
+
+sealed class ConnectivityState extends Equatable {
+  const ConnectivityState();
+
+  @override
+  List<Object?> get props => [];
+}
+
+class ConnectivityOnline extends ConnectivityState {
+  const ConnectivityOnline();
+}
+
+class ConnectivityOffline extends ConnectivityState {
+  const ConnectivityOffline();
+}
+
+/// Device-level connectivity only (WiFi/cellular/none) — not a real
+/// reachability check against the backend. A WiFi network with no real
+/// internet (captive portal) will read as online until a request fails.
+@lazySingleton
+class ConnectivityCubit extends Cubit<ConnectivityState> {
+  late final StreamSubscription<List<ConnectivityResult>> _subscription;
+
+  /// [initial]/[stream] are injectable seams for tests — production code
+  /// always uses the real `Connectivity()` plugin instance.
+  ConnectivityCubit({
+    @ignoreParam ConnectivityResult? initial,
+    @ignoreParam Stream<List<ConnectivityResult>>? stream,
+  }) : super(_stateFor(initial ?? ConnectivityResult.none)) {
+    _subscription = (stream ?? Connectivity().onConnectivityChanged).listen(
+      (results) => emit(_stateFor(results.isEmpty ? ConnectivityResult.none : results.first)),
+    );
+    if (initial == null) {
+      Connectivity().checkConnectivity().then(
+        (result) => emit(_stateFor(result.isEmpty ? ConnectivityResult.none : result.first)),
+      );
+    }
+  }
+
+  bool get isOffline => state is ConnectivityOffline;
+
+  static ConnectivityState _stateFor(ConnectivityResult result) =>
+      result == ConnectivityResult.none ? const ConnectivityOffline() : const ConnectivityOnline();
+
+  @override
+  Future<void> close() {
+    _subscription.cancel();
+    return super.close();
+  }
+}

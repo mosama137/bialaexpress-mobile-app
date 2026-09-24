@@ -1,0 +1,180 @@
+import 'dart:convert';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
+import '../../../../core/network/result.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../customer_history/data/orders_history_store.dart';
+import '../../../customer_history/domain/entities/history_order.dart';
+import '../../../customer_history/domain/usecases/create_order_usecase.dart';
+import 'shop_state.dart';
+
+@lazySingleton
+class ShopCubit extends Cubit<ShopState> {
+  final OrdersHistoryStore _ordersHistoryStore;
+  final CreateOrderUseCase _createOrderUseCase;
+  final StorageService _storageService;
+
+  ShopCubit(this._ordersHistoryStore, this._createOrderUseCase, this._storageService)
+      : super(const ShopInitial(cart: [])) {
+    _restoreCart();
+  }
+
+  /// Runs in the constructor of a lazySingleton, so a throw here breaks the
+  /// shop for good: the unreadable cart stays in storage and takes the tab
+  /// down again on every launch. Drop a cart we can't read instead — losing
+  /// it is recoverable, a permanently broken shop tab is not.
+  void _restoreCart() {
+    final json = _storageService.getCartJson();
+    if (json == null) return;
+    try {
+      final decoded = jsonDecode(json);
+      if (decoded is! List) {
+        _storageService.clearCart();
+        return;
+      }
+      final cart = decoded
+          .whereType<Map<String, dynamic>>()
+          .map((place) => ShopPlace.fromJson(place))
+          .toList();
+      if (cart.isNotEmpty) emit(ShopUpdated(cart: cart));
+    } catch (_) {
+      _storageService.clearCart();
+    }
+  }
+
+  @override
+  void onChange(Change<ShopState> change) {
+    super.onChange(change);
+    if (change.currentState.cart != change.nextState.cart) {
+      if (change.nextState.cart.isEmpty) {
+        _storageService.clearCart();
+      } else {
+        _storageService.saveCartJson(jsonEncode(change.nextState.cart.map((p) => p.toJson()).toList()));
+      }
+    }
+  }
+
+  /// Adds a new place to the cart, or appends its items to an existing
+  /// place with the same name (re-selecting the same category merges).
+  void addOrMergePlace(String placeName, List<ShopItem> items) {
+    final currentCart = List<ShopPlace>.from(state.cart);
+    final existingIndex = currentCart.indexWhere((p) => p.name == placeName);
+
+    if (existingIndex >= 0) {
+      final existing = currentCart[existingIndex];
+      currentCart[existingIndex] = ShopPlace(
+        name: existing.name,
+        items: [...existing.items, ...items],
+      );
+    } else {
+      currentCart.add(ShopPlace(name: placeName, items: items));
+    }
+
+    emit(ShopUpdated(cart: currentCart));
+  }
+
+  /// Removes a single item; removes the whole place if it was the last item.
+  void removeItem(int placeIndex, int itemIndex) {
+    if (placeIndex < 0 || placeIndex >= state.cart.length) return;
+
+    final currentCart = List<ShopPlace>.from(state.cart);
+    final place = currentCart[placeIndex];
+    if (itemIndex < 0 || itemIndex >= place.items.length) return;
+    final updatedItems = List<ShopItem>.from(place.items)..removeAt(itemIndex);
+
+    if (updatedItems.isEmpty) {
+      currentCart.removeAt(placeIndex);
+    } else {
+      currentCart[placeIndex] = ShopPlace(name: place.name, items: updatedItems);
+    }
+
+    emit(ShopUpdated(cart: currentCart));
+  }
+
+  void removePlace(int placeIndex) {
+    if (placeIndex < 0 || placeIndex >= state.cart.length) return;
+
+    final currentCart = List<ShopPlace>.from(state.cart)..removeAt(placeIndex);
+    emit(ShopUpdated(cart: currentCart));
+  }
+
+  /// Nudges an item's quantity by one step in [direction] (+1 or -1).
+  /// Whole-unit-only items (قطعة/علبة) step by 1; weight/volume items step
+  /// by 0.5. Never drops to zero or below — use [removeItem] to remove it.
+  void updateItemQuantity(int placeIndex, int itemIndex, int direction) {
+    if (placeIndex < 0 || placeIndex >= state.cart.length) return;
+
+    final currentCart = List<ShopPlace>.from(state.cart);
+    final place = currentCart[placeIndex];
+    if (itemIndex < 0 || itemIndex >= place.items.length) return;
+
+    final item = place.items[itemIndex];
+    final step = kWholeUnitOnlyUnits.contains(item.unit) ? 1.0 : 0.5;
+    final newQuantity = item.quantity + (direction * step);
+    if (newQuantity <= 0) return;
+
+    final updatedItems = List<ShopItem>.from(place.items);
+    updatedItems[itemIndex] = ShopItem(name: item.name, quantity: newQuantity, unit: item.unit);
+    currentCart[placeIndex] = ShopPlace(name: place.name, items: updatedItems);
+
+    emit(ShopUpdated(cart: currentCart));
+  }
+
+  Future<void> submitOrder({
+    required String receiverName,
+    required String receiverPhone,
+    required String address,
+    required String notes,
+    required double deliveryCost,
+    String? promoCode,
+  }) async {
+    // See ShippingCubit.submitShippingRequest: the disabled button is a frame
+    // behind the tap, so guard the duplicate order here too.
+    if (state is ShopLoading) return;
+
+    final currentCart = state.cart;
+    emit(ShopLoading(cart: currentCart));
+
+    final body = {
+      'orderType': 'SHOPPING',
+      'deliveryCost': deliveryCost.toStringAsFixed(2),
+      'receiverAddress': address,
+      'receiverPhone': receiverPhone,
+      'receiverName': receiverName,
+      if (notes.isNotEmpty) 'notes': notes,
+      if (promoCode != null && promoCode.isNotEmpty) 'promoCode': promoCode,
+      'shops': currentCart
+          .map((place) => {
+                'shopName': place.name,
+                'items': place.items
+                    .map((item) => {
+                          'itemName': item.name,
+                          'quantity': item.quantity,
+                          'unit': item.unit,
+                        })
+                    .toList(),
+              })
+          .toList(),
+    };
+
+    final result = await _createOrderUseCase.call(body);
+    switch (result) {
+      case Success(data: final orderId):
+        _ordersHistoryStore.addOrder(
+          orderId: orderId,
+          type: OrderType.shopping,
+          totalPrice: deliveryCost,
+          details: ShoppingOrderDetails(
+            receiverName: receiverName,
+            receiverPhone: receiverPhone,
+            address: address,
+            places: currentCart,
+          ),
+        );
+        emit(const ShopSuccess(cart: []));
+      case Failure(message: final message):
+        emit(ShopError(message: message, cart: currentCart));
+    }
+  }
+}
