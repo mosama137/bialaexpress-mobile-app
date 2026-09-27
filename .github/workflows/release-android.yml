@@ -1,13 +1,5 @@
 name: Release Android App Bundle
 
-# Triggers:
-#   - push a tag like v1.0.0  -> builds versionName=1.0.0, versionCode=<GitHub run number>,
-#                                 attaches the .aab to a GitHub Release named v1.0.0
-#   - manual run from the Actions tab -> type the version name yourself, no tag needed,
-#                                          optionally publish to the selected Google Play track
-#
-# This workflow never commits or pushes anything back to the repo.
-# A GitHub Release is created only when the selected ref is a tag.
 on:
   push:
     tags:
@@ -16,9 +8,11 @@ on:
     inputs:
       version_name:
         description: "Version name shown to users, e.g. 1.0.1"
+        type: string
         required: true
       app_token:
         description: "APP_TOKEN value to write into .env, e.g. v1.0.1.21"
+        type: string
         required: true
       publish_to_play:
         description: "Also publish this .aab to the selected Google Play track?"
@@ -36,12 +30,31 @@ on:
 permissions:
   contents: write
 
+# Serialize execution across manual and tag-triggered runs
+concurrency:
+  group: mobile-android-production
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: mobile-app
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
+      - name: Checkout target commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -49,12 +62,9 @@ jobs:
           flutter-version-file: ""
           flutter-version: "3.41.9"
           channel: stable
+          cache: true
 
-      # versionName is human-facing and comes from the tag/input.
-      # versionCode is the number Play Store actually enforces (must always
-      # increase) — GitHub's run number does that for us automatically, so
-      # nobody has to remember to bump it by hand.
-      - name: Resolve version
+      - name: Resolve version and build numbers
         id: version
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -65,8 +75,6 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      # These files are gitignored on purpose (real secrets), so CI
-      # reconstructs them from repo secrets before building.
       - name: Restore signing keystore
         run: |
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/upload-keystore.jks
@@ -77,15 +85,9 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      # - name: Restore google-services.json
-      #   run: echo '${{ secrets.GOOGLE_SERVICES_JSON }}' > android/app/google-services.json
-
-      - name: Restore .env
+      - name: Restore client configuration
         run: echo "${{ secrets.ENV_FILE }}" > .env
 
-      # On a manual run, the value you type replaces whatever APP_TOKEN=
-      # line is already in .env (or gets appended if there wasn't one).
-      # This is the line the build actually uses below.
       - name: Override APP_TOKEN in .env
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -95,11 +97,6 @@ jobs:
           mv .env.tmp .env
           printf 'APP_TOKEN=%s\n' "$APP_TOKEN_VALUE" >> .env
 
-      # Persists the updated .env back into the ENV_FILE secret so the next
-      # run (manual or tag-push) starts from this APP_TOKEN value.
-      # Writing a repo secret needs a PAT — the default GITHUB_TOKEN can
-      # never do this, no matter what `permissions:` says. ADMIN_GH_TOKEN
-      # must be added once as a repo secret: a classic PAT with `repo` scope.
       - name: Save updated .env as ENV_FILE secret
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -112,21 +109,24 @@ jobs:
       - name: Build App Bundle
         run: |
           flutter build appbundle --release \
-            --build-name=${{ steps.version.outputs.name }} \
-            --build-number=${{ steps.version.outputs.code }}
+            --build-name="${{ steps.version.outputs.name }}" \
+            --build-number="${{ steps.version.outputs.code }}"
 
-      # - name: Upload build artifact
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: app-release-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
-      #     path: build/app/outputs/bundle/release/app-release.aab
-      #     retention-days: 1
+      - name: Upload distributable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            !**/.env
+            !**/.env.*
+            !**/*.jks
+            !**/*.json
+            !**/*.key
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 7
 
-      
-      # Track "0820" is this app's Closed testing track — its display name
-      # in Play Console ("Closed testing - 0820") isn't what the API uses;
-      # this key was found by querying Edits.tracks.list directly.
-      # Production uses the same completed status to request a full rollout.
       - name: Publish to Google Play (${{ inputs.play_track }})
         if: github.event_name == 'workflow_dispatch' && inputs.publish_to_play
         uses: r0adkll/upload-google-play@v1
@@ -137,8 +137,9 @@ jobs:
           track: ${{ inputs.play_track }}
           status: completed
 
-      # - name: Create GitHub Release
-      #   if: startsWith(github.ref, 'refs/tags/')
-      #   uses: softprops/action-gh-release@v2
-      #   with:
-      #     files: build/app/outputs/bundle/release/app-release.aab
+      - name: Remove restored secrets and build environment from the runner
+        if: always()
+        run: |
+          rm -f .env
+          rm -f android/upload-keystore.jks
+          rm -f android/key.properties
