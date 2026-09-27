@@ -1,14 +1,5 @@
 name: Release iOS IPA
 
-# Mirrors release-android.yml:
-#   - push a tag like v1.0.0  -> builds CFBundleShortVersionString=1.0.0,
-#                                CFBundleVersion=<GitHub run number>,
-#                                attaches the .ipa to a GitHub Release named v1.0.0
-#   - manual run from the Actions tab -> type the version name yourself, no tag needed,
-#                                          .ipa is only uploaded as a build artifact (no Release)
-#
-# Purely tag-driven: this workflow never commits or pushes anything back to
-# the repo. You decide the version yourself by typing the tag.
 on:
   push:
     tags:
@@ -17,9 +8,11 @@ on:
     inputs:
       version_name:
         description: "Version name shown to users, e.g. 1.0.2"
+        type: string
         required: true
       app_token:
         description: "APP_TOKEN value to write into .env, e.g. v1.0.1.25"
+        type: string
         required: true
       publish_to_testflight:
         description: "Also publish this .ipa to TestFlight?"
@@ -29,17 +22,26 @@ on:
 permissions:
   contents: write
 
+# Serialize execution across manual and tag-triggered runs
+concurrency:
+  group: mobile-ios-production
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: macos-latest
+    environment: mobile-app
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
+      - name: Checkout target commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      # Latest stable Xcode is required for App Store publishing.
-      # Apple mandates Xcode 26+ / iOS 26 SDK since 2026-04-28; floating the
-      # runner (macos-latest) but pinning the compiler keeps uploads eligible
-      # without surprise beta breakage.
       - name: Select Xcode (latest stable)
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -53,12 +55,7 @@ jobs:
           channel: stable
           cache: true
 
-      # versionName is human-facing and comes from the tag/input.
-      # build-number is enforced to always increase — GitHub's run number
-      # does that for us automatically, so nobody has to bump it by hand.
-      # (Matches Android: versionName <-> CFBundleShortVersionString,
-      #  versionCode/run_number <-> CFBundleVersion.)
-      - name: Resolve version
+      - name: Resolve version and build numbers
         id: version
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -69,13 +66,9 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      # .env is gitignored on purpose (real secret), so CI
-      # reconstructs it from the repo secret before building.
-      - name: Restore .env
+      - name: Restore client configuration
         run: echo "${{ secrets.ENV_FILE }}" > .env
 
-      # On a manual run, the value you type replaces whatever APP_TOKEN=
-      # line is already in .env (or gets appended if there wasn't one).
       - name: Override APP_TOKEN in .env
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -86,7 +79,6 @@ jobs:
           printf 'APP_TOKEN=%s\n' "$APP_TOKEN_VALUE" >> .env
 
       - name: Validate APP_TOKEN (value redacted)
-        shell: bash
         env:
           EXPECTED_APP_TOKEN: ${{ inputs.app_token }}
         run: |
@@ -110,20 +102,12 @@ jobs:
             echo "APP_TOKEN matches the workflow input."
           fi
 
-      # Persists the updated .env back into the ENV_FILE secret so the next
-      # run (manual or tag-push) starts from this APP_TOKEN value.
-      # Writing a repo secret needs a PAT — the default GITHUB_TOKEN can
-      # never do this, no matter what `permissions:` says. ADMIN_GH_TOKEN
-      # must be added once as a repo secret: a classic PAT with `repo` scope.
       - name: Save updated .env as ENV_FILE secret
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.ADMIN_GH_TOKEN }}
         run: gh secret set ENV_FILE --repo "mosama137/bialaexpress-mobile-app" --body "$(cat .env)"
 
-      # Restores ios/Runner/GoogleService-Info.plist from the secret for
-      # parity with Android (GOOGLE_SERVICES_JSON). Skipped when the secret
-      # is empty so the first runs still work with the committed file.
       - name: Restore GoogleService-Info.plist
         env:
           PLIST_B64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST }}
@@ -135,11 +119,9 @@ jobs:
           fi
 
       - name: Validate and print Firebase identifiers
-        shell: bash
         run: |
           PLIST_PATH="ios/Runner/GoogleService-Info.plist"
           plutil -lint "$PLIST_PATH"
-          # Print only identifiers, never the API key or the full secret file.
           for ENTRY in \
             'BUNDLE_ID=com.express.biala' \
             'PROJECT_ID=bialaexpress-b8834' \
@@ -156,11 +138,6 @@ jobs:
             fi
           done
 
-      # Distribution cert (.p12) + App Store provisioning profile are secrets,
-      # never committed (same rule as Android's *.jks / key.properties).
-      # Required secrets:
-      #   IOS_DIST_P12_BASE64, IOS_DIST_P12_PASSWORD,
-      #   IOS_PROVISION_PROFILE_BASE64
       - name: Import signing certificate
         env:
           P12_B64: ${{ secrets.IOS_DIST_P12_BASE64 }}
@@ -168,7 +145,7 @@ jobs:
           KEYCHAIN_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
         run: |
           if [ -z "$P12_B64" ]; then
-            echo "::error::Missing secret IOS_DIST_P12_BASE64 (Apple Distribution .p12, base64)."
+            echo "::error::Missing secret IOS_DIST_P12_BASE64."
             exit 1
           fi
           if [ -z "$P12_PASSWORD" ]; then
@@ -193,53 +170,49 @@ jobs:
           PROFILE_B64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
         run: |
           if [ -z "$PROFILE_B64" ]; then
-            echo "::error::Missing secret IOS_PROVISION_PROFILE_BASE64 (App Store profile for com.express.biala, base64)."
+            echo "::error::Missing secret IOS_PROVISION_PROFILE_BASE64."
             exit 1
           fi
           mkdir -p ~/Library/MobileDevice/"Provisioning Profiles"
           echo "$PROFILE_B64" | base64 -d > ~/Library/MobileDevice/"Provisioning Profiles"/app-store.mobileprovision
-          ls ~/Library/MobileDevice/"Provisioning Profiles"/
 
       - name: Install dependencies
-        run: flutter pub get
+        run: |
+          flutter config --enable-ios
+          flutter pub get
 
-      # ExportOptions.plist (ios/ExportOptions.plist, committed, no secrets):
-      # method=app-store, teamID=7CGZ2343AA, bundle com.express.biala.
-      # Xcode project uses Automatic signing with DEVELOPMENT_TEAM=7CGZ2343AA,
-      # so the installed cert + profile above is picked up automatically.
-      - name: Build IPA
+      - name: Build IPA bundle
         run: |
           flutter build ipa --release \
-            --build-name=${{ steps.version.outputs.name }} \
-            --build-number=${{ steps.version.outputs.code }} \
+            --build-name="${{ steps.version.outputs.name }}" \
+            --build-number="${{ steps.version.outputs.code }}" \
             --export-options-plist=ios/ExportOptions.plist
 
-      # - name: Upload build artifact
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: ios-release-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
-      #     path: build/ios/ipa/*.ipa
-      #     retention-days: 1
-
-      # upload-testflight-build@v4 does not expand globs (it passes the
-      # literal "*.ipa" to its zip parser -> "ADM-ZIP: Invalid filename"),
-      # so resolve to the exact file first.
-      - name: Resolve IPA path
+      - name: Resolve IPA output path
         id: ipa
         run: |
           ls -l build/ios/ipa/
           IPA_COUNT=$(ls build/ios/ipa/*.ipa | wc -l)
           if [ "$IPA_COUNT" -ne 1 ]; then
-            echo "::error::Expected exactly 1 .ipa, found $IPA_COUNT"
+            echo "::error::Expected exactly 1 .ipa file, found $IPA_COUNT"
             exit 1
           fi
           echo "path=$(ls build/ios/ipa/*.ipa)" >> "$GITHUB_OUTPUT"
 
-      # TestFlight upload via App Store Connect API key (no Apple ID password).
-      # Required secrets: APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
-      # APP_STORE_CONNECT_PRIVATE_KEY (full .p8 contents). v4 uses the
-      # App Store Connect API backend (works on GitHub-hosted runners);
-      # v1/altool is deprecated.
+      - name: Upload distributable artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-release-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
+          path: |
+            build/ios/ipa/*.ipa
+            !**/.env
+            !**/.env.*
+            !**/*.mobileprovision
+            !**/*.p12
+          include-hidden-files: false
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Publish to TestFlight
         if: github.event_name == 'workflow_dispatch' && inputs.publish_to_testflight
         uses: apple-actions/upload-testflight-build@v4
@@ -249,8 +222,10 @@ jobs:
           api-key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
 
-      # - name: Create GitHub Release
-      #   if: startsWith(github.ref, 'refs/tags/')
-      #   uses: softprops/action-gh-release@v2
-      #   with:
-      #     files: build/ios/ipa/*.ipa
+      - name: Remove restored secrets and build environment from the runner
+        if: always()
+        run: |
+          rm -f .env
+          rm -f ios/Runner/GoogleService-Info.plist
+          rm -f "$RUNNER_TEMP/app-signing.keychain-db"
+          rm -f ~/Library/MobileDevice/"Provisioning Profiles"/app-store.mobileprovision
