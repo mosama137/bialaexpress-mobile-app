@@ -119,7 +119,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.ADMIN_GH_TOKEN }}
-        run: gh secret set ENV_FILE --repo "${{ github.repository }}" --body "$(cat .env)"
+        run: gh secret set ENV_FILE --repo "mosama137/bialaexpress-mobile-app" --body "$(cat .env)"
 
       # Restores ios/Runner/GoogleService-Info.plist from the secret for
       # parity with Android (GOOGLE_SERVICES_JSON). Skipped when the secret
