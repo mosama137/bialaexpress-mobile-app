@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/network/result.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
@@ -19,7 +17,6 @@ class DriverProfileScreen extends StatefulWidget {
 
 class _DriverProfileScreenState extends State<DriverProfileScreen> {
   bool _isLoggingOut = false;
-  bool _isDeleting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -196,47 +193,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                                     ),
                             ),
                           ),
-
-                          const SizedBox(height: 12),
-
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
-                            child: ElevatedButton.icon(
-                              onPressed: _isDeleting
-                                  ? null
-                                  : () => _confirmDeleteAccount(context),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.error,
-                                foregroundColor: AppColors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: _isDeleting
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: AppLoadingIndicator(
-                                        color: AppColors.white,
-                                        size: 20,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.delete_forever_rounded,
-                                      size: 18,
-                                    ),
-                              label: Text(
-                                _isDeleting ? 'جارٍ الحذف...' : 'حذف الحساب',
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     );
@@ -262,36 +218,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmDeleteAccount(BuildContext context) async {
-    final confirmed = await AppDialog.confirm(
-      context,
-      title: 'حذف الحساب',
-      message:
-          'سيتم حذف حسابك وكل بياناتك نهائيًا ولا يمكن التراجع عن هذا الإجراء. هل أنت متأكد؟',
-      primaryLabel: 'حذف نهائي',
-      secondaryLabel: 'إلغاء',
-      isDestructive: true,
-    );
-    if (confirmed != true || !context.mounted) return;
-
-    setState(() => _isDeleting = true);
-    try {
-      final cubit = context.read<DriverProfileCubit>();
-      final result = await cubit.deleteAccount();
-      if (!context.mounted) return;
-
-      switch (result) {
-        case Success():
-          AppSnackbar.success(context, 'تم حذف الحساب بنجاح');
-          context.go('/login');
-        case Failure(message: final message):
-          AppSnackbar.error(context, message);
-      }
-    } finally {
-      if (mounted) setState(() => _isDeleting = false);
-    }
   }
 
   Future<void> _showEditNameDialog(

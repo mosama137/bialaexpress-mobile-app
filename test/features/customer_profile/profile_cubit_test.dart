@@ -11,15 +11,12 @@ import 'package:tawseel/features/auth/domain/usecases/delete_account_usecase.dar
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_cubit.dart';
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_state.dart';
 import 'package:tawseel/features/driver_profile/presentation/cubit/driver_profile_cubit.dart';
-import 'package:tawseel/features/driver_home/domain/usecases/update_status_usecase.dart';
 
 class MockApi extends Mock implements ApiClient {}
 
 class MockDio extends Mock implements Dio {}
 
 class MockDelete extends Mock implements DeleteAccountUseCase {}
-
-class MockStatus extends Mock implements UpdateStatusUseCase {}
 
 void main() {
   late StorageService storage;
@@ -48,13 +45,7 @@ void main() {
     when(() => dio.get('/auth/user')).thenThrow(Exception('offline'));
     service = UserProfileService(api, storage);
     customer = ProfileCubit(storage, api, MockDelete(), service);
-    captain = DriverProfileCubit(
-      storage,
-      api,
-      MockStatus(),
-      MockDelete(),
-      service,
-    );
+    captain = DriverProfileCubit(storage, api, service);
   });
   tearDown(() async {
     await customer.close();

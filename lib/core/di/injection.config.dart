@@ -237,6 +237,13 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i1053.PricingCubit>(
       () => _i1053.PricingCubit(gh<_i309.GetPricingUseCase>()),
     );
+    gh.factory<_i287.DriverProfileCubit>(
+      () => _i287.DriverProfileCubit(
+        gh<_i306.StorageService>(),
+        gh<_i557.ApiClient>(),
+        gh<_i442.UserProfileService>(),
+      ),
+    );
     gh.factory<_i850.CancelOrderUseCase>(
       () => _i850.CancelOrderUseCase(gh<_i278.OrderRepository>()),
     );
@@ -354,15 +361,6 @@ extension GetItInjectableX on _i174.GetIt {
       () => _i44.ProfileCubit(
         gh<_i306.StorageService>(),
         gh<_i557.ApiClient>(),
-        gh<_i914.DeleteAccountUseCase>(),
-        gh<_i442.UserProfileService>(),
-      ),
-    );
-    gh.factory<_i287.DriverProfileCubit>(
-      () => _i287.DriverProfileCubit(
-        gh<_i306.StorageService>(),
-        gh<_i557.ApiClient>(),
-        gh<_i845.UpdateStatusUseCase>(),
         gh<_i914.DeleteAccountUseCase>(),
         gh<_i442.UserProfileService>(),
       ),

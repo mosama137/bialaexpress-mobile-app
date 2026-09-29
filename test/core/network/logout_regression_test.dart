@@ -20,7 +20,6 @@ import 'package:tawseel/features/auth/domain/usecases/delete_account_usecase.dar
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_cubit.dart';
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_state.dart';
 import 'package:tawseel/features/driver_home/data/active_order_store.dart';
-import 'package:tawseel/features/driver_home/domain/usecases/update_status_usecase.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import 'package:tawseel/features/driver_profile/presentation/cubit/driver_profile_cubit.dart';
 
@@ -32,8 +31,6 @@ class _DriverSession extends Fake implements DriverSessionCubit {
 }
 
 class _DeleteAccount extends Mock implements DeleteAccountUseCase {}
-
-class _UpdateStatus extends Mock implements UpdateStatusUseCase {}
 
 class _SecureStorage extends Mock implements FlutterSecureStorage {}
 
@@ -254,14 +251,11 @@ void main() {
         if (isCaptain) await storage.setUserRole('driver');
         final generation = storage.sessionGeneration;
         final delete = _DeleteAccount();
-        final status = _UpdateStatus();
         final profileService = UserProfileService(client, storage);
         final customer = ProfileCubit(storage, client, delete, profileService);
         final captain = DriverProfileCubit(
           storage,
           client,
-          status,
-          delete,
           profileService,
         );
         addTearDown(customer.close);
@@ -285,7 +279,6 @@ void main() {
           isA<ProfileInitial>(),
         );
         expect(storage.isCurrentSession(generation), isFalse);
-        verifyNever(() => status.call(any()));
         verifyNever(() => delete.call());
         await expectLoggedOut();
       },
