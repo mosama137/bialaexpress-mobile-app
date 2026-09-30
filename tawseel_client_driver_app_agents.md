@@ -15,8 +15,8 @@ This is pending work, not shipped behavior or permission to deploy.
 ## Scope And Safety
 
 - Inspect this repository's Git status before editing. Preserve unrelated changes, including work added during a review. Do not commit, push, fetch, dispatch releases or deploy without explicit authorization.
-- In this workspace, `../..` is the live API repository and `../admin-app` is the independent admin repository. The parent ignores `.related_apps`; a parent status/commit does not represent this app's worktree. Do not modify sibling/API files as an incidental app fix.
-- Keep documentation-only tasks documentation-only. Do not install dependencies, generate code or build in this app checkout or the live API root during such a task. Use an approved developer checkout for later app work.
+- In this workspace, `../..` is the live API repository at `/home/ubuntu/apps/api`; read its [AGENTS.md](../../AGENTS.md) before separately scoped API work. `../admin-app` is the independent admin repository. The parent ignores `.related_apps`; a parent status/commit does not represent this app's worktree. Do not modify sibling/API files as an incidental app fix.
+- Keep documentation-only tasks to source/document inspection and `git diff --check`. Do not run tests, analyzer, dependency installs, codegen, builds, service commands or production flows in this app checkout or the live API root during such a task. Use an approved developer checkout for later app work.
 - Do not read or print `.env`, secrets, signing keys/certificates/profiles, production logs, embedded API keys, OTP values, tokens or reviewer credentials. Inspect configuration *usage* and secret names, not values. Never disable TLS verification to make an integration test pass.
 - Order creation, captain status, accept/reject/deliver, profile updates and deletion are real server mutations. Do not perform production smoke tests with customers, captains or reserved test identities without a separately approved arrangement.
 - Do not run or generate full test suites unless explicitly requested. Run only single targeted test files if needed.
@@ -47,7 +47,7 @@ This is pending work, not shipped behavior or permission to deploy.
 | `lib/features/customer_order_details/` | Client detail lookup through the history endpoint |
 | `lib/features/driver_home/` | Captain order data layer, session state, active/completed/collection stores |
 | `lib/features/driver_dashboard/`, `driver_order_details/`, `driver_earnings/` | Availability/offers, collection/delivery screens, backend period statistics |
-| `lib/features/customer_profile/`, `driver_profile/` | Profile editors, logout and self-deletion cleanup |
+| `lib/features/customer_profile/`, `driver_profile/` | Profile editors and logout; customer-only self-deletion cleanup |
 | `test/`, `.github/workflows/`, `android/`, `ios/` | Targeted coverage, release scripts and native configuration |
 
 The usual data flow is view -> Cubit -> use case -> repository -> data source.
@@ -67,9 +67,11 @@ close/session changes rather than assuming a widget remains mounted.
 `main` loads the required bundled `.env` before its guarded Firebase attempt,
 awaits `configureDependencies()`, renders, then initializes FCM asynchronously.
 Missing configuration can therefore fail before rendering. Read the README's
-configuration table: `API_BASE_URL` defaults to the live API, `APP_TOKEN` is sent
-verbatim, and only the Android web-store fallback uses `PLAY_STORE_URL`.
-There is no current `.env.example` or configurable `APP_STORE_URL` consumer.
+configuration table: both HTTP clients use the hardcoded live `ApiConfig.baseUrl`;
+`API_BASE_URL` is not consumed. `APP_TOKEN` is sent verbatim. Store links are
+hardcoded too; neither `PLAY_STORE_URL` nor `APP_STORE_URL` is consumed. There is
+no current `.env.example`. A non-production target requires an explicitly approved
+source change in a development checkout, not merely a different configuration file.
 
 In a configured, approved development checkout only:
 
@@ -92,10 +94,12 @@ paths; disposing a route must not accidentally close shared state.
 - The phone/OTP/profile views share `AuthCubit` on `/login`. `HOME` accepts `USER` or `CAPTAIN`; `COMPLETE_PROFILE` keeps only a registration credential in memory until `/auth/register/complete` receives `registrationToken`, `fullName`, `address` and optional `fcmToken`.
 - Initial session keys are lowercase `accesstoken` / `refreshtoken`; refresh returns camelCase `accessToken` / `refreshToken`. Preserve that actual contract, including the existing parser's handling of both spellings.
 - Input validation is `^01[0-9]{9}$` for phones, six ASCII digits for OTPs, and trimmed 1-50 character name/address values in app registration/editors. Resend starts with a two-minute cooldown and can honor server `Retry-After`; account restrictions are not OTP-expiry errors.
+- API source sets OTP lifetime to five minutes, resend cooldown to two minutes and exhaustion to five wrong guesses. Signup proof lasts five minutes from issuance after verification, is single-use, and is invalidated by resend. These are server checks, not client timers or token-session lifetimes.
 - Tokens live in secure storage. Profile/local role/onboarding/recipient drafts live in SharedPreferences. `StorageService.sessionGeneration` and `UserProfileService` serialize profile writes and fence old responses. Preserve those protections when touching address autofill or login/account switching.
 - Fresh captain login attempts to set availability false and sync FCM. A restored role is only a router hint; server authentication/authorization remains authoritative. There is no periodic session-refresh timer; authenticated 401s attempt refresh before local logout. Protected 403 `ACCOUNT_DISABLED` responses trigger local logout without refresh, so idle users discover restrictions on their next request.
+- API `JWT_REFRESH_EXPIRY` defaults to `7d` in source, but effective environment configuration can differ and was not inspected. This is expiry seven days after each refresh token is issued, not unconditional logout seven days after login. Successful on-demand refresh issues and stores a new token pair; an expired refresh token fails when next used, and the app clears the session if its authenticated-401 refresh attempt cannot recover.
 - Profile logout uses shared `ApiClient.logout()`: fence session requests and stop captain polling first, call `/auth/logout` best-effort within a three-second network budget, then clear local tokens/session and the active-order store. This is not a fixed delay or a total storage deadline. Server captain logout can unassign pending/in-progress orders. Do not equate logout with revoking issued JWTs.
-- Profile self-deletion calls `/auth/delete-user`. The current API marks the user soft-deleted, unverified and inactive; it is distinct from the admin captain-deletion endpoint and not a complete erasure of histories or local caches.
+- Customer profile self-deletion calls `DELETE /auth/delete-user`; the API requires `USER` in both route authorization and a transaction-locked role check. It clears FCM and marks the user soft-deleted, unverified and inactive, not a complete erasure of histories or local caches. Captain self-deletion UI/Cubit wiring was removed in `325722e`; the shared use case remains for customers. This is distinct from admin-managed captain deletion. Source pushed to `origin/main` is not proof of a mobile release.
 - Logout no longer posts an empty `fcmToken` or a separate captain-status update; server `/auth/logout` owns that cleanup. Preserve session-generation fencing, serialized token writes and the rule that cleanup-only refreshed tokens are never persisted. Customer logout keeps the profile visible with a disabled spinner button rather than the initial-loading skeleton.
 - The API's 2026-09-20 reserved-test-identity OTP exception is server-owned. Do not add a client bypass, distribute credentials, or reuse historical Apple password/review instructions as the current login procedure.
 
@@ -164,10 +168,12 @@ Do not turn offline/timeouts or unrelated 403s into forced-update proof.
 
 Both workflows use tag/manual triggers and `github.run_number` build numbers.
 They write manual `app_token` inputs verbatim and update shared `ENV_FILE` even
-without store publication. Neither prefixes the token. Artifact-upload and
-GitHub Release steps are commented out; tags alone do not create downloadable
-releases. Neither workflow runs analysis/tests/codegen. Read the README release
-section and workflow conditions rather than their obsolete header comments.
+without store publication. Neither prefixes the token. Both actively configure
+`actions/upload-artifact@v4` for the Android AAB or iOS IPA, with seven-day retention
+and missing files treated as an error; uploads are not gated on store publication.
+Neither workflow has a GitHub Release publication step. Store uploads require
+manual dispatch with the matching publish flag. Neither workflow runs
+analysis/tests/codegen. Configured steps do not prove a successful run or release.
 
 Android can fall back to debug signing locally. iOS uses macOS/latest-stable
 Xcode, distribution signing/export options and an optional TestFlight upload.
@@ -199,3 +205,15 @@ dependency install, build, device flow or live API mutation. Flutter/Dart/Java/
 Xcode tools were unavailable in the shell. Report exact checks and gaps on each
 future task rather than carrying forward historical pass counts. Keep findings
 separate from documentation changes and request approval before fixing code.
+
+## Focused Handoff: 2026-09-30
+
+This documentation-only update checked account deletion, OTP/proof/session timing,
+configuration consumers and release workflow definitions, not all September 20
+review findings. The older review date and verification limitations remain historical.
+
+- Local `HEAD` and the recorded `origin/main` both identify `325722e` (`Remove captain account self-deletion`), consistent with pushed source. No fetch, CI-run inspection, store check or mobile release was performed; do not call this a shipped binary change.
+- Deletion references: `lib/features/customer_profile/presentation/cubit/profile_cubit.dart:130`, `lib/features/customer_profile/presentation/views/profile_screen.dart:255`, and the captain profile Cubit/view with deletion removed. Backend: `../../src/modules/auth/routes.ts:28` and `../../src/modules/auth/services/user.service.ts:43` enforce USER-only deletion.
+- Timing references: `../../src/modules/auth/services/otp.service.ts:11` defines five-minute expiry, two-minute cooldown and five attempts; lines 88, 128, 144 and 180 implement resend invalidation, exhaustion, proof expiry and consumption. `../../src/config/env.ts:18`, `../../src/utils/jwt.ts:12` and `../../src/modules/auth/controllers/refresh.controller.ts:60` define refresh defaults and new token issuance. Local `lib/features/auth/presentation/cubit/auth_cubit.dart:160` starts the resend cooldown; `lib/core/network/api_client.dart:119` and `:324` implement on-demand refresh and token persistence.
+- Setup/CI references: `lib/core/network/api_client.dart:44`, `lib/core/network/api_endpoints.dart:6`, `lib/core/widgets/update_required_screen.dart:11`, `.github/workflows/release-android.yml:115` and `.github/workflows/release-ios.yml:202`. Artifact uploads are active, but source configuration does not establish artifact availability or store acceptance.
+- Verification was limited to source/document consistency, local Git metadata and `git diff --check`. No secrets/environment values, tests, installs, analyzer/codegen/builds, services, production flows, commits, pushes or release actions were involved.

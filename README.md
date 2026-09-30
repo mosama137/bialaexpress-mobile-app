@@ -19,7 +19,7 @@ for engineering context and review precautions.
 | `lib/core/network/` | Dio client, endpoint constants, refresh, connectivity, maintenance/update gates, `Result<T>` |
 | `lib/core/services/`, `lib/core/storage/`, `lib/core/cache/` | Profile/session metadata, secure tokens, FCM, inbox, tours and local snapshots |
 | `lib/core/theme/`, `lib/core/widgets/`, `lib/core/tour/` | Shared Arabic/light UI, loading/error views and screen tours |
-| `lib/features/auth/`, `customer_profile/`, `driver_profile/` | OTP login, profile completion/editing, logout and account deletion |
+| `lib/features/auth/`, `customer_profile/`, `driver_profile/` | OTP login, profile completion/editing, logout and customer-only account deletion |
 | `lib/features/customer_home/`, `customer_pricing/` | Ads, recent orders and pricing |
 | `lib/features/customer_shipping/`, `customer_shop/` | Shipping forms and a persistent multi-shop cart |
 | `lib/features/customer_history/`, `customer_order_details/` | Shared client order networking, paginated history and details |
@@ -39,8 +39,10 @@ MVVM or pure-domain implementation. Repositories generally return the local
 
 Use a developer-owned checkout and an approved non-production API/Firebase
 configuration. In the related-apps workspace, the parent API at `../..` is live
-production. Do not install dependencies, generate code, build, or send test orders
-from that production checkout as part of a documentation review.
+production. During documentation reviews, do not run tests, analyzer, installs,
+codegen, builds, service commands or production flows in either checkout. The
+current API target is hardcoded; non-production use needs a separately approved
+source change in the developer checkout, not just a different `.env`.
 
 | Setting | Current source |
 | --- | --- |
@@ -58,9 +60,9 @@ file as an asset. It is ignored by Git; there is no tracked `.env.example`.
 
 | App configuration | Behavior |
 | --- | --- |
-| `API_BASE_URL` | Overrides the HTTP base URL, including `/api/v1`. If omitted, source defaults to the **production** `https://130.110.247.98/api/v1` |
+| API target | Both HTTP clients use `ApiConfig.baseUrl`, hardcoded to **production** `https://130.110.247.98/api/v1`; `API_BASE_URL` is not consumed |
 | `APP_TOKEN` | Sent verbatim as `x-app-token` by normal and refresh clients; must match the target API's approved compatibility token |
-| `PLAY_STORE_URL` | Optional Android web-store fallback; the native Play link uses the fixed package ID |
+| Android store URLs | Native Play link and web fallback use the fixed package ID in `update_required_screen.dart`; `PLAY_STORE_URL` is not consumed |
 | iOS store/privacy URLs | Constants in `update_required_screen.dart` and `api_endpoints.dart`; no current `APP_STORE_URL` setting. Changing the API base does not change the privacy URL |
 
 Client-bundled configuration is extractable from a mobile binary. It must never
@@ -106,7 +108,7 @@ All paths below are relative to `/api/v1`. Most responses use a
 | `POST /auth/refresh-token` | `{refreshToken}`; response uses camelCase `accessToken` / `refreshToken` |
 | `GET /auth/user`, `POST /auth/user` | Read profile or update `{fullName?, address?}`; app profile editors currently cap both at 50 characters |
 | `POST /auth/logout` | Best-effort server cleanup before clearing the local session |
-| `DELETE /auth/delete-user` | Authenticated self-deletion; current API soft-deletes/disables the account, not a hard purge of all records |
+| `DELETE /auth/delete-user` | Authenticated `USER`-only self-deletion, enforced by route and transaction-locked role checks. Customer UI remains; captain UI/Cubit deletion wiring was removed in `325722e`. API clears FCM and soft-deletes/disables the account, not a hard purge of all records |
 
 The app's initial resend cooldown is two minutes. It honors bounded `Retry-After`
 values and distinguishes expired/used/attempt-exhausted OTPs from account
@@ -246,15 +248,19 @@ secret even when publication is disabled. This affects later Android and iOS
 runs and needs coordination with the API compatibility gate. No token values
 belong in this document.
 
-Artifact-upload and GitHub Release steps are currently **commented out in both
-workflows**. A tag build or manual build without store upload does not retain a
-downloadable artifact through those steps. The workflow header comments are not
-the implementation. Neither workflow currently runs tests, analysis or DI codegen.
+Both workflows actively configure `actions/upload-artifact@v4`: Android uploads
+the release AAB and iOS uploads the IPA, with seven-day retention and an error if
+files are missing. These steps also apply to tag/manual builds without store
+publication; they exclude loose secret files and hidden files, but the app itself
+still bundles client configuration. Neither workflow publishes a GitHub Release.
+Neither currently runs tests, analysis or DI codegen. Configuration alone does not
+prove a successful upload or an available artifact.
 
 Required configuration is referenced by name in the workflows: shared `ENV_FILE`
-and manual-run `ADMIN_GH_TOKEN`; Android keystore/password/alias secrets and
-`GOOGLE_SERVICES_JSON`; iOS distribution certificate/password and provisioning
-profile secrets. iOS optionally restores `IOS_GOOGLE_SERVICE_INFO_PLIST`, otherwise
+and manual-run `ADMIN_GH_TOKEN`; Android keystore/password/alias secrets (the
+workflow does not restore `GOOGLE_SERVICES_JSON`); iOS distribution
+certificate/password and provisioning profile secrets. iOS optionally restores
+`IOS_GOOGLE_SERVICE_INFO_PLIST`, otherwise
 uses the tracked configuration. Play and TestFlight uploads additionally require
 their respective service-account/App Store Connect secrets. Never print or commit
 these materials. Android falls back to debug signing when local `key.properties`
@@ -297,3 +303,13 @@ prices/promos, assignment and status semantics, image URLs and push behavior.
 In particular, database order-ID resets and local caches need an explicit plan;
 never assume an old device snapshot identifies a newly created order safely.
 Do not use real customer orders or reserved review identities for unapproved tests.
+
+## Focused Handoff: 2026-09-30
+
+Only contradictory setup, self-deletion and CI descriptions were refreshed here;
+the September 20 review is not a new full audit. See the agent guide's
+[focused handoff](tawseel_client_driver_app_agents.md#focused-handoff-2026-09-30)
+for verified source references, OTP/proof timing and refresh-expiry semantics.
+Captain self-deletion removal in `325722e` is pushed source (local `HEAD` and recorded
+`origin/main` agree), not verification of a mobile release. No tests, builds,
+service commands, production flows or release actions were run for this update.
