@@ -16,8 +16,7 @@ abstract class CaptainOrderRemoteDataSource {
 }
 
 @LazySingleton(as: CaptainOrderRemoteDataSource)
-class CaptainOrderRemoteDataSourceImpl
-    implements CaptainOrderRemoteDataSource {
+class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
   final ApiClient _apiClient;
   CaptainOrderRemoteDataSourceImpl(this._apiClient);
 
@@ -26,10 +25,7 @@ class CaptainOrderRemoteDataSourceImpl
     final response = await _apiClient.dio.get(ApiEndpoints.orderCaptain);
     final data = response.data['data'];
     if (data is! Map<String, dynamic>) {
-      return const AvailableOrderResponseModel(
-        captainId: 0,
-        order: null,
-      );
+      return const AvailableOrderResponseModel(captainId: 0, order: null);
     }
     return AvailableOrderResponseModel.fromJson(data);
   }
@@ -37,9 +33,7 @@ class CaptainOrderRemoteDataSourceImpl
   /// Takes no body — the backend accepts whichever order is currently offered to this captain.
   @override
   Future<AcceptOrderResponseModel> acceptOrder() async {
-    final response = await _apiClient.dio.post(
-      ApiEndpoints.captainOrderAccept,
-    );
+    final response = await _apiClient.dio.post(ApiEndpoints.captainOrderAccept);
     return AcceptOrderResponseModel.fromJson(
       response.data['data'] as Map<String, dynamic>,
     );
@@ -73,9 +67,10 @@ class CaptainOrderRemoteDataSourceImpl
   Future<bool> getStatus() async {
     final response = await _apiClient.dio.get(ApiEndpoints.captainStatus);
     final data = response.data['data'];
-    return data is Map<String, dynamic>
-        ? data['currentStatus'] as bool? ?? false
-        : false;
+    if (data is! Map<String, dynamic> || data['currentStatus'] is! bool) {
+      throw const FormatException('Missing captain availability');
+    }
+    return data['currentStatus'] as bool;
   }
 
   @override

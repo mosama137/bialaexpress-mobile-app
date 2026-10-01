@@ -121,6 +121,72 @@ void main() {
     );
   }
 
+  for (final resetFails in [false, true]) {
+    test('captain login waits for status reset before publishing driver role '
+        '(reset fails: $resetFails)', () async {
+      final reset = Completer<Result<void>>();
+      final resetRequested = Completer<void>();
+      when(
+        () => repository.verifyOtp(any(), any()),
+      ).thenAnswer((_) async => Success(OtpSession(user('CAPTAIN'))));
+      when(() => status.call(false)).thenAnswer((_) {
+        resetRequested.complete();
+        return reset.future;
+      });
+      final states = <AuthState>[];
+      final subscription = cubit.stream.listen(states.add);
+      addTearDown(subscription.cancel);
+      await cubit.requestOtp('01000000000');
+      final login = cubit.verifyOtp('123456');
+      await resetRequested.future;
+
+      expect(storage.getUserRole(), isNull);
+      expect(cubit.state, isNot(isA<AuthenticatedAsDriver>()));
+      expect(states.whereType<AuthenticatedAsDriver>(), isEmpty);
+      verify(
+        () => tokens.saveTokens(accessToken: 'access', refreshToken: 'refresh'),
+      ).called(1);
+      verifyNever(() => fcm.syncTokenWithBackend());
+
+      reset.complete(
+        resetFails ? const Failure('timeout') : const Success(null),
+      );
+      await login;
+
+      expect(storage.getUserRole(), 'driver');
+      expect(cubit.state, isA<AuthenticatedAsDriver>());
+      verify(() => status.call(false)).called(1);
+      verify(() => fcm.syncTokenWithBackend()).called(1);
+    });
+  }
+
+  test(
+    'status reset cannot restore a session invalidated by its response',
+    () async {
+      final reset = Completer<Result<void>>();
+      final requested = Completer<void>();
+      when(
+        () => repository.verifyOtp(any(), any()),
+      ).thenAnswer((_) async => Success(OtpSession(user('CAPTAIN'))));
+      when(() => status.call(false)).thenAnswer((_) {
+        requested.complete();
+        return reset.future;
+      });
+      await cubit.requestOtp('01000000000');
+      final login = cubit.verifyOtp('123456');
+      await requested.future;
+      storage.beginLogout();
+      await storage.clearSession();
+      storage.endLogout();
+      reset.complete(const Failure('ACCOUNT_DISABLED'));
+      await login;
+      expect(storage.getUserRole(), isNull);
+      expect(storage.getUserId(), isNull);
+      expect(cubit.state, isNot(isA<AuthenticatedAsDriver>()));
+      verifyNever(() => fcm.syncTokenWithBackend());
+    },
+  );
+
   test('unknown phone has no session before completing profile', () async {
     when(() => repository.verifyOtp(any(), any())).thenAnswer(
       (_) async => const Success(OtpCompleteProfile('registration')),

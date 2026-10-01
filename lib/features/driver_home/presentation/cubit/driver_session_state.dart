@@ -1,18 +1,29 @@
 import 'package:equatable/equatable.dart';
 import '../../domain/entities/captain_order_entity.dart';
 
+enum AvailabilitySync {
+  checking,
+  checkingAssignment,
+  updating,
+  confirmed,
+  offline,
+  failed,
+}
+
 abstract class DriverSessionState extends Equatable {
   /// The single order currently offered to this captain (`GET /captain/order`), if any.
   final CaptainOrderEntity? availableOffer;
   final CaptainOrderEntity? activeOrder;
   final List<CaptainOrderEntity> completedOrders;
   final bool isAvailable;
+  final AvailabilitySync availabilitySync;
 
   const DriverSessionState({
     this.availableOffer,
     this.activeOrder,
     required this.completedOrders,
     required this.isAvailable,
+    this.availabilitySync = AvailabilitySync.confirmed,
   });
 
   @override
@@ -21,6 +32,7 @@ abstract class DriverSessionState extends Equatable {
     activeOrder,
     completedOrders,
     isAvailable,
+    availabilitySync,
   ];
 }
 
@@ -35,6 +47,7 @@ class DriverSessionLoading extends DriverSessionState {
     super.activeOrder,
     required super.completedOrders,
     required super.isAvailable,
+    super.availabilitySync,
   });
 }
 
@@ -54,6 +67,7 @@ class DriverSessionReady extends DriverSessionState {
     super.activeOrder,
     required super.completedOrders,
     required super.isAvailable,
+    super.availabilitySync,
     this.isAccepting = false,
     this.snackbarMessage,
     this.snackbarToken = 0,
@@ -66,6 +80,7 @@ class DriverSessionReady extends DriverSessionState {
     bool clearActiveOrder = false,
     List<CaptainOrderEntity>? completedOrders,
     bool? isAvailable,
+    AvailabilitySync? availabilitySync,
     bool? isAccepting,
     String? snackbarMessage,
   }) {
@@ -76,6 +91,7 @@ class DriverSessionReady extends DriverSessionState {
       activeOrder: clearActiveOrder ? null : (activeOrder ?? this.activeOrder),
       completedOrders: completedOrders ?? this.completedOrders,
       isAvailable: isAvailable ?? this.isAvailable,
+      availabilitySync: availabilitySync ?? this.availabilitySync,
       isAccepting: isAccepting ?? this.isAccepting,
       snackbarMessage: snackbarMessage,
       snackbarToken: snackbarMessage != null
@@ -97,6 +113,7 @@ class DriverSessionError extends DriverSessionState {
     super.activeOrder,
     required super.completedOrders,
     required super.isAvailable,
+    super.availabilitySync,
   });
 
   @override

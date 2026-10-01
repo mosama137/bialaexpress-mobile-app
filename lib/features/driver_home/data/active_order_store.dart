@@ -23,11 +23,7 @@ class ActiveOrderStore {
 
   CaptainOrderEntity? read() => _decodeOne(_prefs.getString(_activeOrderKey));
 
-  /// Last toggle state the captain set. Backend has no GET for this either
-  /// (only POST /captain/status to set it), so this is also the only source
-  /// of truth for "what should I reassert to the backend on app start" —
-  /// defaults to unavailable so every fresh login starts offline until the
-  /// captain manually opts in.
+  /// Last confirmed value only. Startup must reconcile via GET /captain/status.
   bool readIsAvailable() => _prefs.getBool(_isAvailableKey) ?? false;
 
   Future<void> saveIsAvailable(bool isAvailable) =>

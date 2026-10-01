@@ -8,6 +8,7 @@ import 'core/services/fcm_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 import 'features/customer_history/data/orders_history_store.dart';
+import 'features/driver_home/presentation/cubit/driver_session_cubit.dart';
 
 class App extends StatefulWidget {
   const App({super.key});
@@ -44,6 +45,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       getIt<ApiClient>().checkAppCompatibility();
       getIt<OrdersHistoryStore>().notifyOrdersChanged();
+      final storage = getIt<StorageService>();
+      if (!storage.isLoggingOut && storage.getUserRole() == 'driver') {
+        getIt<DriverSessionCubit>().refreshNow();
+      }
     }
   }
 

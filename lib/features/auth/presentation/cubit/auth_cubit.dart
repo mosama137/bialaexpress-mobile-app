@@ -215,13 +215,14 @@ class AuthCubit extends Cubit<AuthState> {
         _registrationToken = null;
         _phoneNumber = null;
         if (user.role == 'CAPTAIN') {
+          // Finish the fresh-login reset before the driver shell can read or
+          // change availability. Restored sessions do not run this reset.
+          final generation = _storageService.sessionGeneration;
+          await getIt<UpdateStatusUseCase>().call(false);
+          if (isClosed || !_storageService.isCurrentSession(generation)) return;
           await _storageService.setUserRole('driver');
+          if (isClosed || !_storageService.isCurrentSession(generation)) return;
           emit(AuthenticatedAsDriver(user));
-          // Every login starts offline until the captain manually toggles
-          // available — force it server-side too, not just the local default,
-          // in case the backend kept a stale "online" status from a session
-          // that ended without a clean logout (app killed, crash, etc).
-          unawaited(getIt<UpdateStatusUseCase>().call(false));
         } else {
           await _storageService.setUserRole('customer');
           emit(AuthenticatedAsCustomer(user));

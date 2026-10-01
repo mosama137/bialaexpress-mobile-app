@@ -35,9 +35,7 @@ class DriverDashboardScreen extends StatelessWidget {
           child: BlocBuilder<DriverSessionCubit, DriverSessionState>(
             builder: (context, state) {
               if (state is DriverSessionInitial) {
-                return const Center(
-                  child: AppLoadingIndicator(),
-                );
+                return const Center(child: AppLoadingIndicator());
               }
 
               return Column(
@@ -89,44 +87,58 @@ class DriverDashboardScreen extends StatelessWidget {
       );
     }
 
-    if (state is! DriverSessionError && !state.isAvailable) {
-      return _buildMessage(
-        icon: Icons.power_settings_new_rounded,
-        title: 'أنت غير متاح حالياً',
-        subtitle: 'فعّل حالتك لاستقبال طلبات جديدة',
-      );
-    }
-
     final offer = state.availableOffer;
     return AppRefreshIndicator(
-      onRefresh: () =>
-          context.read<DriverSessionCubit>().refreshAvailableOrder(),
+      onRefresh: () => context.read<DriverSessionCubit>().refreshNow(),
       padding: state is DriverSessionError
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       slivers: [
-        SliverList.list(children: [
-          if (state is DriverSessionError) ...[
-            const SizedBox(height: 80),
-            _buildMessage(
-              icon: Icons.error_outline_rounded,
-              title: state.message,
-              subtitle: 'اسحب للأسفل لإعادة المحاولة',
-            ),
-          ] else if (offer == null) ...[
-            const SizedBox(height: 80),
-            _buildMessage(
-              icon: Icons.inbox_rounded,
-              title: 'لا توجد فرص توصيل حالياً',
-              subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
-            ),
-          ] else
-            _buildOfferCard(
-              context,
-              offer,
-              isAccepting: state is DriverSessionReady && state.isAccepting,
-            ),
-        ]),
+        SliverList.list(
+          children: [
+            if (state.availabilitySync != AvailabilitySync.confirmed) ...[
+              const SizedBox(height: 80),
+              _buildMessage(
+                icon: Icons.sync_rounded,
+                title: switch (state.availabilitySync) {
+                  AvailabilitySync.checking => 'جارٍ التحقق من حالة التوفر',
+                  AvailabilitySync.checkingAssignment =>
+                    'جارٍ التحقق من الطلب المسند',
+                  AvailabilitySync.updating => 'جارٍ تحديث حالة التوفر',
+                  AvailabilitySync.offline => 'لا يوجد اتصال بالإنترنت',
+                  _ => 'تعذر التحقق من حالة التوفر',
+                },
+                subtitle: 'لم يتم تغيير حالتك تلقائياً، اسحب للأسفل للتحقق',
+              ),
+            ] else if (state is DriverSessionError) ...[
+              const SizedBox(height: 80),
+              _buildMessage(
+                icon: Icons.error_outline_rounded,
+                title: state.message,
+                subtitle: 'اسحب للأسفل لإعادة المحاولة',
+              ),
+            ] else if (offer == null && !state.isAvailable) ...[
+              const SizedBox(height: 80),
+              _buildMessage(
+                icon: Icons.power_settings_new_rounded,
+                title: 'أنت غير متاح حالياً',
+                subtitle: 'فعّل حالتك لاستقبال طلبات جديدة',
+              ),
+            ] else if (offer == null) ...[
+              const SizedBox(height: 80),
+              _buildMessage(
+                icon: Icons.inbox_rounded,
+                title: 'لا توجد فرص توصيل حالياً',
+                subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
+              ),
+            ] else
+              _buildOfferCard(
+                context,
+                offer,
+                isAccepting: state is DriverSessionReady && state.isAccepting,
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -172,12 +184,26 @@ class DriverDashboardScreen extends StatelessWidget {
 
   Widget _buildStatusCard(BuildContext context, DriverSessionState state) {
     final bool isBusy = state.activeOrder != null;
+    final confirmed = state.availabilitySync == AvailabilitySync.confirmed;
     final String statusText = isBusy
         ? 'في اوردر'
-        : (state.isAvailable ? 'متاح' : 'غير متاح');
+        : switch (state.availabilitySync) {
+            AvailabilitySync.checking => 'جارٍ التحقق',
+            AvailabilitySync.checkingAssignment => 'جارٍ التحقق',
+            AvailabilitySync.updating => 'جارٍ التحديث',
+            AvailabilitySync.offline => 'الإنترنت مقطوع',
+            AvailabilitySync.failed => 'الحالة غير مؤكدة',
+            AvailabilitySync.confirmed =>
+              state.availableOffer != null
+                  ? 'طلب جديد'
+                  : (state.isAvailable ? 'متاح' : 'غير متاح'),
+          };
     final Color statusColor = isBusy
-        ? AppColors.busy // Orange for busy
-        : (state.isAvailable ? AppColors.primary : AppColors.textSecondary);
+        ? AppColors
+              .busy // Orange for busy
+        : (confirmed && state.isAvailable
+              ? AppColors.primary
+              : AppColors.textSecondary);
 
     return Container(
       margin: const EdgeInsets.all(16.0),
@@ -215,45 +241,55 @@ class DriverDashboardScreen extends StatelessWidget {
               ),
             ],
           ),
-          Row(
-            children: [
-              Text(
-                statusText,
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: statusColor,
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: statusColor,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Switch(
-                value: isBusy ? true : state.isAvailable,
-                onChanged: isBusy
-                    ? null
-                    : (val) {
-                        context.read<DriverSessionCubit>().toggleAvailability();
-                      },
-                activeThumbColor: AppColors.white,
-                activeTrackColor: isBusy ? statusColor : AppColors.primary,
-                inactiveThumbColor: AppColors.white,
-                inactiveTrackColor: AppColors.textSecondary.withValues(
-                  alpha: 0.5,
+                const SizedBox(width: 8),
+                Switch(
+                  value: isBusy || (confirmed && state.isAvailable),
+                  onChanged:
+                      isBusy ||
+                          !confirmed ||
+                          (state is DriverSessionReady && state.isAccepting)
+                      ? null
+                      : (val) {
+                          context
+                              .read<DriverSessionCubit>()
+                              .toggleAvailability();
+                        },
+                  activeThumbColor: AppColors.white,
+                  activeTrackColor: isBusy ? statusColor : AppColors.primary,
+                  inactiveThumbColor: AppColors.white,
+                  inactiveTrackColor: AppColors.textSecondary.withValues(
+                    alpha: 0.5,
+                  ),
+                  // Visually greyed out or colored orange if busy
+                  trackColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.disabled)) {
+                      return isBusy
+                          ? statusColor.withValues(alpha: 0.5)
+                          : AppColors.textSecondary.withValues(alpha: 0.3);
+                    }
+                    if (states.contains(WidgetState.selected)) {
+                      return AppColors.primary;
+                    }
+                    return AppColors.textSecondary.withValues(alpha: 0.5);
+                  }),
                 ),
-                // Visually greyed out or colored orange if busy
-                trackColor: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.disabled)) {
-                    return isBusy
-                        ? statusColor.withValues(alpha: 0.5)
-                        : AppColors.textSecondary.withValues(alpha: 0.3);
-                  }
-                  if (states.contains(WidgetState.selected)) {
-                    return AppColors.primary;
-                  }
-                  return AppColors.textSecondary.withValues(alpha: 0.5);
-                }),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -438,15 +474,23 @@ class DriverDashboardScreen extends StatelessWidget {
               // Shopping orders must go through the collect-checklist + the
               // delivery-confirmation page first — no direct-complete shortcut.
               OutlinedButton(
-                onPressed: () => context.push('/driver/order_details/${order.id}'),
+                onPressed: () =>
+                    context.push('/driver/order_details/${order.id}'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 50),
                   side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 child: const Text(
                   'عرض تفاصيل الطلب',
-                  style: TextStyle(fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
                 ),
               )
             else
@@ -523,7 +567,11 @@ class DriverDashboardScreen extends StatelessWidget {
                   children: [
                     const Row(
                       children: [
-                        Icon(Icons.lock_outline, size: 16, color: AppColors.textSecondary),
+                        Icon(
+                          Icons.lock_outline,
+                          size: 16,
+                          color: AppColors.textSecondary,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'يظهر بعد القبول',
@@ -639,10 +687,7 @@ class DriverDashboardScreen extends StatelessWidget {
                               .declineCurrentOffer(),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
-                      side: const BorderSide(
-                        color: AppColors.olive,
-                        width: 1,
-                      ),
+                      side: const BorderSide(color: AppColors.olive, width: 1),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
