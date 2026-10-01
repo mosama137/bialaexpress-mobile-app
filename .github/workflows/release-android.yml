@@ -73,7 +73,7 @@ jobs:
             NAME="${GITHUB_REF_NAME#v}"
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "code=$(( ${{ github.run_number }} + 42 ))" >> "$GITHUB_OUTPUT"
 
       - name: Restore signing keystore
         run: |
@@ -129,12 +129,12 @@ jobs:
 
       - name: Publish to Google Play (${{ inputs.play_track }})
         if: github.event_name == 'workflow_dispatch' && inputs.publish_to_play
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@v2
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.express.biala
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.play_track }}
+          tracks: ${{ inputs.play_track }}
           status: completed
 
       - name: Remove restored secrets and build environment from the runner
