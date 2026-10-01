@@ -129,12 +129,12 @@ jobs:
 
       - name: Publish to Google Play (${{ inputs.play_track }})
         if: github.event_name == 'workflow_dispatch' && inputs.publish_to_play
-        uses: r0adkll/upload-google-play@v2
+        uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.express.biala
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
-          tracks: ${{ inputs.play_track }}
+          track: ${{ inputs.play_track }}
           status: completed
 
       - name: Remove restored secrets and build environment from the runner
