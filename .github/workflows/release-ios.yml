@@ -64,7 +64,7 @@ jobs:
             NAME="${GITHUB_REF_NAME#v}"
           fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "code=$(( ${{ github.run_number }} + 25 ))" >> "$GITHUB_OUTPUT"
 
       - name: Restore client configuration
         run: echo "${{ secrets.ENV_FILE }}" > .env
