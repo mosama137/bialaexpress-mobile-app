@@ -25,7 +25,7 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
     final response = await _apiClient.dio.get(ApiEndpoints.orderCaptain);
     final data = response.data['data'];
     if (data is! Map<String, dynamic>) {
-      return const AvailableOrderResponseModel(captainId: 0, order: null);
+      throw const FormatException('Missing captain assignment');
     }
     return AvailableOrderResponseModel.fromJson(data);
   }

@@ -39,17 +39,6 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   static const pollInterval = Duration(seconds: 30);
   Timer? _pollTimer;
 
-  /// Order ids whose accept just failed, with when that happened. A backend
-  /// data bug (assignment sometimes written against the wrong captain id —
-  /// see CAPTAIN_ORDER_FLOW_ISSUES.md §3) can make `GET /captain/order` keep
-  /// handing back the same order this captain can never actually accept.
-  /// Without this, that's an infinite nag loop: offer → accept fails → next
-  /// poll (30s) → same offer → fails again. Suppress a just-failed id from
-  /// being shown again for a cooldown, so it only resurfaces occasionally in
-  /// case the backend/admin fixes the assignment in the meantime.
-  static const _failedOfferCooldown = Duration(seconds: 30);
-  final Map<int, DateTime> _recentlyFailedOfferIds = {};
-
   DriverSessionCubit(
     this._getAvailableOrder,
     this._acceptOrder,
@@ -105,7 +94,8 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     final cachedActive = _activeOrderStore.read();
     emit(
       DriverSessionReady(
-        activeOrder: cachedActive,
+        activeOrder: cachedActive?.isInProgress == true ? cachedActive : null,
+        availableOffer: cachedActive?.isPending == true ? cachedActive : null,
         completedOrders: _activeOrderStore.readCompleted(),
         isAvailable: false,
         availabilitySync: AvailabilitySync.checking,
@@ -223,18 +213,14 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     await _releaseStaleOrder(epoch);
   }
 
-  /// Public entry point for screens that mutate the active order through
-  /// their own usecases instead of going through this cubit (shop-collect,
-  /// on-the-way) — call this when such a call fails. A rejection there is
-  /// the most reliable signal available that the order isn't actually the
-  /// captain's anymore (admin cancelled/reassigned it while this screen was
-  /// open, or between polls), since `GET /captain/order` alone can't tell a
-  /// genuinely-still-assigned order apart from one that was pulled and
-  /// handed straight back — see `_checkStillAssigned`. A false trigger from
-  /// a plain network blip is a bounded annoyance (the same order simply
-  /// reappears as an offer to re-accept), not a stuck captain, which is the
-  /// worse failure mode this replaces.
-  Future<void> releaseInvalidOrder() => _releaseStaleOrder(_sessionEpoch);
+  /// A failed mutation is ambiguous; only a fresh read can release the order.
+  Future<void> reconcileActiveOrder(int orderId) async {
+    if (!_isCurrentSession(_sessionEpoch) || state.activeOrder?.id != orderId) {
+      return;
+    }
+    // Restart both reads so invalidating a poll cannot strand its checking state.
+    await refreshNow();
+  }
 
   /// Reconcile availability after releasing a stale local assignment.
   Future<void> _releaseStaleOrder(int epoch) async {
@@ -264,7 +250,6 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     _isUpdatingStatus = false;
     _pollTimer?.cancel();
     _pollTimer = null;
-    _recentlyFailedOfferIds.clear();
     if (!isClosed) emit(const DriverSessionInitial());
   }
 
@@ -273,6 +258,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
     if (state.activeOrder != null ||
+        _ready().isAccepting ||
         _connectivity.isOffline ||
         _isUpdatingStatus ||
         state.availabilitySync == AvailabilitySync.checking) {
@@ -300,9 +286,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
           await _resumeAsActiveOrder(order, epoch);
           return;
         }
-        final offer = order != null && _isRecentlyFailedOffer(order.id)
-            ? null
-            : order;
+        final offer = order?.isPending == true ? order : null;
         emit(
           _ready().copyWith(
             availableOffer: offer,
@@ -320,7 +304,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   }
 
   Future<void> _resumeAsActiveOrder(CaptainOrderEntity order, int epoch) async {
-    if (!_isCurrentSession(epoch)) return;
+    if (!_isCurrentSession(epoch) || !order.isInProgress) return;
     final revision = ++_availabilityRevision;
     await _activeOrderStore.save(order);
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
@@ -357,65 +341,40 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     final result = await _acceptOrder();
     if (!_isCurrentSession(epoch)) return;
 
-    switch (result) {
-      case Success(data: final status):
-        // Backend returns only {orderId, status}, so the accepted order is the
-        // offer we already hold, re-stamped with its new status.
-        await _resumeAsActiveOrder(offer.copyWith(status: status), epoch);
-        if (!_isCurrentSession(epoch)) return;
-        emit(_ready().copyWith(isAccepting: false));
-      case Failure():
-        // `GET /captain/order` never sends `status` on the path that's meant
-        // to signal reinstall-recovery (confirmed live — see
-        // _checkStillAssigned), so refreshAvailableOrder's `isInProgress`
-        // branch that's supposed to catch "this is already my order" upstream
-        // never fires, and a genuinely-already-mine order reaches here as a
-        // failed Accept instead. Before treating this as a stale offer, check
-        // whether the backend is still handing back this exact order — a
-        // truly taken/cancelled offer would stop reappearing, so an identical
-        // repeat is the only signal available that it's already ours.
-        final recheck = await _getAvailableOrder();
-        if (!_isCurrentSession(epoch)) return;
-        if (recheck case Success(
-          data: final stillOffered,
-        ) when stillOffered != null && stillOffered.id == offer.id) {
-          await _resumeAsActiveOrder(stillOffered, epoch);
-          if (!_isCurrentSession(epoch)) return;
-          emit(_ready().copyWith(isAccepting: false));
-          return;
-        }
+    // Accept has no order-id body. Neither HTTP success nor a repeated PENDING
+    // offer proves which assignment was accepted. Always read after the POST.
+    final recheck = await _getAvailableOrder();
+    if (!_isCurrentSession(epoch)) return;
+    if (recheck case Success(data: final assigned)
+        when assigned != null &&
+            assigned.id == offer.id &&
+            assigned.isInProgress) {
+      await _resumeAsActiveOrder(assigned, epoch);
+      if (!_isCurrentSession(epoch)) return;
+      emit(_ready().copyWith(isAccepting: false));
+      return;
+    }
 
-        // Genuinely stale (most commonly: the client cancelled it, or another
-        // captain grabbed it first) — don't trap the captain behind a
-        // blocking error screen requiring a manual pull-to-refresh. Clear it,
-        // tell them what happened via a snackbar, and let the next poll find
-        // whatever's actually available now.
-        _recentlyFailedOfferIds[offer.id] = DateTime.now();
-        // Best-effort: ask the backend to move this order along instead of
-        // re-offering the exact same one every poll. Ignored if it fails —
-        // the local cooldown above is what actually stops the nag loop.
-        await _rejectOrder();
-        if (!_isCurrentSession(epoch)) return;
+    final message = result is Failure<String>
+        ? result.message
+        : 'تعذر تأكيد قبول الطلب، حاول مرة أخرى';
+    switch (recheck) {
+      case Failure():
+        // Keep the offer retryable; a timeout may follow a committed accept.
+        emit(_ready().copyWith(isAccepting: false, snackbarMessage: message));
+      case Success(data: final assigned):
         emit(
           _ready().copyWith(
-            clearAvailableOffer: true,
+            availableOffer: assigned?.isPending == true ? assigned : null,
+            clearAvailableOffer: assigned?.isPending != true,
             isAccepting: false,
-            snackbarMessage:
-                'لم يعد هذا الطلب متاحًا، قد يكون تم إلغاؤه من قبل العميل',
+            snackbarMessage: message,
           ),
         );
-        await refreshNow();
+        // A different active assignment is recovered by the normal read path,
+        // never by stamping the original offer as accepted.
+        if (assigned != null && assigned.isInProgress) await refreshNow();
     }
-  }
-
-  bool _isRecentlyFailedOffer(int orderId) {
-    final failedAt = _recentlyFailedOfferIds[orderId];
-    if (failedAt == null) return false;
-    if (DateTime.now().difference(failedAt) > _failedOfferCooldown) {
-      _recentlyFailedOfferIds.remove(orderId);
-      return false;
-    }
-    return true;
   }
 
   /// Rejects the current offer on the backend, freeing it back into the

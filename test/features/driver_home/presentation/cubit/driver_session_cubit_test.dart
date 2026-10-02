@@ -15,20 +15,31 @@ import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/driver_dashboard/presentation/views/driver_dashboard_screen.dart';
 import 'package:tawseel/features/driver_home/data/active_order_store.dart';
+import 'package:tawseel/features/driver_home/data/collected_shops_store.dart';
+import 'package:tawseel/features/driver_home/data/models/captain_order_model.dart';
 import 'package:tawseel/features/driver_home/domain/entities/captain_order_entity.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/accept_order_usecase.dart';
+import 'package:tawseel/features/driver_home/domain/usecases/confirm_shop_collected_usecase.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/deliver_order_usecase.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/get_available_order_usecase.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/get_captain_status_usecase.dart';
+import 'package:tawseel/features/driver_home/domain/usecases/mark_order_on_the_way_usecase.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/reject_order_usecase.dart';
 import 'package:tawseel/features/driver_home/domain/usecases/update_status_usecase.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_state.dart';
+import 'package:tawseel/features/driver_order_details/presentation/views/active_order_details_screen.dart';
 
 class MockGetAvailableOrderUseCase extends Mock
     implements GetAvailableOrderUseCase {}
 
 class MockAcceptOrderUseCase extends Mock implements AcceptOrderUseCase {}
+
+class MockConfirmShopCollectedUseCase extends Mock
+    implements ConfirmShopCollectedUseCase {}
+
+class MockMarkOrderOnTheWayUseCase extends Mock
+    implements MarkOrderOnTheWayUseCase {}
 
 class MockRejectOrderUseCase extends Mock implements RejectOrderUseCase {}
 
@@ -119,6 +130,385 @@ void main() {
   // Drain mocked startup reads and SharedPreferences writes without starting
   // another refresh (which would invalidate the response under test).
   Future<void> settleRequests() => Future<void>.delayed(Duration.zero);
+
+  test('assignment parsing requires explicit order and accept status', () {
+    for (final json in <Map<String, dynamic>>[
+      {},
+      {'order': []},
+      {
+        'order': {'id': 1},
+      },
+    ]) {
+      expect(
+        () => AvailableOrderResponseModel.fromJson(json),
+        throwsFormatException,
+      );
+    }
+    expect(AvailableOrderResponseModel.fromJson({'order': null}).order, isNull);
+    expect(
+      () => AcceptOrderResponseModel.fromJson({'orderId': 1}),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  for (final postFails in [false, true]) {
+    for (final outcome in [
+      'active',
+      'pending',
+      'different',
+      'absent',
+      'timeout',
+    ]) {
+      test('accept POST failure=$postFails reconciles $outcome', () async {
+        final offer = order(1, status: 'PENDING');
+        when(
+          () => getAvailableOrder.call(),
+        ).thenAnswer((_) async => Success(offer));
+        when(() => acceptOrder.call()).thenAnswer(
+          (_) async => postFails
+              ? const Failure('accept timeout')
+              : const Success('IN_PROGRESS'),
+        );
+        final cubit = buildCubit();
+        addTearDown(cubit.close);
+        await settleRequests();
+        final Result<CaptainOrderEntity?> confirmation = switch (outcome) {
+          'active' => Success(order(1)),
+          'pending' => Success(offer),
+          'different' => Success(order(2, status: 'PENDING')),
+          'absent' => const Success(null),
+          _ => const Failure('GET timeout'),
+        };
+        when(
+          () => getAvailableOrder.call(),
+        ).thenAnswer((_) async => confirmation);
+
+        await cubit.acceptCurrentOffer();
+
+        expect(
+          cubit.state.activeOrder,
+          outcome == 'active' ? order(1) : isNull,
+        );
+        expect(
+          activeOrderStore.read(),
+          outcome == 'active' ? order(1) : isNull,
+        );
+        expect(cubit.state.availableOffer, switch (outcome) {
+          'pending' || 'timeout' => offer,
+          'different' => order(2, status: 'PENDING'),
+          _ => isNull,
+        });
+        expect((cubit.state as DriverSessionReady).isAccepting, isFalse);
+        if (outcome != 'active') {
+          expect(
+            (cubit.state as DriverSessionReady).snackbarMessage,
+            isNotEmpty,
+          );
+        }
+        if (outcome == 'pending' || outcome == 'timeout') {
+          when(
+            () => getAvailableOrder.call(),
+          ).thenAnswer((_) async => Success(order(1)));
+          await cubit.acceptCurrentOffer();
+          expect(cubit.state.activeOrder, order(1));
+          verify(() => acceptOrder.call()).called(2);
+        } else {
+          verify(() => acceptOrder.call()).called(1);
+        }
+        verifyNever(() => rejectOrder.call());
+        expect(activeOrderStore.readCompleted(), isEmpty);
+      });
+    }
+  }
+
+  test(
+    'different IN_PROGRESS assignment cannot confirm the original offer',
+    () async {
+      final offer = order(1, status: 'PENDING');
+      when(
+        () => getAvailableOrder.call(),
+      ).thenAnswer((_) async => Success(offer));
+      when(
+        () => acceptOrder.call(),
+      ).thenAnswer((_) async => const Success('IN_PROGRESS'));
+      final cubit = buildCubit();
+      addTearDown(cubit.close);
+      await settleRequests();
+      final states = <DriverSessionState>[];
+      final subscription = cubit.stream.listen(states.add);
+      addTearDown(subscription.cancel);
+      when(
+        () => getAvailableOrder.call(),
+      ).thenAnswer((_) async => Success(order(2)));
+
+      await cubit.acceptCurrentOffer();
+      await settleRequests();
+
+      expect(states.every((state) => state.activeOrder?.id != 1), isTrue);
+      expect(
+        states.whereType<DriverSessionReady>().any(
+          (state) => state.snackbarMessage != null,
+        ),
+        isTrue,
+      );
+      expect(cubit.state.activeOrder, order(2));
+      expect(activeOrderStore.read(), order(2));
+      verify(() => getAvailableOrder.call()).called(3);
+      verifyNever(() => rejectOrder.call());
+    },
+  );
+
+  test(
+    'accept fences old polls and blocks refresh until confirmation',
+    () async {
+      final offer = order(1, status: 'PENDING');
+      when(
+        () => getAvailableOrder.call(),
+      ).thenAnswer((_) async => Success(offer));
+      final cubit = buildCubit();
+      addTearDown(cubit.close);
+      await settleRequests();
+      final oldRead = Completer<Result<CaptainOrderEntity?>>();
+      when(() => getAvailableOrder.call()).thenAnswer((_) => oldRead.future);
+      final poll = cubit.refreshAvailableOrder();
+      final post = Completer<Result<String>>();
+      when(() => acceptOrder.call()).thenAnswer((_) => post.future);
+      final accepting = cubit.acceptCurrentOffer();
+      await cubit.refreshAvailableOrder();
+      await cubit.refreshNow();
+      await cubit.acceptCurrentOffer();
+      verify(() => getAvailableOrder.call()).called(2);
+      oldRead.complete(Success(order(2)));
+      await poll;
+      expect(cubit.state.availableOffer, offer);
+      expect(cubit.state.activeOrder, isNull);
+      final confirmation = Completer<Result<CaptainOrderEntity?>>();
+      when(
+        () => getAvailableOrder.call(),
+      ).thenAnswer((_) => confirmation.future);
+      post.complete(const Success('IN_PROGRESS'));
+      await settleRequests();
+      expect(cubit.state.activeOrder, isNull);
+      await cubit.refreshAvailableOrder();
+      await cubit.refreshNow();
+      confirmation.complete(Success(order(1)));
+      await accepting;
+      expect(cubit.state.activeOrder, order(1));
+      verify(() => getAvailableOrder.call()).called(1);
+      verify(() => acceptOrder.call()).called(1);
+      verifyNever(() => rejectOrder.call());
+    },
+  );
+
+  test(
+    'cached PENDING is never restored as active, even if GET fails',
+    () async {
+      final pending = order(1, status: 'PENDING');
+      await activeOrderStore.save(pending);
+      when(
+        () => getAvailableOrder.call(),
+      ).thenAnswer((_) async => const Failure('timeout'));
+      final cubit = buildCubit();
+      addTearDown(cubit.close);
+      expect(cubit.state.activeOrder, isNull);
+      expect(cubit.state.availableOffer, pending);
+      await settleRequests();
+      expect(cubit.state.activeOrder, isNull);
+      expect(cubit.state.availableOffer, pending);
+    },
+  );
+
+  for (final outcome in ['active', 'pending', 'absent', 'timeout']) {
+    test(
+      'mutation failure reconciliation preserves or releases on $outcome read',
+      () async {
+        final active = order(1);
+        when(
+          () => getAvailableOrder.call(),
+        ).thenAnswer((_) async => Success(active));
+        final cubit = buildCubit();
+        addTearDown(cubit.close);
+        await settleRequests();
+        final Result<CaptainOrderEntity?> response = switch (outcome) {
+          'active' => Success(active),
+          'pending' => Success(order(1, status: 'PENDING')),
+          'absent' => const Success(null),
+          _ => const Failure('timeout'),
+        };
+        when(() => getAvailableOrder.call()).thenAnswer((_) async => response);
+        await cubit.reconcileActiveOrder(1);
+        final retained = outcome == 'active' || outcome == 'timeout';
+        expect(cubit.state.activeOrder, retained ? active : isNull);
+        expect(activeOrderStore.read(), retained ? active : isNull);
+        expect(
+          cubit.state.availableOffer,
+          outcome == 'pending' ? order(1, status: 'PENDING') : isNull,
+        );
+        verifyNever(() => rejectOrder.call());
+        expect(activeOrderStore.readCompleted(), isEmpty);
+      },
+    );
+  }
+
+  for (final statusFails in [false, true]) {
+    testWidgets(
+      'mutation reconciliation restarts in-flight status and polling, failure=$statusFails',
+      (tester) async {
+        final active = order(1);
+        when(
+          () => getAvailableOrder.call(),
+        ).thenAnswer((_) async => Success(active));
+        final cubit = buildCubit();
+        try {
+          await tester.pump();
+          expect(cubit.state.activeOrder, active);
+          verify(() => getStatus.call()).called(1);
+          verify(() => getAvailableOrder.call()).called(1);
+
+          final staleStatus = Completer<Result<bool>>();
+          when(() => getStatus.call()).thenAnswer((_) => staleStatus.future);
+          await tester.pump(DriverSessionCubit.pollInterval);
+          expect(cubit.state.availabilitySync, AvailabilitySync.checking);
+          verify(() => getStatus.call()).called(1);
+          verifyNever(() => getAvailableOrder.call());
+
+          final replacementStatus = Completer<Result<bool>>();
+          when(
+            () => getStatus.call(),
+          ).thenAnswer((_) => replacementStatus.future);
+          final reconciliation = cubit.reconcileActiveOrder(1);
+          await tester.pump();
+          expect(cubit.state.availabilitySync, AvailabilitySync.checking);
+          expect(cubit.state.activeOrder, active);
+          verify(() => getStatus.call()).called(1);
+          verifyNever(() => getAvailableOrder.call());
+
+          replacementStatus.complete(
+            statusFails ? const Failure('timeout') : const Success(false),
+          );
+          await tester.pump();
+          await reconciliation;
+          expect(
+            cubit.state.availabilitySync,
+            statusFails ? AvailabilitySync.failed : AvailabilitySync.confirmed,
+          );
+          expect(cubit.state.activeOrder, active);
+          expect(activeOrderStore.read(), active);
+          verify(() => getAvailableOrder.call()).called(1);
+
+          final reconciledState = cubit.state;
+          staleStatus.complete(const Success(true));
+          await tester.pump();
+          expect(cubit.state, same(reconciledState));
+          verifyNever(() => getAvailableOrder.call());
+
+          when(
+            () => getStatus.call(),
+          ).thenAnswer((_) async => const Success(false));
+          for (var tick = 0; tick < 2; tick++) {
+            await tester.pump(DriverSessionCubit.pollInterval);
+            verify(() => getStatus.call()).called(1);
+            verify(() => getAvailableOrder.call()).called(1);
+            expect(cubit.state.availabilitySync, AvailabilitySync.confirmed);
+            expect(cubit.state.activeOrder, active);
+            expect(activeOrderStore.read(), active);
+          }
+          verifyNever(() => rejectOrder.call());
+          verifyNever(() => updateStatus.call(any()));
+        } finally {
+          await cubit.close();
+        }
+      },
+    );
+  }
+
+  for (final onTheWay in [false, true]) {
+    testWidgets(
+      'network failure preserves details and checklist, onTheWay=$onTheWay',
+      (tester) async {
+        final active = CaptainOrderEntity(
+          id: 1,
+          formattedOrderId: 'TEST-1',
+          type: CaptainOrderType.shopping,
+          status: 'IN_PROGRESS',
+          deliveryCost: 10,
+          receiverPhone: '',
+          receiverName: '',
+          createdAt: DateTime.utc(2026),
+          shoppingDetails: const CaptainShoppingDetails(
+            id: 4,
+            shopCount: 1,
+            shops: [
+              CaptainShopDetail(
+                id: 5,
+                shopSequence: 1,
+                shopName: 'Shop',
+                items: [],
+                status: 'PENDING',
+              ),
+            ],
+          ),
+        );
+        final shops = CollectedShopsStore(prefs);
+        if (onTheWay) await shops.toggle(1, 1, true);
+        final collect = MockConfirmShopCollectedUseCase();
+        final notify = MockMarkOrderOnTheWayUseCase();
+        when(
+          () => collect.call(5),
+        ).thenAnswer((_) async => const Failure('network timeout'));
+        when(
+          () => notify.call(),
+        ).thenAnswer((_) async => const Failure('network timeout'));
+        await getIt.reset();
+        getIt.registerSingleton<CollectedShopsStore>(shops);
+        getIt.registerSingleton<ConfirmShopCollectedUseCase>(collect);
+        getIt.registerSingleton<MarkOrderOnTheWayUseCase>(notify);
+        when(
+          () => getAvailableOrder.call(),
+        ).thenAnswer((_) async => Success(active));
+        final cubit = buildCubit();
+        try {
+          await tester.pump();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(splashFactory: NoSplash.splashFactory),
+              home: BlocProvider.value(
+                value: cubit,
+                child: const ActiveOrderDetailsScreen(orderId: '1'),
+              ),
+            ),
+          );
+          when(
+            () => getAvailableOrder.call(),
+          ).thenAnswer((_) async => const Failure('GET timeout'));
+          await tester.tap(
+            find.text(onTheWay ? 'تم تجميع الطلب' : 'تأكيد التجميع'),
+          );
+          await tester.pumpAndSettle();
+          if (!onTheWay) {
+            await tester.tap(find.text('تأكيد'));
+            await tester.pumpAndSettle();
+          }
+          expect(find.byType(ActiveOrderDetailsScreen), findsOneWidget);
+          expect(find.text('network timeout'), findsOneWidget);
+          expect(cubit.state.activeOrder, active);
+          expect(activeOrderStore.read(), active);
+          expect(shops.read(1), onTheWay ? {1} : isEmpty);
+          expect(tester.takeException(), isNull);
+          verifyNever(() => rejectOrder.call());
+          if (onTheWay) {
+            verify(() => notify.call()).called(1);
+          } else {
+            verify(() => collect.call(5)).called(1);
+          }
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await cubit.close();
+          await getIt.reset();
+        }
+      },
+    );
+  }
 
   Future<void> startNextSession(
     DriverSessionCubit cubit, {
@@ -671,6 +1061,29 @@ void main() {
     verify(() => updateStatus.call(true)).called(1);
   });
 
+  test('late accept confirmation cannot replace the next session', () async {
+    when(
+      () => getAvailableOrder.call(),
+    ).thenAnswer((_) async => Success(order(1, status: 'PENDING')));
+    when(
+      () => acceptOrder.call(),
+    ).thenAnswer((_) async => const Failure('timeout'));
+    final cubit = buildCubit();
+    addTearDown(cubit.close);
+    await settleRequests();
+    final response = Completer<Result<CaptainOrderEntity?>>();
+    when(() => getAvailableOrder.call()).thenAnswer((_) => response.future);
+    final accepting = cubit.acceptCurrentOffer();
+    await settleRequests();
+    await startNextSession(cubit, active: order(2));
+    final nextState = cubit.state;
+    response.complete(Success(order(1)));
+    await accepting;
+    expect(cubit.state, same(nextState));
+    expect(activeOrderStore.read(), order(2));
+    verifyNever(() => rejectOrder.call());
+  });
+
   test('late accept success cannot replace the next active order', () async {
     final offer = order(1, status: 'PENDING');
     await activeOrderStore.saveIsAvailable(true);
@@ -774,7 +1187,7 @@ void main() {
     cubit.init();
     await cubit.refreshNow();
     await cubit.toggleAvailability();
-    await cubit.releaseInvalidOrder();
+    await cubit.reconcileActiveOrder(1);
     expect(cubit.state, const DriverSessionInitial());
     verifyNever(() => getAvailableOrder.call());
     verifyNever(() => updateStatus.call(any()));

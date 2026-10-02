@@ -10,6 +10,12 @@ class AvailableOrderResponseModel {
 
   factory AvailableOrderResponseModel.fromJson(Map<String, dynamic> json) {
     final rawOrder = json['order'];
+    if (!json.containsKey('order') ||
+        (rawOrder != null && rawOrder is! Map<String, dynamic>) ||
+        (rawOrder is Map<String, dynamic> &&
+            (rawOrder['orderStatus'] ?? rawOrder['status']) is! String)) {
+      throw const FormatException('Invalid captain assignment');
+    }
     return AvailableOrderResponseModel(
       captainId: json['captainId'] as int? ?? 0,
       order: rawOrder is Map<String, dynamic>
@@ -220,6 +226,6 @@ class AcceptOrderResponseModel {
   factory AcceptOrderResponseModel.fromJson(Map<String, dynamic> json) =>
       AcceptOrderResponseModel(
         orderId: json['orderId'] as int,
-        status: json['status'] as String? ?? 'IN_PROGRESS',
+        status: json['status'] as String,
       );
 }

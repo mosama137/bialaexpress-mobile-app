@@ -36,25 +36,19 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     setState(() => _markingOnTheWay = true);
     final result = await _markOnTheWay();
     if (!mounted) return;
-    setState(() => _markingOnTheWay = false);
-
     switch (result) {
       case Success():
         if (context.mounted) context.push('/driver/order_details/$orderId/complete');
       case Failure(message: final message):
         if (!context.mounted) return;
         final cubit = context.read<DriverSessionCubit>();
-        // This call bypasses DriverSessionCubit, so its failure is the only
-        // signal the cubit gets that the order may no longer be the
-        // captain's (admin cancel/reassign) — release it instead of leaving
-        // the captain stuck on a screen for an order the backend rejects.
-        await cubit.releaseInvalidOrder();
+        await cubit.reconcileActiveOrder(orderId);
         // This method's `context` is its own parameter, not State.context, so
         // the parameter is what has to still be mounted here.
         if (!context.mounted) return;
         AppSnackbar.error(context, message);
-        context.pop();
     }
+    if (mounted) setState(() => _markingOnTheWay = false);
   }
 
   Future<void> _confirmShop(int orderIntId, CaptainShopDetail shop) async {
@@ -73,7 +67,6 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     final result = await _confirmShopCollected(shop.id);
     if (!mounted) return;
 
-    setState(() => _confirmingShops.remove(shop.shopSequence));
     switch (result) {
       case Success():
         setState(() => _collectedShops.add(shop.shopSequence));
@@ -81,14 +74,11 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
       case Failure(message: final message):
         if (!context.mounted) return;
         final cubit = context.read<DriverSessionCubit>();
-        // Same reasoning as _confirmOnTheWay — this call bypasses the
-        // cubit, so its failure is the only signal that the order may have
-        // been pulled by the admin while this screen was open.
-        await cubit.releaseInvalidOrder();
+        await cubit.reconcileActiveOrder(orderIntId);
         if (!mounted) return;
         AppSnackbar.error(context, message);
-        context.pop();
     }
+    if (mounted) setState(() => _confirmingShops.remove(shop.shopSequence));
   }
 
   Future<void> _confirmDeliver(BuildContext context, {required bool isExternalShipping}) async {
