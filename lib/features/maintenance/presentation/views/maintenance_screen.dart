@@ -60,68 +60,71 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
         backgroundColor: AppColors.white,
         body: SafeArea(
           child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.build_circle_outlined,
-                    size: 88,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'الخدمة متوقفة مؤقتاً',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.bold,
-                      fontSize: 24,
-                      color: AppColors.brand,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.build_circle_outlined,
+                      size: 88,
+                      color: AppColors.primary,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'الخادم قيد الصيانة حالياً.\nسنعود قريباً وسيتم إشعارك فور انتهاء الصيانة.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      height: 1.6,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _checking ? null : _recheck,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'الخدمة متوقفة مؤقتاً',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 24,
+                        color: AppColors.brand,
                       ),
-                      child: _checking
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: AppLoadingIndicator(
-                                color: AppColors.white,
-                                size: 20,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Text(
-                              'إعادة المحاولة',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.white,
-                              ),
-                            ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    const Text(
+                      'الخادم قيد الصيانة حالياً.\nسنعود قريباً وسيتم إشعارك فور انتهاء الصيانة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        height: 1.6,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _checking ? null : _recheck,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        child: _checking
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: AppLoadingIndicator(
+                                  color: AppColors.white,
+                                  size: 20,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                'إعادة المحاولة',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -9,13 +9,21 @@ class AppTheme {
   static const Color primaryColor = AppColors.primary;
   static const Color scaffoldBackgroundColor = AppColors.white;
 
+  // Backgrounds are painted by Flutter; only request system icon contrast.
+  static const systemOverlayStyle = SystemUiOverlayStyle(
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       primaryColor: primaryColor,
       scaffoldBackgroundColor: scaffoldBackgroundColor,
-      fontFamily: 'Cairo', // Arabic-friendly font via google_fonts pubspec override
+      fontFamily:
+          'Cairo', // Arabic-friendly font via google_fonts pubspec override
       colorScheme: const ColorScheme.light(
         primary: primaryColor,
         secondary: AppColors.secondary,
@@ -26,12 +34,7 @@ class AppTheme {
         backgroundColor: scaffoldBackgroundColor,
         elevation: 0,
         scrolledUnderElevation: 0,
-        // Configures dark icons for light status bar backgrounds
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent, // Android background
-          statusBarIconBrightness: Brightness.dark, // Android dark icons
-          statusBarBrightness: Brightness.light, // iOS dark icons
-        ),
+        systemOverlayStyle: systemOverlayStyle,
         iconTheme: IconThemeData(color: AppColors.textPrimary),
         titleTextStyle: TextStyle(
           color: AppColors.textPrimary,
@@ -50,18 +53,30 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryColor,
           foregroundColor: AppColors.primaryDeep,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           minimumSize: const Size.fromHeight(52),
-          textStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, fontSize: 16),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primaryDark,
           side: const BorderSide(color: AppColors.primary, width: 1.5),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           minimumSize: const Size.fromHeight(52),
-          textStyle: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, fontSize: 16),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w600,
+            fontSize: 16,
+          ),
         ),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(

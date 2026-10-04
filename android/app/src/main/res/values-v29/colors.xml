@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Flutter paints behind the bar; retain Android's three-button contrast scrim. -->
+    <color name="system_navigation_background">@android:color/transparent</color>
+</resources>

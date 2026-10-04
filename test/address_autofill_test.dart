@@ -11,8 +11,12 @@ import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/services/user_profile_service.dart';
 import 'package:tawseel/core/theme/app_colors.dart';
+import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/tour/app_tour_help_button.dart';
 import 'package:tawseel/core/tour/app_tour_tooltip.dart';
+import 'package:tawseel/core/widgets/app_content.dart';
+import 'package:tawseel/core/widgets/checkout_layout.dart';
+import 'package:tawseel/core/widgets/gradient_scaffold.dart';
 import 'package:tawseel/core/widgets/section_card.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/check_promo_usecase.dart';
@@ -134,6 +138,195 @@ void main() {
 
   String? selection(WidgetTester tester, int index) =>
       tester.state<FormFieldState<String>>(stringDropdowns.at(index)).value;
+
+  for (final (name, screen, addressHint, submitLabel) in [
+    (
+      'internal shipping',
+      const ShippingRequestScreen(isOutsideType: false),
+      'أدخل عنوان الراسل',
+      'تأكيد الشحن',
+    ),
+    (
+      'external shipping',
+      const ShippingRequestScreen(isOutsideType: true),
+      'أدخل عنوان الراسل',
+      'تأكيد الشحن',
+    ),
+    ('cart', const ShopCartScreen(), 'أدخل العنوان', 'تأكيد الطلب'),
+  ]) {
+    testWidgets(
+      '$name resize and IME preserve draft with inset-safe reachable checkout',
+      (tester) async {
+        const insets = FakeViewPadding(
+          left: 28,
+          top: 24,
+          right: 16,
+          bottom: 32,
+        );
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.viewPadding = insets;
+        tester.view.padding = insets;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetViewPadding);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewInsets);
+        // Mount once: rebuilding the route would hide resize-related state loss.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: shop),
+                BlocProvider.value(value: shipping),
+                BlocProvider<PricingCubit>.value(value: pricing),
+              ],
+              child: screen,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        if (name == 'external shipping') {
+          await select(tester, routeDropdown, 'City A - City B');
+          await select(tester, stringDropdowns.first, 'City B');
+        }
+        final address = field(addressHint);
+        await tester.ensureVisible(address);
+        await tester.enterText(address, 'Resize draft address');
+        await tester.pumpAndSettle();
+        final screenState = tester.state(find.byType(screen.runtimeType));
+        final fieldState = tester.state(address);
+        final editable = find.descendant(
+          of: address,
+          matching: find.byType(EditableText),
+        );
+        final editableState = tester.state<EditableTextState>(editable);
+        final controller = tester.widget<TextField>(address).controller!;
+        final checkout = find.byType(CheckoutLayout);
+        final submit = find.widgetWithText(ElevatedButton, submitLabel);
+
+        for (final (size, keyboardHeight) in [
+          (const Size(390, 844), 0.0),
+          (const Size(844, 390), 0.0),
+          (const Size(844, 390), 180.0),
+          (const Size(1200, 1000), 0.0),
+        ]) {
+          tester.view.physicalSize = size;
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboardHeight);
+          tester.view.padding = FakeViewPadding(
+            left: insets.left,
+            top: insets.top,
+            right: insets.right,
+            bottom: keyboardHeight == 0 ? insets.bottom : 0,
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(
+            tester.state(find.byType(screen.runtimeType)),
+            same(screenState),
+          );
+          expect(tester.state(address), same(fieldState));
+          expect(
+            tester.state<EditableTextState>(editable),
+            same(editableState),
+          );
+          expect(
+            tester.widget<TextField>(address).controller,
+            same(controller),
+          );
+          expect(controller.text, 'Resize draft address');
+          expect(editableState.widget.focusNode.hasFocus, isTrue);
+          if (name == 'cart') {
+            expect(storage.getCartRecipientAddress(), 'Resize draft address');
+          } else if (name == 'external shipping') {
+            expect(selection(tester, 0), 'City B');
+            expect(selection(tester, 1), 'City A');
+          }
+
+          expect(find.byType(GradientScaffold), findsOneWidget);
+          expect(
+            find.ancestor(of: checkout, matching: find.byType(AppContent)),
+            findsOneWidget,
+          );
+          final availableWidth = size.width - insets.left - insets.right;
+          final width = availableWidth > 840 ? 840.0 : availableWidth;
+          final top = insets.top + kToolbarHeight;
+          final bottom =
+              size.height -
+              (keyboardHeight == 0 ? insets.bottom : keyboardHeight);
+          final viewport = Rect.fromLTWH(
+            insets.left + (availableWidth - width) / 2,
+            top,
+            width,
+            bottom - top,
+          );
+          expect(tester.getRect(checkout), viewport);
+          expect(
+            MediaQuery.paddingOf(tester.element(checkout)),
+            EdgeInsets.zero,
+          );
+
+          final layout = tester.widget<CheckoutLayout>(checkout);
+          final footer = find.byWidget(layout.footer);
+          final scrollViews = find.descendant(
+            of: checkout,
+            matching: find.byType(SingleChildScrollView),
+          );
+          final shortWindow = size.height == 390;
+          final activeScroll = tester
+              .state<ScrollableState>(
+                find
+                    .descendant(
+                      of: scrollViews.at(shortWindow ? 0 : 1),
+                      matching: find.byType(Scrollable),
+                    )
+                    .first,
+              )
+              .position;
+          if (name == 'cart') {
+            expect(layout.controller!.positions, hasLength(1));
+            expect(layout.controller!.position, same(activeScroll));
+          }
+          activeScroll.jumpTo(0);
+          await tester.pumpAndSettle();
+          if (shortWindow) {
+            expect(submit.hitTestable(), findsNothing);
+            expect(activeScroll.maxScrollExtent, greaterThan(0));
+          } else {
+            expect(submit.hitTestable(), findsOneWidget);
+            expect(tester.getRect(footer).bottom, closeTo(bottom, 0.001));
+          }
+
+          await tester.ensureVisible(submit);
+          await tester.pumpAndSettle();
+          expect(submit.hitTestable(), findsOneWidget);
+          final buttonRect = tester.getRect(submit);
+          expect(buttonRect.left, greaterThanOrEqualTo(viewport.left));
+          expect(buttonRect.right, lessThanOrEqualTo(viewport.right));
+          expect(buttonRect.top, greaterThanOrEqualTo(viewport.top));
+          expect(buttonRect.bottom, lessThanOrEqualTo(viewport.bottom));
+          if (shortWindow) {
+            expect(activeScroll.pixels, greaterThan(0));
+          } else {
+            activeScroll.jumpTo(activeScroll.maxScrollExtent);
+            await tester.pumpAndSettle();
+            expect(tester.getRect(footer).bottom, closeTo(bottom, 0.001));
+            expect(submit.hitTestable(), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        }
+        expect(controller.text, 'Resize draft address');
+        expect(storage.getAddress(), 'Saved address');
+        verifyNever(() => create.call(any()));
+        verifyZeroInteractions(getIt<CheckPromoUseCase>());
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final draft in [null, 'Draft address', '']) {
     testWidgets(
@@ -314,7 +507,7 @@ void main() {
       // First selection must not discard recipient data entered beforehand.
       await tester.enterText(field('أدخل اسم المستلم'), 'Receiver');
       await tester.enterText(field('01xxxxxxxxx').last, '01100000000');
-      await select(tester, routeDropdown, 'من City A إلى City B');
+      await select(tester, routeDropdown, 'City A - City B');
       expect(selection(tester, 0), 'City A');
       expect(selection(tester, 1), 'City B');
       expect(find.text('20.00 ج.م'), findsOneWidget);
@@ -328,7 +521,7 @@ void main() {
       expect(selection(tester, 0), 'City A');
       expect(selection(tester, 1), 'City B');
       await select(tester, stringDropdowns.at(1), 'City A');
-      await select(tester, routeDropdown, 'من City A إلى City B');
+      await select(tester, routeDropdown, 'City A - City B');
       expect(selection(tester, 0), 'City B');
       expect(selection(tester, 1), 'City A');
       expect(text(tester, field('أدخل اسم المستلم')), 'Receiver');
@@ -399,7 +592,7 @@ void main() {
         const ShippingRequestScreen(isOutsideType: true),
         size: const Size(390, 844),
       );
-      await select(tester, routeDropdown, 'من City A إلى City B');
+      await select(tester, routeDropdown, 'City A - City B');
       await tester.enterText(field('أدخل اسم الراسل'), '!');
       await tester.enterText(field('أدخل عنوان الراسل'), 'Edited sender');
       await tester.enterText(field('أدخل اسم المستلم'), '!');
@@ -426,14 +619,14 @@ void main() {
       expect(border(field('أدخل اسم الراسل')), AppColors.errorBorder);
 
       await select(tester, stringDropdowns.at(0), 'City B');
-      await select(tester, routeDropdown, 'من City A إلى City B');
+      await select(tester, routeDropdown, 'City A - City B');
       expect(text(tester, field('أدخل اسم المستلم')), '!');
       expect(text(tester, field('01xxxxxxxxx').last), '012');
       expect(border(field('أدخل اسم المستلم')), AppColors.errorBorder);
       expect(border(field('01xxxxxxxxx').last), AppColors.errorBorder);
       expect(selection(tester, 0), 'City B');
 
-      await select(tester, routeDropdown, 'من City C إلى City D');
+      await select(tester, routeDropdown, 'City C - City D');
       expect(selection(tester, 0), 'City C');
       expect(selection(tester, 1), 'City D');
       expect(text(tester, field('أدخل اسم المستلم')), '');
@@ -474,7 +667,7 @@ void main() {
       const ShippingRequestScreen(isOutsideType: true),
       size: const Size(390, 844),
     );
-    await select(tester, routeDropdown, 'من City A إلى City A');
+    await select(tester, routeDropdown, 'City A - City A');
     expect(selection(tester, 0), 'City A');
     expect(selection(tester, 1), 'City A');
     await tester.enterText(field('أدخل اسم المستلم'), 'Receiver');

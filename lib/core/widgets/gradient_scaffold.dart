@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import 'app_content.dart';
 
 /// A [Scaffold] with a soft green ambient wash that starts from the very
 /// top of the screen — behind the status bar and app bar, not just within
@@ -37,7 +38,7 @@ class GradientScaffold extends StatelessWidget {
         child: Scaffold(
           backgroundColor: AppColors.transparent,
           appBar: appBar,
-          body: body,
+          body: AppContent(top: appBar == null, child: body),
         ),
       ),
     );

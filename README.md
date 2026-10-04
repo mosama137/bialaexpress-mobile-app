@@ -89,7 +89,7 @@ Routes use `BlocProvider.value` for those shared Cubits.
 
 ## Startup And Auth
 
-1. Startup loads configuration, locks orientation, attempts Firebase initialization with a timeout, awaits DI, and renders the app. FCM initialization runs after `runApp`, not before the first frame.
+1. Startup loads configuration, enables Android edge-to-edge without an orientation lock (iOS retains portrait), attempts Firebase initialization with a timeout, awaits DI, and renders the app. FCM initialization runs after `runApp`, not before the first frame.
 2. GoRouter starts at `/splash`, then uses the onboarding flag and stored role to choose login or a persona shell. Customer tabs are home/history/profile; captain tabs are home/earnings/profile. Stored roles are navigation hints, not authorization.
 3. `/login` owns one `AuthCubit` and switches between phone entry, WhatsApp OTP verification and profile completion. These are not separate password-login/register routes. Phone validation is 11 ASCII digits beginning with `01`; OTPs are six ASCII digits.
 4. Only `USER` and `CAPTAIN` sessions are accepted. `USER` maps to local `customer`; `CAPTAIN` maps to `driver`. A new phone must complete name/address and accept the privacy policy before a customer session is stored. There is no captain self-registration or login role chooser.
@@ -229,6 +229,11 @@ current recovery check runs every 20 seconds. Auth routes are not maintenance-ga
 
 ## Release Workflows
 
+The [Android Play release review](docs/android-play-release-review.md) records
+the October 4 display/insets and adaptive-layout fixes, preserved shrinker
+configuration, verification, and remaining Flutter-embedding/device checks for
+the recommendations reported against release 9 / version 1.0.2.
+
 Release dispatch, signing and publication require separate approval. The following
 describes scripts, not actions to execute during a review:
 
@@ -236,6 +241,27 @@ describes scripts, not actions to execute during a review:
 | --- | --- |
 | `release-android.yml` | Ubuntu, Flutter 3.41.9, release AAB. Manual upload defaults off; Play track `0820` is closed testing, `production` requests a full rollout using `status: completed` |
 | `release-ios.yml` | macOS, latest-stable Xcode, Flutter 3.41.9, signed IPA/export options. Manual TestFlight upload defaults off; it is not automatic App Store publication |
+
+Android pins AGP 9.0.1, Gradle 9.1.0 (checksum-verified distribution), Kotlin
+2.3.20 and Java/Kotlin target 17. Release code and resource shrinking remain
+enabled; AGP 9 enables optimized resource shrinking by default, so no
+`android.r8.optimizedResourceShrinking` opt-in is needed. Keep the existing
+`android.builtInKotlin=false` and `android.newDsl=false` compatibility settings
+while Flutter/plugins use the legacy Kotlin plugin and Android DSL. These flags
+do not disable resource optimization. Flutter, Dart dependencies, signing and
+keep rules are unchanged by this toolchain upgrade.
+
+Before publishing this upgrade, verify a release AAB on a supported Android
+builder and device-check notification resources, Firebase/background handling,
+secure storage, preferences and WebView. Configuration checks or compiling
+Flutter's Gradle plugin alone do not verify release R8 output or clear Play
+Console recommendations; those require the new artifact and Play analysis.
+
+Local verification on 2026-10-03 compiled Flutter 3.41.9's Gradle plugin in an
+isolated Gradle 9.1.0/JDK 17 workspace. The main app's Gradle script compiled and
+its release-shrinking, Kotlin JVM-target and package-identity assertions passed,
+but configuration stopped because this ARM64 host has no Android SDK. No full
+Android plugin-graph verification, release AAB or device check was completed.
 
 Both accept `v*.*.*` tag pushes or manual dispatch. Version names come from the
 tag (leading `v` removed) or `version_name`; build numbers use that workflow's

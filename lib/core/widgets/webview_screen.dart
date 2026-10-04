@@ -45,7 +45,10 @@ class _WebViewScreenState extends State<WebViewScreen> {
           scrolledUnderElevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.textPrimary),
+            icon: const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: AppColors.textPrimary,
+            ),
             onPressed: () => Navigator.of(context).pop(),
           ),
           title: Text(
@@ -58,11 +61,14 @@ class _WebViewScreenState extends State<WebViewScreen> {
             ),
           ),
         ),
-        body: Stack(
-          children: [
-            WebViewWidget(controller: _controller),
-            if (_isLoading) const Center(child: AppLoadingIndicator()),
-          ],
+        body: SafeArea(
+          top: false,
+          child: Stack(
+            children: [
+              WebViewWidget(controller: _controller),
+              if (_isLoading) const Center(child: AppLoadingIndicator()),
+            ],
+          ),
         ),
       ),
     );

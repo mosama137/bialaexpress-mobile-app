@@ -38,38 +38,48 @@ class DriverDashboardScreen extends StatelessWidget {
                 return const Center(child: AppLoadingIndicator());
               }
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      'الرئيسية',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+              final slivers = <Widget>[
+                SliverList.list(
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        'الرئيسية',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  _buildStatusCard(context, state),
-                  const SizedBox(height: 24),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Text(
-                      'فرص التوصيل الجديدة',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                    _buildStatusCard(context, state),
+                    const SizedBox(height: 24),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16.0),
+                      child: Text(
+                        'فرص التوصيل الجديدة',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Expanded(child: _buildBody(context, state)),
-                ],
+                    const SizedBox(height: 16),
+                  ],
+                ),
+                _buildBody(context, state),
+              ];
+
+              if (state.activeOrder != null) {
+                return CustomScrollView(slivers: slivers);
+              }
+              return AppRefreshIndicator(
+                onRefresh: () =>
+                    context.read<DriverSessionCubit>().refreshNow(),
+                slivers: slivers,
               );
             },
           ),
@@ -81,65 +91,64 @@ class DriverDashboardScreen extends StatelessWidget {
   Widget _buildBody(BuildContext context, DriverSessionState state) {
     final activeOrder = state.activeOrder;
     if (activeOrder != null) {
-      return ListView(
+      return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-        children: [_buildActiveOrderCard(context, activeOrder)],
+        sliver: SliverToBoxAdapter(
+          child: _buildActiveOrderCard(context, activeOrder),
+        ),
       );
     }
 
     final offer = state.availableOffer;
-    return AppRefreshIndicator(
-      onRefresh: () => context.read<DriverSessionCubit>().refreshNow(),
+    return SliverPadding(
       padding: state is DriverSessionError
           ? EdgeInsets.zero
           : const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      slivers: [
-        SliverList.list(
-          children: [
-            if (state.availabilitySync != AvailabilitySync.confirmed) ...[
-              const SizedBox(height: 80),
-              _buildMessage(
-                icon: Icons.sync_rounded,
-                title: switch (state.availabilitySync) {
-                  AvailabilitySync.checking => 'جارٍ التحقق من حالة التوفر',
-                  AvailabilitySync.checkingAssignment =>
-                    'جارٍ التحقق من الطلب المسند',
-                  AvailabilitySync.updating => 'جارٍ تحديث حالة التوفر',
-                  AvailabilitySync.offline => 'لا يوجد اتصال بالإنترنت',
-                  _ => 'تعذر التحقق من حالة التوفر',
-                },
-                subtitle: 'لم يتم تغيير حالتك تلقائياً، اسحب للأسفل للتحقق',
-              ),
-            ] else if (state is DriverSessionError) ...[
-              const SizedBox(height: 80),
-              _buildMessage(
-                icon: Icons.error_outline_rounded,
-                title: state.message,
-                subtitle: 'اسحب للأسفل لإعادة المحاولة',
-              ),
-            ] else if (offer == null && !state.isAvailable) ...[
-              const SizedBox(height: 80),
-              _buildMessage(
-                icon: Icons.power_settings_new_rounded,
-                title: 'أنت غير متاح حالياً',
-                subtitle: 'فعّل حالتك لاستقبال طلبات جديدة',
-              ),
-            ] else if (offer == null) ...[
-              const SizedBox(height: 80),
-              _buildMessage(
-                icon: Icons.inbox_rounded,
-                title: 'لا توجد فرص توصيل حالياً',
-                subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
-              ),
-            ] else
-              _buildOfferCard(
-                context,
-                offer,
-                isAccepting: state is DriverSessionReady && state.isAccepting,
-              ),
-          ],
-        ),
-      ],
+      sliver: SliverList.list(
+        children: [
+          if (state.availabilitySync != AvailabilitySync.confirmed) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.sync_rounded,
+              title: switch (state.availabilitySync) {
+                AvailabilitySync.checking => 'جارٍ التحقق من حالة التوفر',
+                AvailabilitySync.checkingAssignment =>
+                  'جارٍ التحقق من الطلب المسند',
+                AvailabilitySync.updating => 'جارٍ تحديث حالة التوفر',
+                AvailabilitySync.offline => 'لا يوجد اتصال بالإنترنت',
+                _ => 'تعذر التحقق من حالة التوفر',
+              },
+              subtitle: 'لم يتم تغيير حالتك تلقائياً، اسحب للأسفل للتحقق',
+            ),
+          ] else if (state is DriverSessionError) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.error_outline_rounded,
+              title: state.message,
+              subtitle: 'اسحب للأسفل لإعادة المحاولة',
+            ),
+          ] else if (offer == null && !state.isAvailable) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.power_settings_new_rounded,
+              title: 'أنت غير متاح حالياً',
+              subtitle: 'فعّل حالتك لاستقبال طلبات جديدة',
+            ),
+          ] else if (offer == null) ...[
+            const SizedBox(height: 80),
+            _buildMessage(
+              icon: Icons.inbox_rounded,
+              title: 'لا توجد فرص توصيل حالياً',
+              subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
+            ),
+          ] else
+            _buildOfferCard(
+              context,
+              offer,
+              isAccepting: state is DriverSessionReady && state.isAccepting,
+            ),
+        ],
+      ),
     );
   }
 
@@ -330,10 +339,12 @@ class DriverDashboardScreen extends StatelessWidget {
           ],
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,23 +369,26 @@ class DriverDashboardScreen extends StatelessWidget {
                   ],
                 ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeBgColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: iconColor,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBgColor,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: iconColor,
+                          ),
                         ),
                       ),
                     ),
@@ -392,7 +406,10 @@ class DriverDashboardScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   order.formattedOrderId,
@@ -403,7 +420,6 @@ class DriverDashboardScreen extends StatelessWidget {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -556,16 +572,18 @@ class DriverDashboardScreen extends StatelessWidget {
           ],
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.lock_outline,
@@ -573,13 +591,15 @@ class DriverDashboardScreen extends StatelessWidget {
                           color: AppColors.textSecondary,
                         ),
                         SizedBox(width: 4),
-                        Text(
-                          'يظهر بعد القبول',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textSecondary,
+                        Flexible(
+                          child: Text(
+                            'يظهر بعد القبول',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -595,23 +615,26 @@ class DriverDashboardScreen extends StatelessWidget {
                   ],
                 ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeBgColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: iconColor,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBgColor,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          badgeText,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: iconColor,
+                          ),
                         ),
                       ),
                     ),

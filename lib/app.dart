@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection.dart';
 import 'core/network/api_client.dart';
@@ -59,6 +60,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       themeMode: ThemeMode.light, // Strictly enforce light mode
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppTheme.systemOverlayStyle,
+        child: child ?? const SizedBox.shrink(),
+      ),
       locale: const Locale('ar', 'AE'), // Enforce Arabic RTL globally
       supportedLocales: const [Locale('ar', 'AE')],
       localizationsDelegates: const [

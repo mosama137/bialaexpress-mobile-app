@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark navigation icons are supported before Flutter's API 29 edge-to-edge mode. -->
+    <color name="system_navigation_background">#FFFFFF</color>
+</resources>

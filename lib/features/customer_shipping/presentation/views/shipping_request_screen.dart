@@ -14,6 +14,7 @@ import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/section_card.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
@@ -447,524 +448,496 @@ class _ShippingRequestScreenState extends State<ShippingRequestScreen> with AppT
                 : (resolvedDeliveryCost ?? 0.0).roundToDouble();
             final isLoading = state is ShippingLoading;
 
-            return Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            return CheckoutLayout(
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isOutside) ...[
+                    _sectionCard(
+                      key: _routeCardKey,
+                      title: 'بيانات المسار',
+                      icon: Icons.route_outlined,
                       children: [
-                        if (isOutside) ...[
-                          _sectionCard(
-                            key: _routeCardKey,
-                            title: 'بيانات المسار',
-                            icon: Icons.route_outlined,
-                            children: [
-                              _fieldLabel('المسار'),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<ShippingRoute>(
-                                initialValue: _selectedRoute,
-                                isExpanded: true,
-                                hint: const Text(
-                                  'اختر المسار',
-                                  style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
-                                ),
-                                icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
-                                decoration: _buildInputDecoration(hintText: ''),
-                                items:
-                                    (pricingState is PricingLoaded
-                                            ? pricingState.pricing.external
-                                            : const <ShippingRoute>[])
-                                        .toSet()
-                                        .map(
-                                          (route) => DropdownMenuItem(
-                                            value: route,
-                                            child: Text(
-                                              '${route.from} - ${route.to}',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                onChanged: isLoading
-                                    ? null
-                                    : (route) {
-                                        if (route == null || route == _selectedRoute) {
-                                          return;
-                                        }
-                                        setState(() {
-                                          if (_selectedRoute != null) {
-                                            _nameController.clear();
-                                            _phoneController.clear();
-                                            _addressController.clear();
-                                            _nameError = false;
-                                            _phoneError = false;
-                                            _addressError = false;
-                                          }
-                                          _selectedRoute = route;
-                                          _routeReversed = false;
-                                        });
-                                      },
-                              ),
-                              const SizedBox(height: 16),
-                              _locationDropdown(
-                                targetKey: _pickupLocationKey,
-                                label: 'مكان الراسل',
-                                value: _pickupLocation,
-                                isLoading: isLoading,
-                                onChanged: (location) {
-                                  if (location == null) return;
-                                  setState(() => _routeReversed = location != _selectedRoute!.from);
-                                },
-                              ),
-                              const SizedBox(height: 16),
-                              _locationDropdown(
-                                targetKey: _dropoffLocationKey,
-                                label: 'مكان المستلم',
-                                value: _dropoffLocation,
-                                isLoading: isLoading,
-                                onChanged: (location) {
-                                  if (location == null) return;
-                                  setState(() => _routeReversed = location != _selectedRoute!.to);
-                                },
-                              ),
-                            ],
+                        _fieldLabel('المسار'),
+                        const SizedBox(height: 6),
+                        DropdownButtonFormField<ShippingRoute>(
+                          initialValue: _selectedRoute,
+                          isExpanded: true,
+                          hint: const Text(
+                            'اختر المسار',
+                            style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
                           ),
-                          const SizedBox(height: 16),
-                        ],
-                        _sectionCard(
-                          key: _senderCardKey,
-                          title: 'بيانات الراسل',
-                          icon: Icons.person_outline_rounded,
-                          children: [
-                            _fieldLabel('اسم الراسل'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _senderNameController,
-                              focusNode: _senderNameFocusNode,
-                              enabled: !isLoading,
-                              textDirection: TextDirection.rtl,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _senderPhoneFocusNode.requestFocus(),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                                FilteringTextInputFormatter.deny(AppRegex.emoji),
-                              ],
-                              onChanged: (_) {
-                                if (_senderNameError) {
-                                  setState(() => _senderNameError = false);
-                                }
-                              },
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(
-                                hintText: 'أدخل اسم الراسل',
-                                hasError: _senderNameError,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('رقم الراسل'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _senderPhoneController,
-                              focusNode: _senderPhoneFocusNode,
-                              enabled: !isLoading,
-                              keyboardType: TextInputType.phone,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.right,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _senderAddressFocusNode.requestFocus(),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(11),
-                              ],
-                              onChanged: (_) {
-                                if (_senderPhoneError) {
-                                  setState(() => _senderPhoneError = false);
-                                }
-                              },
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _senderPhoneError),
-                            ),
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('عنوان الراسل'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _senderAddressController,
-                              focusNode: _senderAddressFocusNode,
-                              enabled: !isLoading,
-                              textDirection: TextDirection.rtl,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _nameFocusNode.requestFocus(),
-                              inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(
-                                hintText: 'أدخل عنوان الراسل',
-                                hasError: _senderAddressError,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _sectionCard(
-                          key: _receiverCardKey,
-                          title: 'بيانات المستلم',
-                          icon: Icons.person_pin_circle_outlined,
-                          children: [
-                            _fieldLabel('اسم المستلم'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _nameController,
-                              focusNode: _nameFocusNode,
-                              enabled: !isLoading,
-                              textDirection: TextDirection.rtl,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _phoneFocusNode.requestFocus(),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                                FilteringTextInputFormatter.deny(AppRegex.emoji),
-                              ],
-                              onChanged: (_) {
-                                if (_nameError) {
-                                  setState(() => _nameError = false);
-                                }
-                              },
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(hintText: 'أدخل اسم المستلم', hasError: _nameError),
-                            ),
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('رقم المستلم'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _phoneController,
-                              focusNode: _phoneFocusNode,
-                              enabled: !isLoading,
-                              keyboardType: TextInputType.phone,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.right,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) =>
-                                  (isOutside ? _descriptionFocusNode : _addressFocusNode).requestFocus(),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(11),
-                              ],
-                              onChanged: (_) {
-                                if (_phoneError) {
-                                  setState(() => _phoneError = false);
-                                }
-                              },
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _phoneError),
-                            ),
-                            const SizedBox(height: 16),
-
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeInOut,
-                              child: isOutside
-                                  ? const SizedBox.shrink()
-                                  : Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        _fieldLabel('عنوان المستلم'),
-                                        const SizedBox(height: 6),
-                                        TextField(
-                                          controller: _addressController,
-                                          focusNode: _addressFocusNode,
-                                          enabled: !isLoading,
-                                          textDirection: TextDirection.rtl,
-                                          textInputAction: TextInputAction.next,
-                                          onSubmitted: (_) => _descriptionFocusNode.requestFocus(),
-                                          inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
-                                          onChanged: (_) {
-                                            if (_addressError) {
-                                              setState(() => _addressError = false);
-                                            }
-                                          },
-                                          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                                          decoration: _buildInputDecoration(
-                                            hintText: 'أدخل العنوان',
-                                            hasError: _addressError,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 16),
-                                      ],
-                                    ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _sectionCard(
-                          key: _shippingDataCardKey,
-                          title: 'بيانات الشحنة',
-                          icon: Icons.inventory_2_outlined,
-                          children: [
-                            _fieldLabel('نوع الشحنة'),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedShipmentType,
-                              hint: const Text(
-                                'اختر نوع الشحنة',
-                                style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
-                              ),
-                              icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
-                              decoration: _buildInputDecoration(hintText: ''),
-                              items: ['كيس', 'طرد', 'شوال'].map((val) {
-                                return DropdownMenuItem<String>(
-                                  value: val,
-                                  child: Text(val, style: const TextStyle(fontFamily: 'Cairo', fontSize: 15)),
-                                );
-                              }).toList(),
-                              onChanged: isLoading ? null : (val) => setState(() => _selectedShipmentType = val),
-                            ),
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('وصف الشحنة'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _descriptionController,
-                              focusNode: _descriptionFocusNode,
-                              enabled: !isLoading,
-                              textDirection: TextDirection.rtl,
-                              textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _collectedPriceFocusNode.requestFocus(),
-                              inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
-                              maxLines: 2,
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(hintText: 'صف محتوى الشحنة'),
-                            ),
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('كود الخصم (اختياري)'),
-                            const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _promoController,
-                                    enabled: _appliedPromoCode == null && !isLoading,
-                                    textCapitalization: TextCapitalization.characters,
-                                    inputFormatters: [UpperCaseTextFormatter()],
-                                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                                    decoration: _buildInputDecoration(hintText: 'أدخل كود الخصم').copyWith(
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(
-                                          color: switch (_promoStatus) {
-                                            _PromoStatus.valid => AppColors.primary,
-                                            _PromoStatus.invalid => AppColors.error,
-                                            _ => AppColors.primaryMuted,
-                                          },
-                                        ),
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+                          decoration: _buildInputDecoration(hintText: ''),
+                          items:
+                              (pricingState is PricingLoaded ? pricingState.pricing.external : const <ShippingRoute>[])
+                                  .toSet()
+                                  .map(
+                                    (route) => DropdownMenuItem(
+                                      value: route,
+                                      child: Text(
+                                        '${route.from} - ${route.to}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
                                       ),
                                     ),
-                                    onChanged: (_) {
-                                      if (_promoStatus != _PromoStatus.none) {
-                                        setState(() => _promoStatus = _PromoStatus.none);
-                                      }
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _appliedPromoCode != null
-                                    ? OutlinedButton(
-                                        onPressed: _clearPromo,
-                                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                                        child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
-                                      )
-                                    : ElevatedButton(
-                                        onPressed: _promoStatus == _PromoStatus.checking || isLoading
-                                            ? null
-                                            : _applyPromo,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.primary,
-                                          minimumSize: const Size(0, 48),
-                                        ),
-                                        child: _promoStatus == _PromoStatus.checking
-                                            ? const SizedBox(
-                                                width: 18,
-                                                height: 18,
-                                                child: AppLoadingIndicator(
-                                                  color: AppColors.white,
-                                                  size: 18,
-                                                  strokeWidth: 2,
-                                                ),
-                                              )
-                                            : const Text(
-                                                'تطبيق',
-                                                style: TextStyle(fontFamily: 'Cairo', color: AppColors.white),
-                                              ),
-                                      ),
-                              ],
-                            ),
-                            if (_promoStatus == _PromoStatus.valid) ...[
-                              const SizedBox(height: 6),
-                              const Text(
-                                'تم تطبيق كود الخصم بنجاح',
-                                style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.primaryDark),
-                              ),
-                            ] else if (_promoStatus == _PromoStatus.invalid) ...[
-                              const SizedBox(height: 6),
-                              const Text(
-                                'كود الخصم غير صالح',
-                                style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-
-                            _fieldLabel('سعر التحصيل (اختياري)'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: _collectedPriceController,
-                              focusNode: _collectedPriceFocusNode,
-                              enabled: !isLoading,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.right,
-                              textInputAction: TextInputAction.done,
-                              onSubmitted: (_) => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                              onChanged: (_) {
-                                if (_collectedPriceError) {
-                                  setState(() => _collectedPriceError = false);
-                                }
-                              },
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(
-                                hintText: '0.00',
-                                suffixText: 'ج.م',
-                                hasError: _collectedPriceError,
-                              ),
-                            ),
-                          ],
+                                  )
+                                  .toList(),
+                          onChanged: isLoading
+                              ? null
+                              : (route) {
+                                  if (route == null || route == _selectedRoute) {
+                                    return;
+                                  }
+                                  setState(() {
+                                    if (_selectedRoute != null) {
+                                      _nameController.clear();
+                                      _phoneController.clear();
+                                      _addressController.clear();
+                                      _nameError = false;
+                                      _phoneError = false;
+                                      _addressError = false;
+                                    }
+                                    _selectedRoute = route;
+                                    _routeReversed = false;
+                                  });
+                                },
+                        ),
+                        const SizedBox(height: 16),
+                        _locationDropdown(
+                          targetKey: _pickupLocationKey,
+                          label: 'مكان الراسل',
+                          value: _pickupLocation,
+                          isLoading: isLoading,
+                          onChanged: (location) {
+                            if (location == null) return;
+                            setState(() => _routeReversed = location != _selectedRoute!.from);
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        _locationDropdown(
+                          targetKey: _dropoffLocationKey,
+                          label: 'مكان المستلم',
+                          value: _dropoffLocation,
+                          isLoading: isLoading,
+                          onChanged: (location) {
+                            if (location == null) return;
+                            setState(() => _routeReversed = location != _selectedRoute!.to);
+                          },
                         ),
                       ],
                     ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, -4),
+                    const SizedBox(height: 16),
+                  ],
+                  _sectionCard(
+                    key: _senderCardKey,
+                    title: 'بيانات الراسل',
+                    icon: Icons.person_outline_rounded,
+                    children: [
+                      _fieldLabel('اسم الراسل'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _senderNameController,
+                        focusNode: _senderNameFocusNode,
+                        enabled: !isLoading,
+                        textDirection: TextDirection.rtl,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _senderPhoneFocusNode.requestFocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                        ],
+                        onChanged: (_) {
+                          if (_senderNameError) {
+                            setState(() => _senderNameError = false);
+                          }
+                        },
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: 'أدخل اسم الراسل', hasError: _senderNameError),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('رقم الراسل'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _senderPhoneController,
+                        focusNode: _senderPhoneFocusNode,
+                        enabled: !isLoading,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.right,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _senderAddressFocusNode.requestFocus(),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+                        onChanged: (_) {
+                          if (_senderPhoneError) {
+                            setState(() => _senderPhoneError = false);
+                          }
+                        },
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _senderPhoneError),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('عنوان الراسل'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _senderAddressController,
+                        focusNode: _senderAddressFocusNode,
+                        enabled: !isLoading,
+                        textDirection: TextDirection.rtl,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _nameFocusNode.requestFocus(),
+                        inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: 'أدخل عنوان الراسل', hasError: _senderAddressError),
                       ),
                     ],
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    key: _receiverCardKey,
+                    title: 'بيانات المستلم',
+                    icon: Icons.person_pin_circle_outlined,
                     children: [
+                      _fieldLabel('اسم المستلم'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _nameController,
+                        focusNode: _nameFocusNode,
+                        enabled: !isLoading,
+                        textDirection: TextDirection.rtl,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _phoneFocusNode.requestFocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                        ],
+                        onChanged: (_) {
+                          if (_nameError) {
+                            setState(() => _nameError = false);
+                          }
+                        },
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: 'أدخل اسم المستلم', hasError: _nameError),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('رقم المستلم'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _phoneController,
+                        focusNode: _phoneFocusNode,
+                        enabled: !isLoading,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.right,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => (isOutside ? _descriptionFocusNode : _addressFocusNode).requestFocus(),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+                        onChanged: (_) {
+                          if (_phoneError) {
+                            setState(() => _phoneError = false);
+                          }
+                        },
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _phoneError),
+                      ),
+                      const SizedBox(height: 16),
+
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeInOut,
+                        child: isOutside
+                            ? const SizedBox.shrink()
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _fieldLabel('عنوان المستلم'),
+                                  const SizedBox(height: 6),
+                                  TextField(
+                                    controller: _addressController,
+                                    focusNode: _addressFocusNode,
+                                    enabled: !isLoading,
+                                    textDirection: TextDirection.rtl,
+                                    textInputAction: TextInputAction.next,
+                                    onSubmitted: (_) => _descriptionFocusNode.requestFocus(),
+                                    inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+                                    onChanged: (_) {
+                                      if (_addressError) {
+                                        setState(() => _addressError = false);
+                                      }
+                                    },
+                                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                                    decoration: _buildInputDecoration(
+                                      hintText: 'أدخل العنوان',
+                                      hasError: _addressError,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  _sectionCard(
+                    key: _shippingDataCardKey,
+                    title: 'بيانات الشحنة',
+                    icon: Icons.inventory_2_outlined,
+                    children: [
+                      _fieldLabel('نوع الشحنة'),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        initialValue: _selectedShipmentType,
+                        hint: const Text(
+                          'اختر نوع الشحنة',
+                          style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
+                        ),
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+                        decoration: _buildInputDecoration(hintText: ''),
+                        items: ['كيس', 'طرد', 'شوال'].map((val) {
+                          return DropdownMenuItem<String>(
+                            value: val,
+                            child: Text(val, style: const TextStyle(fontFamily: 'Cairo', fontSize: 15)),
+                          );
+                        }).toList(),
+                        onChanged: isLoading ? null : (val) => setState(() => _selectedShipmentType = val),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('وصف الشحنة'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _descriptionController,
+                        focusNode: _descriptionFocusNode,
+                        enabled: !isLoading,
+                        textDirection: TextDirection.rtl,
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => _collectedPriceFocusNode.requestFocus(),
+                        inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+                        maxLines: 2,
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(hintText: 'صف محتوى الشحنة'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('كود الخصم (اختياري)'),
+                      const SizedBox(height: 6),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'سعر التوصيل',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
+                          Expanded(
+                            child: TextField(
+                              controller: _promoController,
+                              enabled: _appliedPromoCode == null && !isLoading,
+                              textCapitalization: TextCapitalization.characters,
+                              inputFormatters: [UpperCaseTextFormatter()],
+                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                              decoration: _buildInputDecoration(hintText: 'أدخل كود الخصم').copyWith(
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: switch (_promoStatus) {
+                                      _PromoStatus.valid => AppColors.primary,
+                                      _PromoStatus.invalid => AppColors.error,
+                                      _ => AppColors.primaryMuted,
+                                    },
+                                  ),
+                                ),
+                              ),
+                              onChanged: (_) {
+                                if (_promoStatus != _PromoStatus.none) {
+                                  setState(() => _promoStatus = _PromoStatus.none);
+                                }
+                              },
                             ),
                           ),
-                          Text(
-                            '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
+                          const SizedBox(width: 8),
+                          _appliedPromoCode != null
+                              ? OutlinedButton(
+                                  onPressed: _clearPromo,
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                                  child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+                                )
+                              : ElevatedButton(
+                                  onPressed: _promoStatus == _PromoStatus.checking || isLoading ? null : _applyPromo,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                    minimumSize: const Size(0, 48),
+                                  ),
+                                  child: _promoStatus == _PromoStatus.checking
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: AppLoadingIndicator(color: AppColors.white, size: 18, strokeWidth: 2),
+                                        )
+                                      : const Text(
+                                          'تطبيق',
+                                          style: TextStyle(fontFamily: 'Cairo', color: AppColors.white),
+                                        ),
+                                ),
                         ],
                       ),
-                      if (resolvedDeliveryCost == null &&
-                          (pricingState is PricingLoading || pricingState is PricingInitial)) ...[
+                      if (_promoStatus == _PromoStatus.valid) ...[
                         const SizedBox(height: 6),
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              'جاري تحميل الأسعار...',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.textSecondary),
-                            ),
-                            SizedBox(width: 8),
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: AppLoadingIndicator(color: AppColors.primaryDark, size: 14, strokeWidth: 2),
-                            ),
-                          ],
+                        const Text(
+                          'تم تطبيق كود الخصم بنجاح',
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.primaryDark),
                         ),
-                      ] else if (pricingState is PricingError) ...[
+                      ] else if (_promoStatus == _PromoStatus.invalid) ...[
                         const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: () => context.read<PricingCubit>().load(),
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text(
-                              'فشل تحميل الأسعار، أعد المحاولة',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
-                            ),
+                        const Text(
+                          'كود الخصم غير صالح',
+                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+
+                      _fieldLabel('سعر التحصيل (اختياري)'),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _collectedPriceController,
+                        focusNode: _collectedPriceFocusNode,
+                        enabled: !isLoading,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.right,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        onChanged: (_) {
+                          if (_collectedPriceError) {
+                            setState(() => _collectedPriceError = false);
+                          }
+                        },
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        decoration: _buildInputDecoration(
+                          hintText: '0.00',
+                          suffixText: 'ج.م',
+                          hasError: _collectedPriceError,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              footer: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.black.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'سعر التوصيل',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryDark,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        key: _submitButtonKey,
-                        width: double.infinity,
-                        height: 56,
-                        child: ElevatedButton(
-                          onPressed: isLoading
-                              ? null
-                              : () => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            disabledBackgroundColor: AppColors.primaryMuted.withValues(alpha: 0.5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                            elevation: 0,
+                    ),
+                    if (resolvedDeliveryCost == null &&
+                        (pricingState is PricingLoading || pricingState is PricingInitial)) ...[
+                      const SizedBox(height: 6),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            'جاري تحميل الأسعار...',
+                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.textSecondary),
                           ),
-                          child: isLoading
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: AppLoadingIndicator(color: AppColors.white, size: 24, strokeWidth: 2.5),
-                                )
-                              : const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      'تأكيد الشحن',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.white,
-                                      ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Icon(Icons.local_shipping, color: AppColors.white),
-                                  ],
-                                ),
+                          SizedBox(width: 8),
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: AppLoadingIndicator(color: AppColors.primaryDark, size: 14, strokeWidth: 2),
+                          ),
+                        ],
+                      ),
+                    ] else if (pricingState is PricingError) ...[
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => context.read<PricingCubit>().load(),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'فشل تحميل الأسعار، أعد المحاولة',
+                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
+                          ),
                         ),
                       ),
                     ],
-                  ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      key: _submitButtonKey,
+                      width: double.infinity,
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: isLoading
+                            ? null
+                            : () => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          disabledBackgroundColor: AppColors.primaryMuted.withValues(alpha: 0.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          elevation: 0,
+                        ),
+                        child: isLoading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: AppLoadingIndicator(color: AppColors.white, size: 24, strokeWidth: 2.5),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'تأكيد الشحن',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.white,
+                                    ),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Icon(Icons.local_shipping, color: AppColors.white),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             );
           },
         ),

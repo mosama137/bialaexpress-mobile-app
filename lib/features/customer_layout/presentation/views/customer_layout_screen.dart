@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_controller.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/widgets/app_dialog.dart';
+import '../../../../core/widgets/app_content.dart';
 import '../../../../core/widgets/branded_app_bar.dart';
 import '../../../../core/widgets/offline_banner.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
@@ -137,47 +138,54 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
               ),
             ],
           ),
-          body: Directionality(
-            textDirection: TextDirection.rtl,
-            child: Column(
-              children: [
-                const OfflineBanner(),
-                Expanded(child: navigationShell),
-              ],
+          body: AppContent(
+            bottom: false,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Column(
+                children: [
+                  const OfflineBanner(),
+                  Expanded(child: navigationShell),
+                ],
+              ),
             ),
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            currentIndex: navigationShell.currentIndex,
-            onTap: (index) {
-              _tours.cancelAll();
-              navigationShell.goBranch(
-                index,
-                initialLocation: index == navigationShell.currentIndex,
-              );
-            },
-            selectedLabelStyle: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.bold,
+          bottomNavigationBar: SafeArea(
+            top: false,
+            bottom: false,
+            child: BottomNavigationBar(
+              currentIndex: navigationShell.currentIndex,
+              onTap: (index) {
+                _tours.cancelAll();
+                navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                );
+              },
+              selectedLabelStyle: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.bold,
+              ),
+              unselectedLabelStyle: const TextStyle(fontFamily: 'Cairo'),
+              selectedItemColor: AppColors.primary,
+              unselectedItemColor: AppColors.textSecondary.withAlpha(120),
+              backgroundColor: AppColors.white,
+              elevation: 8,
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'الرئيسية',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.history_rounded),
+                  label: 'السجل',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person_rounded),
+                  label: 'حسابي',
+                ),
+              ],
             ),
-            unselectedLabelStyle: const TextStyle(fontFamily: 'Cairo'),
-            selectedItemColor: AppColors.primary,
-            unselectedItemColor: AppColors.textSecondary.withAlpha(120),
-            backgroundColor: AppColors.white,
-            elevation: 8,
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded),
-                label: 'الرئيسية',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.history_rounded),
-                label: 'السجل',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.person_rounded),
-                label: 'حسابي',
-              ),
-            ],
           ),
         ),
       ),

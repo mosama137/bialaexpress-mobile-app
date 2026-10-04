@@ -9,6 +9,7 @@ import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
@@ -357,250 +358,225 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         ),
         body: Directionality(
           textDirection: TextDirection.rtl,
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_isOther) ...[
-                        const Text(
-                          'اسم المكان',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _placeNameController,
-                          enabled: !_isEditingExistingPlace,
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: (_) => _productFocusNode.requestFocus(),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.deny(AppRegex.emoji),
-                          ],
-                          onChanged: (_) =>
-                              setState(() => _placeNameError = false),
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                          ),
-                          decoration: _decoration(
-                            hintText: 'اكتب اسم المكان',
-                            hasError: _placeNameError,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
+          child: CheckoutLayout(
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_isOther) ...[
+                  const Text(
+                    'اسم المكان',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _placeNameController,
+                    enabled: !_isEditingExistingPlace,
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _productFocusNode.requestFocus(),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.deny(AppRegex.emoji),
+                    ],
+                    onChanged: (_) => setState(() => _placeNameError = false),
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                    decoration: _decoration(
+                      hintText: 'اكتب اسم المكان',
+                      hasError: _placeNameError,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
 
-                      const Text(
-                        'اسم المنتج',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
+                const Text(
+                  'اسم المنتج',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: _productNameFieldKey,
+                  controller: _productController,
+                  focusNode: _productFocusNode,
+                  textInputAction: TextInputAction.next,
+                  onSubmitted: (_) => _quantityFocusNode.requestFocus(),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(AppRegex.emoji),
+                  ],
+                  onChanged: (_) {
+                    if (_productNameError) {
+                      setState(() => _productNameError = false);
+                    }
+                  },
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                  decoration: _decoration(
+                    hintText: 'أدخل اسم المنتج',
+                    hasError: _productNameError,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'الكمية',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  key: _quantityRowKey,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _quantityController,
+                        focusNode: _quantityFocusNode,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        key: _productNameFieldKey,
-                        controller: _productController,
-                        focusNode: _productFocusNode,
-                        textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => _quantityFocusNode.requestFocus(),
                         inputFormatters: [
-                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
+                          ),
                         ],
-                        onChanged: (_) {
-                          if (_productNameError)
-                            setState(() => _productNameError = false);
-                        },
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _addItem(),
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 15,
                         ),
-                        decoration: _decoration(
-                          hintText: 'أدخل اسم المنتج',
-                          hasError: _productNameError,
-                        ),
+                        decoration: _decoration(hintText: 'الكمية'),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'الكمية',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _selectedUnit,
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
                           color: AppColors.textSecondary,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        key: _quantityRowKey,
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _quantityController,
-                              focusNode: _quantityFocusNode,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
-                                ),
-                              ],
-                              textInputAction: TextInputAction.done,
-                              onSubmitted: (_) => _addItem(),
-                              textAlign: TextAlign.center,
+                        decoration: _decoration(hintText: ''),
+                        items: _units.map((unit) {
+                          return DropdownMenuItem<String>(
+                            value: unit,
+                            child: Text(
+                              unit,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 15,
                               ),
-                              decoration: _decoration(hintText: 'الكمية'),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 2,
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _selectedUnit,
-                              icon: const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                color: AppColors.textSecondary,
-                              ),
-                              decoration: _decoration(hintText: ''),
-                              items: _units.map((unit) {
-                                return DropdownMenuItem<String>(
-                                  value: unit,
-                                  child: Text(
-                                    unit,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                              onChanged: (unit) => setState(
-                                () => _selectedUnit = unit ?? _selectedUnit,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 52,
-                            height: 52,
-                            child: ElevatedButton(
-                              onPressed: _addItem,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                padding: EdgeInsets.zero,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.add,
-                                color: AppColors.white,
-                              ),
-                            ),
-                          ),
-                        ],
+                          );
+                        }).toList(),
+                        onChanged: (unit) => setState(
+                          () => _selectedUnit = unit ?? _selectedUnit,
+                        ),
                       ),
-                      const SizedBox(height: 24),
-
-                      if (_draftItems.isNotEmpty ||
-                          _liveExistingItems(context).isNotEmpty) ...[
-                        const Text(
-                          'قائمة المشتريات',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 52,
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: _addItem,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        for (final entry in _liveExistingItems(context).indexed)
-                          _buildItemCard(
-                            item: entry.$2,
-                            onIncrement: () => _updateExistingItemQuantity(
-                              context,
-                              entry.$1,
-                              1,
-                            ),
-                            onDecrement: () => _updateExistingItemQuantity(
-                              context,
-                              entry.$1,
-                              -1,
-                            ),
-                            onDelete: () =>
-                                _removeExistingItem(context, entry.$1),
-                          ),
-                        for (final entry in _draftItems.indexed)
-                          _buildItemCard(
-                            item: entry.$2,
-                            onIncrement: () =>
-                                _updateDraftItemQuantity(entry.$1, 1),
-                            onDecrement: () =>
-                                _updateDraftItemQuantity(entry.$1, -1),
-                            onDelete: () => _removeDraftItem(entry.$1),
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.black.withValues(alpha: 0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, -4),
+                        child: const Icon(Icons.add, color: AppColors.white),
+                      ),
                     ),
                   ],
                 ),
-                child: SizedBox(
-                  key: _addToCartButtonKey,
-                  width: double.infinity,
-                  height: 56,
-                  child: ElevatedButton(
-                    onPressed: _isAddToCartEnabled
-                        ? () => _addToCart(context)
-                        : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      disabledBackgroundColor: AppColors.primaryMuted
-                          .withValues(alpha: 0.5),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
+                const SizedBox(height: 24),
+
+                if (_draftItems.isNotEmpty ||
+                    _liveExistingItems(context).isNotEmpty) ...[
+                  const Text(
+                    'قائمة المشتريات',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
                     ),
-                    child: const Text(
-                      'أضف للسلة',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.white,
-                      ),
+                  ),
+                  const SizedBox(height: 12),
+                  for (final entry in _liveExistingItems(context).indexed)
+                    _buildItemCard(
+                      item: entry.$2,
+                      onIncrement: () =>
+                          _updateExistingItemQuantity(context, entry.$1, 1),
+                      onDecrement: () =>
+                          _updateExistingItemQuantity(context, entry.$1, -1),
+                      onDelete: () => _removeExistingItem(context, entry.$1),
+                    ),
+                  for (final entry in _draftItems.indexed)
+                    _buildItemCard(
+                      item: entry.$2,
+                      onIncrement: () => _updateDraftItemQuantity(entry.$1, 1),
+                      onDecrement: () => _updateDraftItemQuantity(entry.$1, -1),
+                      onDelete: () => _removeDraftItem(entry.$1),
+                    ),
+                ],
+              ],
+            ),
+            footer: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.black.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SizedBox(
+                key: _addToCartButtonKey,
+                width: double.infinity,
+                height: 56,
+                child: ElevatedButton(
+                  onPressed: _isAddToCartEnabled
+                      ? () => _addToCart(context)
+                      : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    disabledBackgroundColor: AppColors.primaryMuted.withValues(
+                      alpha: 0.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: const Text(
+                    'أضف للسلة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.white,
                     ),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
