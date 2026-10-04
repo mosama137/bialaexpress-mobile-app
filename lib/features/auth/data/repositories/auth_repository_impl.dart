@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
 import '../../../../core/network/result.dart';
+import '../../../../core/network/installed_app_headers.dart';
 import '../../domain/entities/auth_user.dart';
 import '../../domain/entities/otp_result.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -18,6 +19,12 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       return Success(await action());
     } on DioException catch (e) {
+      if (e.error == InstalledAppHeaders.unavailableCode) {
+        return const Failure(
+          InstalledAppHeaders.unavailableMessage,
+          code: InstalledAppHeaders.unavailableCode,
+        );
+      }
       final data = e.response?.data;
       final code = data is Map ? data['error'] as String? : null;
       final message = data is Map ? data['message'] as String? : null;

@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import '../services/coverage_controller.dart';
+import 'installed_app_headers.dart';
 
 /// Shared Dio-exception-to-Arabic-message mapping, previously duplicated
 /// (near-identically) across several repositories' private `_mapError`
@@ -6,7 +8,13 @@ import 'package:dio/dio.dart';
 /// this change — the rest keep their own copies until a follow-up touches
 /// them.
 String mapDioError(Object error) {
+  if (error is CoverageBlocked) return error.status.message;
   if (error is DioException) {
+    if (error.error == InstalledAppHeaders.unavailableCode) {
+      return InstalledAppHeaders.unavailableMessage;
+    }
+    final coverage = CoverageController.statusForError(error);
+    if (coverage != null && coverage != CoverageStatus.offline) return coverage.message;
     if (error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||

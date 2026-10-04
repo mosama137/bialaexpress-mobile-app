@@ -130,6 +130,10 @@ preserves onboarding and does **not** clear every cache or cart item.
 returning 403 `ACCOUNT_DISABLED` triggers local logout without refreshing.
 Idle users discover account restrictions on their next request, while the API
 continues checking account status on protected requests.
+Refresh only clears credentials for an absent refresh token or definitive auth
+rejection (401 / disabled account). Network failures, malformed refresh responses,
+policy lookup 503s and update/maintenance gates retain the session and propagate
+the actual failure, so a later request can retry refresh after recovery.
 Normal HTTP timeouts are 15 seconds. Do not describe logout
 as server-side JWT revocation: current server cleanup clears FCM association and,
 for captains, availability and pending/in-progress assignments. Shared
@@ -140,6 +144,84 @@ Logout does not send an empty FCM-token update or a separate captain-status POST
 the logout endpoint performs the server detach. Any cleanup-only refreshed tokens
 are never persisted. The customer profile stays visible with a disabled spinner
 button while logout finishes.
+
+## Version And Coverage Rollout
+
+The authoritative shared contract is
+[`../../deploy/app-policies-contract.md`](../../deploy/app-policies-contract.md).
+This is mobile source implementation, not a deployed API policy or a published app.
+Native Android/iOS device behavior has not been verified for this change.
+
+- Both Dio transports send `x-app-kind: mobile`, the Android/iOS platform, and
+  `x-app-version` / `x-app-build` from installed `package_info_plus` metadata.
+  CI/native build overrides, not this README or pubspec, determine those values.
+  Metadata is resolved before requests, with a three-second deadline. A failed or
+  invalid native read is not cached permanently: the next request retries. The
+  injectable reader uses `PackageInfoPlatform.getAll()` directly rather than
+  `PackageInfo.fromPlatform()`'s global cache; only validated metadata is cached.
+  The affected request fails locally with `APP_METADATA_UNAVAILABLE`, not an incomplete
+  version that might trigger strict server rejection. It never marks update-required
+  or clears the session, and does not block startup. Login/order error mapping
+  provides Arabic retry/restart guidance.
+- `CoverageController` is shared across customer login, registration, restoration,
+  home status, checkout and settings return. It follows the persisted customer
+  role and session generation; captain sessions never request coverage/location.
+  Concurrent checks and permission prompts are deduplicated. Old-session results
+  cannot authorize a new session's order or overwrite its coverage status.
+- Each check first POSTs `{}` to `/client/coverage-check`. `DISABLED` allows
+  ordering without requesting location permission. Only `400 LOCATION_REQUIRED`
+  proceeds to foreground permission and a bounded position-stream subscription.
+  The subscription is cancelled after the first fix, error, 20-second deadline,
+  session invalidation, disposal or backgrounding, invoking native location stop
+  rather than merely timing out a Dart future. Permission-dialog `inactive`
+  transitions do not cancel acquisition; paused/hidden/detached states do.
+  Offline, unknown/malformed responses and lookup failures do not imply outside
+  coverage, disabled enforcement, maintenance or an obsolete app.
+- Every new SHOPPING/SHIPPING submission, including an existing repository retry,
+  obtains its own fresh fix and coverage check, then adds `location` containing
+  `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never uses the banner's
+  previous fix or last-known-position API. Local checks reject accuracy over 100 m,
+  nonpositive accuracy, fixes older than two minutes or over 30 seconds in the future.
+  Server geometry/accuracy and final order enforcement remain authoritative.
+- Only NEW order submission is blocked. Browsing, checkout forms, existing orders,
+  cancellation, support, profile and logout remain available. Arabic banners and
+  error messages distinguish outside coverage, uncertainty, denied permission,
+  location disabled, offline and service failure, with retry/settings actions.
+  Returning from settings rechecks once; it never automatically submits an order.
+  For iOS global Location Services being off, the banner gives the manual path
+  Settings > Privacy & Security > Location Services and no misleading switch
+  button. Returning to the foreground rechecks. Per-app permission settings retain
+  their own settings button.
+  Coverage 403 is never a forced-update signal. The existing exact
+  `403 FORBIDDEN / Invalid Token` contract remains the update signal.
+- Android declares coarse/fine foreground location only. iOS declares
+  `NSLocationWhenInUseUsageDescription` and the geolocator pod's
+  `BYPASS_PERMISSION_LOCATION_ALWAYS=1`. No background location permission,
+  background location mode, foreground-service tracking, persistent position feed, saved
+  coordinates or request-body logging was added. Existing push background mode
+  is unrelated and unchanged. Update store privacy disclosures before publication.
+
+Deploy the reviewed server endpoints/additive schema with policies disabled before
+publishing this app. Do not enable order enforcement or reject legacy versions
+until compatible apps are reachable. If the endpoint is missing or unavailable,
+new ordering fails closed with retry messaging, not a fallback location bypass.
+API policy activation, migration and store publication require separate approval.
+
+Targeted offline verification (no `.env` asset or real HTTP/position provider):
+
+```bash
+flutter test --no-pub --no-test-assets test/app_policies_test.dart
+```
+
+Manual Android/iOS device acceptance is still required: real login/registration
+and cold restoration, disabled policy with no prompt, precise/approximate and
+denied/permanently denied permissions, location services off, settings return,
+outside/boundary/inside positions, network loss, background/resume, account switch,
+fresh SHOPPING/SHIPPING submission and final server rejection. Confirm installed
+release version/build headers (without logging credentials or coordinates), layout
+with large Arabic text, and that existing-order/support/profile/logout flows remain
+usable. Mock tests and static analysis do not establish native permission behavior,
+geographic correctness, store approval or end-to-end production readiness.
 
 ## Client Orders
 

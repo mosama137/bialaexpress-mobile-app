@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/coverage_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -472,6 +473,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                 content: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const CoverageBanner(),
                     for (
                       int placeIndex = 0;
                       placeIndex < cart.length;

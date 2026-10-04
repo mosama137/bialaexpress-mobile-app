@@ -1,8 +1,9 @@
 import 'package:injectable/injectable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 @lazySingleton
-class StorageService {
+class StorageService extends ChangeNotifier {
   final SharedPreferences _prefs;
 
   StorageService(this._prefs);
@@ -14,6 +15,9 @@ class StorageService {
   static const String _phoneNumberKey = 'user_phone_number';
   static const String _addressKey = 'user_address';
   int _sessionGeneration = 0;
+  // Invalidates native work immediately, before asynchronous profile writes
+  // finish and the role is ready to trigger checks for the next session.
+  final sessionInvalidation = ChangeNotifier();
   int get sessionGeneration => _sessionGeneration;
   bool _isLoggingOut = false;
   bool get isLoggingOut => _isLoggingOut;
@@ -32,6 +36,8 @@ class StorageService {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
     _sessionGeneration++;
+    sessionInvalidation.notifyListeners();
+    notifyListeners();
   }
 
   void endLogout() => _isLoggingOut = false;
@@ -54,10 +60,11 @@ class StorageService {
   /// Set the logged-in user role. Null values clear the session.
   Future<bool> setUserRole(String? role) async {
     if (role != null && _isLoggingOut) return false;
-    if (role == null) {
-      return await _prefs.remove(_userRoleKey);
-    }
-    return await _prefs.setString(_userRoleKey, role);
+    final saved = role == null
+        ? await _prefs.remove(_userRoleKey)
+        : await _prefs.setString(_userRoleKey, role);
+    notifyListeners();
+    return saved;
   }
 
   /// Persist the logged-in user's profile fields for use after app restart.
@@ -70,6 +77,7 @@ class StorageService {
     if (_isLoggingOut) return;
     if (getUserId() != userId) {
       _sessionGeneration++;
+      sessionInvalidation.notifyListeners();
       final generation = _sessionGeneration;
       await clearCartRecipientInfo();
       if (!isCurrentSession(generation)) return;
@@ -145,6 +153,7 @@ class StorageService {
   /// Clear user login session data while preserving onboarding completion.
   Future<bool> clearSession() async {
     _sessionGeneration++;
+    sessionInvalidation.notifyListeners();
     final results = await Future.wait([
       _prefs.remove(_userRoleKey),
       _prefs.remove(_cartRecipientNameKey),
@@ -156,6 +165,13 @@ class StorageService {
       _prefs.remove(_fullNameKey),
       _prefs.remove(_phoneNumberKey),
     ]);
+    notifyListeners();
     return results.every((removed) => removed);
+  }
+
+  @override
+  void dispose() {
+    sessionInvalidation.dispose();
+    super.dispose();
   }
 }

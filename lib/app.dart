@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection.dart';
 import 'core/network/api_client.dart';
 import 'core/services/storage_service.dart';
+import 'core/services/coverage_controller.dart';
 import 'core/services/user_profile_service.dart';
 import 'core/services/fcm_service.dart';
 import 'core/theme/app_theme.dart';
@@ -24,7 +25,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) getIt<ApiClient>().checkAppCompatibility();
+      if (mounted) {
+        getIt<ApiClient>().checkAppCompatibility();
+        getIt<CoverageController>().start(
+          foreground: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+        );
+      }
     });
     if (getIt<StorageService>().getUserRole() != null) {
       getIt<UserProfileService>().refresh();
@@ -40,6 +46,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    getIt<CoverageController>().onLifecycleState(state);
     // FirebaseMessaging.onMessage only fires while foregrounded, so a push
     // that arrives while backgrounded never nudges history/home to refetch.
     // Catch up here instead of leaving the UI stale until a manual pull.

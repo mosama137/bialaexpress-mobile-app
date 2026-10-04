@@ -117,6 +117,7 @@ import '../cache/cache_store.dart' as _i457;
 import '../network/api_client.dart' as _i557;
 import '../network/connectivity_cubit.dart' as _i838;
 import '../services/app_tour_service.dart' as _i821;
+import '../services/coverage_controller.dart' as _i806;
 import '../services/fcm_service.dart' as _i928;
 import '../services/notification_store.dart' as _i984;
 import '../services/storage_service.dart' as _i306;
@@ -140,6 +141,9 @@ extension GetItInjectableX on _i174.GetIt {
       () => registerModule.secureStorage,
     );
     gh.lazySingleton<_i838.ConnectivityCubit>(() => _i838.ConnectivityCubit());
+    gh.lazySingleton<_i806.ForegroundLocation>(
+      () => _i806.ForegroundLocation(),
+    );
     gh.lazySingleton<_i973.TokenStorage>(
       () => _i973.TokenStorage(gh<_i558.FlutterSecureStorage>()),
     );
@@ -176,6 +180,13 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i306.StorageService>(),
       ),
     );
+    gh.lazySingleton<_i806.CoverageController>(
+      () => _i806.CoverageController(
+        gh<_i557.ApiClient>(),
+        gh<_i306.StorageService>(),
+        gh<_i806.ForegroundLocation>(),
+      ),
+    );
     gh.lazySingleton<_i161.AuthRemoteDataSource>(
       () => _i161.AuthRemoteDataSourceImpl(
         gh<_i557.ApiClient>(),
@@ -184,9 +195,6 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i705.AdsRemoteDataSource>(
       () => _i705.AdsRemoteDataSourceImpl(gh<_i557.ApiClient>()),
-    );
-    gh.lazySingleton<_i70.OrderRemoteDataSource>(
-      () => _i70.OrderRemoteDataSourceImpl(gh<_i557.ApiClient>()),
     );
     gh.lazySingleton<_i602.CaptainOrderRemoteDataSource>(
       () => _i602.CaptainOrderRemoteDataSourceImpl(gh<_i557.ApiClient>()),
@@ -205,6 +213,12 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i726.AdsRepository>(
       () => _i222.AdsRepositoryImpl(gh<_i705.AdsRemoteDataSource>()),
+    );
+    gh.lazySingleton<_i70.OrderRemoteDataSource>(
+      () => _i70.OrderRemoteDataSourceImpl(
+        gh<_i557.ApiClient>(),
+        gh<_i806.CoverageController>(),
+      ),
     );
     gh.lazySingleton<_i278.OrderRepository>(
       () => _i933.OrderRepositoryImpl(

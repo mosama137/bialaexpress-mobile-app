@@ -13,8 +13,11 @@ import '../services/storage_service.dart';
 import '../storage/token_storage.dart';
 import '../widgets/app_snackbar.dart';
 import 'api_endpoints.dart';
+import 'installed_app_headers.dart';
 import 'maintenance_notifier.dart';
 import 'update_required_notifier.dart';
+
+typedef _RefreshResult = ({String? token, DioException? error});
 
 @lazySingleton
 class ApiClient {
@@ -26,7 +29,7 @@ class ApiClient {
   bool _checkingCompatibility = false;
   CancelToken _sessionRequests = CancelToken();
   Future<void>? _logoutFuture;
-  Future<String?>? _refreshFuture;
+  Future<_RefreshResult>? _refreshFuture;
   int? _refreshGeneration;
 
   static const sessionGenerationKey = 'tawseel.sessionGeneration';
@@ -62,17 +65,25 @@ class ApiClient {
         sendTimeout: const Duration(seconds: 15),
       ),
     );
+    final installedAppHeaders = InstalledAppHeaders();
+    _refreshDio.interceptors.add(installedAppHeaders);
     dio.interceptors.add(
       // Error recovery retries through Dio, so its handlers must be reentrant.
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           if (_isPublicAuthPath(options.path)) {
-            return handler.next(options);
+            try {
+              await installedAppHeaders.inject(options);
+              return handler.next(options);
+            } on DioException catch (error) {
+              return handler.reject(error);
+            }
           }
           final generation =
               options.extra.putIfAbsent(sessionGenerationKey, () => _storageService.sessionGeneration) as int;
           options.cancelToken ??= _sessionRequests;
           try {
+            await installedAppHeaders.inject(options);
             if (!_storageService.isCurrentSession(generation)) {
               return handler.reject(_sessionEnded(options));
             }
@@ -87,7 +98,9 @@ class ApiClient {
             }
             handler.next(options);
           } catch (error, stackTrace) {
-            handler.reject(DioException(requestOptions: options, error: error, stackTrace: stackTrace));
+            handler.reject(error is DioException
+                ? error
+                : DioException(requestOptions: options, error: error, stackTrace: stackTrace));
           }
         },
         onResponse: (response, handler) {
@@ -118,10 +131,14 @@ class ApiClient {
 
           if (e.response?.statusCode == 401) {
             if (e.requestOptions.extra[_retriedKey] != true) {
-              final newAccessToken = await _tryRefreshToken();
+              final refreshed = await _tryRefreshToken();
               if (!_storageService.isCurrentSession(generation)) {
                 return handler.next(e);
               }
+              if (refreshed.error != null) {
+                return handler.next(refreshed.error!.copyWith(requestOptions: e.requestOptions));
+              }
+              final newAccessToken = refreshed.token;
               if (newAccessToken != null) {
                 e.requestOptions.extra[_retriedKey] = true;
                 e.requestOptions.headers['Authorization'] = 'Bearer $newAccessToken';
@@ -304,17 +321,28 @@ class ApiClient {
     }
   }
 
-  Future<String?> _tryRefreshToken() {
+  Future<_RefreshResult> _tryRefreshToken() {
     final generation = _storageService.sessionGeneration;
     if (!_storageService.isCurrentSession(generation)) {
-      return Future.value(null);
+      return Future.value((token: null, error: null));
     }
     if (_refreshFuture != null && _refreshGeneration == generation) {
       return _refreshFuture!;
     }
     _refreshGeneration = generation;
-    late final Future<String?> refresh;
-    refresh = _refreshForSession(generation, _sessionRequests).whenComplete(() {
+    late final Future<_RefreshResult> refresh;
+    // Dio callbacks have distinct error zones. Share an explicit outcome, not a
+    // failing future whose error cannot cross into another request's zone.
+    refresh = _refreshForSession(generation, _sessionRequests).then<_RefreshResult>(
+      (token) => (token: token, error: null),
+      onError: (Object error, StackTrace stackTrace) => (
+        token: null,
+        error: error is DioException ? error : DioException(
+          requestOptions: RequestOptions(path: ApiEndpoints.refreshToken),
+          error: 'REFRESH_UNAVAILABLE', stackTrace: stackTrace,
+        ),
+      ),
+    ).whenComplete(() {
       if (identical(_refreshFuture, refresh)) _refreshFuture = null;
     });
     _refreshFuture = refresh;
@@ -333,10 +361,15 @@ class ApiClient {
         cancelToken: cancellation,
       );
       if (!_storageService.isCurrentSession(generation)) return null;
-      final data = response.data['data'];
-      final newAccessToken = data['accessToken'] ?? data['accesstoken'];
-      final newRefreshToken = data['refreshToken'] ?? data['refreshtoken'];
-      if (newAccessToken is! String || newRefreshToken is! String) return null;
+      final body = response.data;
+      final data = body is Map ? body['data'] : null;
+      final newAccessToken = data is Map ? data['accessToken'] ?? data['accesstoken'] : null;
+      final newRefreshToken = data is Map ? data['refreshToken'] ?? data['refreshtoken'] : null;
+      if (newAccessToken is! String || newAccessToken.isEmpty ||
+          newRefreshToken is! String || newRefreshToken.isEmpty) {
+        throw DioException(requestOptions: response.requestOptions, response: response,
+            error: 'INVALID_REFRESH_RESPONSE');
+      }
       await _tokenStorage.saveTokens(accessToken: newAccessToken, refreshToken: newRefreshToken);
       if (!_storageService.isCurrentSession(generation)) return null;
       if (kDebugMode) debugPrint('[session-check] refresh OK');
@@ -348,17 +381,24 @@ class ApiClient {
       if (kDebugMode) {
         debugPrint('[session-check] refresh failed: status=${e.response?.statusCode} error=$errorCode');
       }
-      if (_handleServerGate(e)) return null;
-      if (errorCode == 'ACCOUNT_DISABLED') {
+      if (_handleServerGate(e)) rethrow;
+      if (e.response?.statusCode == 403 && errorCode == 'ACCOUNT_DISABLED') {
         await _forceLogoutDisabledAccount();
         if (kDebugMode) debugPrint('[session-check] FORCED LOGOUT');
+        return null;
       }
-      return null;
+      // Only definitive auth rejection (or an absent refresh token above)
+      // authorizes logout. Policy outages, gates and network failures do not.
+      if (e.response?.statusCode == 401) return null;
+      rethrow;
     } catch (_) {
       if (kDebugMode) {
         debugPrint('[session-check] refresh failed before completion');
       }
-      return null;
+      throw DioException(
+        requestOptions: RequestOptions(path: ApiEndpoints.refreshToken),
+        error: 'REFRESH_UNAVAILABLE',
+      );
     }
   }
 }

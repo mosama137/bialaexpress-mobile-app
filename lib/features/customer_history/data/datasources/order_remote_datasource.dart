@@ -1,7 +1,9 @@
 import 'package:injectable/injectable.dart';
+import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
+import '../../../../core/services/coverage_controller.dart';
 import '../../../customer_order_details/domain/entities/shop_status_entry.dart';
 import '../models/order_list_response_model.dart';
 
@@ -16,13 +18,28 @@ abstract class OrderRemoteDataSource {
 @LazySingleton(as: OrderRemoteDataSource)
 class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
   final ApiClient _apiClient;
-  OrderRemoteDataSourceImpl(this._apiClient);
+  final CoverageController _coverage;
+  OrderRemoteDataSourceImpl(this._apiClient, this._coverage);
 
   @override
   Future<int> createOrder(Map<String, dynamic> body) async {
-    final response = await _apiClient.dio.post(ApiEndpoints.orderClient, data: body);
-    final data = response.data['data'] as Map<String, dynamic>;
-    return data['orderId'] as int;
+    final decision = await _coverage.check(fresh: true, prompt: true);
+    _coverage.ensureCurrent(decision);
+    // Copy rather than adding coordinates to a persisted form/cart payload.
+    final payload = Map<String, dynamic>.of(body)..remove('location');
+    if (decision.location != null) payload['location'] = decision.location;
+    try {
+      final response = await _apiClient.dio.post(
+        ApiEndpoints.orderClient,
+        data: payload,
+        options: Options(extra: {ApiClient.sessionGenerationKey: decision.generation}),
+      );
+      final data = response.data['data'] as Map<String, dynamic>;
+      return data['orderId'] as int;
+    } on DioException catch (error) {
+      _coverage.orderRejected(error, decision.generation);
+      rethrow;
+    }
   }
 
   @override

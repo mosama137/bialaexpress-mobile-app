@@ -1,0 +1,435 @@
+import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:injectable/injectable.dart';
+
+import '../network/api_client.dart';
+import '../network/api_endpoints.dart';
+import '../network/installed_app_headers.dart';
+import 'storage_service.dart';
+
+enum CoverageStatus {
+  idle,
+  checking,
+  disabled,
+  available,
+  outside,
+  uncertain,
+  denied,
+  deniedForever,
+  locationOff,
+  locationRequired,
+  offline,
+  unavailable,
+  metadataUnavailable,
+  sessionEnded,
+}
+
+extension CoverageMessage on CoverageStatus {
+  String get message => switch (this) {
+    CoverageStatus.idle => 'سيتم التحقق من نطاق الخدمة قبل إرسال طلب جديد.',
+    CoverageStatus.checking => 'جار التحقق من موقعك ونطاق الخدمة...',
+    CoverageStatus.disabled =>
+      'يمكنك إرسال طلب جديد دون التحقق من الموقع حالياً.',
+    CoverageStatus.available =>
+      'الخدمة متاحة في موقعك. سنعيد التحقق عند إرسال الطلب.',
+    CoverageStatus.outside =>
+      'نعتذر، لا يمكننا خدمتك في موقعك الحالي لأنه خارج نطاق التغطية. الخدمة قادمة إليك قريباً. يمكنك التصفح ومتابعة طلباتك الحالية، لكن لا يمكن إرسال طلب جديد من هذا الموقع.',
+    CoverageStatus.uncertain =>
+      'دقة الموقع لا تكفي لتأكيد التغطية. انتقل إلى مكان مفتوح وفعل الموقع الدقيق ثم أعد المحاولة.',
+    CoverageStatus.denied =>
+      'يلزم السماح بالموقع أثناء استخدام التطبيق لإرسال طلب جديد. التصفح وطلباتك الحالية متاحة.',
+    CoverageStatus.deniedForever =>
+      'إذن الموقع مغلق. افتح إعدادات التطبيق واسمح بالموقع أثناء الاستخدام لإرسال طلب جديد.',
+    CoverageStatus.locationOff =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+          ? 'خدمات الموقع مغلقة. على iPhone افتح الإعدادات > الخصوصية والأمان > خدمات الموقع وفعلها، ثم عد للتطبيق وأعد التحقق.'
+          : 'خدمة الموقع مغلقة. فعلها من الإعدادات ثم أعد المحاولة لإرسال طلب جديد.',
+    CoverageStatus.locationRequired =>
+      'تعذر الحصول على موقع حديث. أعد المحاولة من مكان مفتوح قبل إرسال الطلب.',
+    CoverageStatus.offline =>
+      'تعذر التحقق من التغطية بسبب الاتصال. تحقق من الإنترنت وأعد المحاولة. طلباتك الحالية متاحة.',
+    CoverageStatus.unavailable =>
+      'خدمة التحقق من التغطية غير متاحة حالياً. حاول لاحقاً؛ يمكنك التصفح ومتابعة طلباتك.',
+    CoverageStatus.metadataUnavailable =>
+      InstalledAppHeaders.unavailableMessage,
+    CoverageStatus.sessionEnded =>
+      'تغيرت الجلسة. أعد فتح الطلب من حسابك الحالي.',
+  };
+}
+
+class CoverageBlocked implements Exception {
+  final CoverageStatus status;
+  const CoverageBlocked(this.status);
+}
+
+class CoverageDecision {
+  final CoverageStatus status;
+  final int generation;
+  final Map<String, dynamic>? location;
+  const CoverageDecision(this.status, this.generation, [this.location]);
+
+  bool get allowed =>
+      status == CoverageStatus.disabled || status == CoverageStatus.available;
+}
+
+@lazySingleton
+class ForegroundLocation {
+  Future<Position>? _acquisition;
+  void Function()? _cancel;
+
+  Future<bool> isEnabled() => Geolocator.isLocationServiceEnabled();
+  Future<LocationPermission> permission() => Geolocator.checkPermission();
+  Future<LocationPermission> requestPermission() =>
+      Geolocator.requestPermission();
+  Stream<Position> positions() => Geolocator.getPositionStream(
+    locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+  );
+
+  Future<Position> current({Duration timeout = const Duration(seconds: 20)}) =>
+      _acquisition ??= _acquire(timeout).whenComplete(() {
+        _acquisition = null;
+      });
+
+  Future<Position> _acquire(Duration timeout) async {
+    final result = Completer<Position>();
+    StreamSubscription<Position>? subscription;
+    Timer? deadline;
+    void fail(Object error) {
+      if (!result.isCompleted) result.completeError(error);
+    }
+
+    _cancel = () =>
+        fail(const CoverageBlocked(CoverageStatus.locationRequired));
+    try {
+      subscription = positions().listen(
+        (position) {
+          if (!result.isCompleted) result.complete(position);
+        },
+        onError: (Object error) => fail(error),
+        onDone: () =>
+            fail(const CoverageBlocked(CoverageStatus.locationRequired)),
+      );
+      deadline = Timer(
+        timeout,
+        () => fail(TimeoutException('Location deadline')),
+      );
+      return await result.future;
+    } finally {
+      deadline?.cancel();
+      _cancel = null;
+      // Unlike getCurrentPosition's Dart timeout on iOS, cancelling the stream
+      // invokes native stopUpdatingLocation. Finish cleanup before returning.
+      await subscription?.cancel();
+    }
+  }
+
+  void cancel() => _cancel?.call();
+
+  Future<bool> openAppSettings() => Geolocator.openAppSettings();
+  Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+}
+
+/// Owns only transient status, not a location cache or a navigation gate.
+@lazySingleton
+class CoverageController extends ChangeNotifier {
+  final ApiClient _api;
+  final StorageService _storage;
+  final ForegroundLocation _location;
+  CoverageController(this._api, this._storage, this._location) {
+    _storage.addListener(syncSession);
+    _storage.sessionInvalidation.addListener(_location.cancel);
+  }
+
+  CoverageStatus _status = CoverageStatus.idle;
+  CoverageStatus get status => _status;
+  Future<CoverageDecision>? _pending;
+  int? _generation;
+  bool _foreground = true;
+  bool _settingsPending = false;
+  bool _openingSettings = false;
+  bool _started = false;
+  bool _disposed = false;
+  bool _prompted = false;
+  bool get isCustomer =>
+      !_storage.isLoggingOut && _storage.getUserRole() == 'customer';
+
+  bool _current(int generation) =>
+      !_disposed && isCustomer && _storage.isCurrentSession(generation);
+
+  void start({bool foreground = true}) {
+    _started = true;
+    _foreground = foreground;
+    syncSession();
+  }
+
+  void syncSession() {
+    if (!_started || _disposed) return;
+    final generation = isCustomer ? _storage.sessionGeneration : null;
+    if (_generation == generation) return;
+    _location.cancel();
+    _generation = generation;
+    _prompted = false;
+    _settingsPending = false;
+    _set(CoverageStatus.idle);
+    if (generation != null && _foreground) unawaited(check());
+  }
+
+  void setForeground(bool foreground) {
+    _foreground = foreground;
+    if (!foreground) _location.cancel();
+    if (!foreground || !isCustomer) return;
+    if (_settingsPending) {
+      _settingsPending = false;
+      unawaited(check());
+    } else if (_status == CoverageStatus.idle ||
+        _status == CoverageStatus.locationOff) {
+      unawaited(check());
+    }
+  }
+
+  void onLifecycleState(AppLifecycleState state) {
+    // Permission sheets temporarily make the app inactive, not backgrounded.
+    if (state != AppLifecycleState.inactive) {
+      setForeground(state == AppLifecycleState.resumed);
+    }
+  }
+
+  void _set(CoverageStatus status) {
+    if (_disposed) return;
+    _status = status;
+    notifyListeners();
+  }
+
+  /// A submission never reuses a login/banner fix, even if it is in flight.
+  Future<CoverageDecision> check({
+    bool fresh = false,
+    bool prompt = false,
+  }) async {
+    final generation = _storage.sessionGeneration;
+    if (!_current(generation)) {
+      return CoverageDecision(CoverageStatus.sessionEnded, generation);
+    }
+    while (_pending != null) {
+      final result = await _pending!;
+      if (!_current(generation)) {
+        return CoverageDecision(CoverageStatus.sessionEnded, generation);
+      }
+      if (!fresh && result.generation == generation) return result;
+    }
+    if (!_foreground) {
+      return CoverageDecision(CoverageStatus.locationRequired, generation);
+    }
+    final operation = _check(generation, prompt: prompt);
+    _pending = operation;
+    try {
+      return await operation;
+    } finally {
+      if (identical(_pending, operation)) _pending = null;
+    }
+  }
+
+  Future<CoverageDecision> _check(
+    int generation, {
+    required bool prompt,
+  }) async {
+    _set(CoverageStatus.checking);
+    CoverageDecision finish(
+      CoverageStatus status, [
+      Map<String, dynamic>? location,
+    ]) {
+      if (!_current(generation)) {
+        return CoverageDecision(CoverageStatus.sessionEnded, generation);
+      }
+      _set(status);
+      return CoverageDecision(status, generation, location);
+    }
+
+    void guard() {
+      if (!_current(generation)) {
+        throw const CoverageBlocked(CoverageStatus.sessionEnded);
+      }
+      if (!_foreground) {
+        throw const CoverageBlocked(CoverageStatus.locationRequired);
+      }
+    }
+
+    final options = Options(
+      extra: {ApiClient.sessionGenerationKey: generation},
+    );
+    try {
+      try {
+        final probe = await _api.dio.post(
+          ApiEndpoints.clientCoverageCheck,
+          data: <String, dynamic>{},
+          options: options,
+        );
+        guard();
+        if (_parse(probe.data) == CoverageStatus.disabled) {
+          return finish(CoverageStatus.disabled);
+        }
+        return finish(CoverageStatus.unavailable);
+      } on DioException catch (error) {
+        guard();
+        if (error.response?.statusCode != 400 ||
+            _code(error) != 'LOCATION_REQUIRED') {
+          rethrow;
+        }
+      }
+      if (!await _location.isEnabled()) {
+        return finish(CoverageStatus.locationOff);
+      }
+      guard();
+      var permission = await _location.permission();
+      guard();
+      if (permission == LocationPermission.denied && (prompt || !_prompted)) {
+        _prompted = true;
+        permission = await _location.requestPermission();
+        guard();
+      }
+      if (permission == LocationPermission.deniedForever) {
+        return finish(CoverageStatus.deniedForever);
+      }
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return finish(CoverageStatus.denied);
+      }
+      final position = await _location.current();
+      guard();
+      if (!position.accuracy.isFinite ||
+          position.accuracy <= 0 ||
+          position.accuracy > 100) {
+        return finish(CoverageStatus.uncertain);
+      }
+      final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
+      if (age > const Duration(minutes: 2) ||
+          age < const Duration(seconds: -30) ||
+          !position.latitude.isFinite ||
+          position.latitude.abs() > 90 ||
+          !position.longitude.isFinite ||
+          position.longitude.abs() > 180) {
+        return finish(CoverageStatus.locationRequired);
+      }
+      final location = <String, dynamic>{
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'accuracy': position.accuracy,
+        'capturedAt': position.timestamp.toUtc().toIso8601String(),
+      };
+      final response = await _api.dio.post(
+        ApiEndpoints.clientCoverageCheck,
+        data: location,
+        options: options,
+      );
+      guard();
+      final status = _parse(response.data);
+      return finish(
+        status,
+        status == CoverageStatus.available ? location : null,
+      );
+    } on CoverageBlocked catch (error) {
+      return finish(error.status);
+    } on DioException catch (error) {
+      return finish(statusForError(error) ?? CoverageStatus.unavailable);
+    } on LocationServiceDisabledException {
+      return finish(CoverageStatus.locationOff);
+    } on PermissionDeniedException {
+      return finish(CoverageStatus.denied);
+    } on TimeoutException {
+      return finish(CoverageStatus.locationRequired);
+    } catch (_) {
+      return finish(CoverageStatus.unavailable);
+    }
+  }
+
+  static String? _code(DioException error) {
+    final data = error.response?.data;
+    return data is Map && data['error'] is String
+        ? data['error'] as String
+        : null;
+  }
+
+  static CoverageStatus? statusForError(DioException error) {
+    if (error.error == InstalledAppHeaders.unavailableCode) {
+      return CoverageStatus.metadataUnavailable;
+    }
+    final status = switch (_code(error)) {
+      'OUTSIDE_COVERAGE' => CoverageStatus.outside,
+      'LOCATION_UNCERTAIN' => CoverageStatus.uncertain,
+      'LOCATION_REQUIRED' => CoverageStatus.locationRequired,
+      'COVERAGE_UNAVAILABLE' => CoverageStatus.unavailable,
+      _ => null,
+    };
+    if (status != null) return status;
+    if (error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return CoverageStatus.offline;
+    }
+    return null;
+  }
+
+  CoverageStatus _parse(dynamic envelope) {
+    if (envelope is! Map ||
+        envelope['success'] != true ||
+        envelope['data'] is! Map) {
+      return CoverageStatus.unavailable;
+    }
+    return switch (envelope['data']['status']) {
+      'DISABLED' => CoverageStatus.disabled,
+      'AVAILABLE' => CoverageStatus.available,
+      'OUTSIDE_COVERAGE' => CoverageStatus.outside,
+      'LOCATION_UNCERTAIN' => CoverageStatus.uncertain,
+      _ => CoverageStatus.unavailable,
+    };
+  }
+
+  void ensureCurrent(CoverageDecision decision) {
+    if (!_current(decision.generation)) {
+      throw const CoverageBlocked(CoverageStatus.sessionEnded);
+    }
+    if (!decision.allowed) throw CoverageBlocked(decision.status);
+  }
+
+  void orderRejected(DioException error, int generation) {
+    final status = statusForError(error);
+    if (_current(generation) && status != null) _set(status);
+  }
+
+  Future<bool> openSettings() async {
+    if (_openingSettings || _pending != null || !isCustomer) return false;
+    if (_status == CoverageStatus.locationOff &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      return false;
+    }
+    final generation = _storage.sessionGeneration;
+    _openingSettings = true;
+    _settingsPending = true;
+    try {
+      final opened = await (_status == CoverageStatus.locationOff
+          ? _location.openLocationSettings()
+          : _location.openAppSettings());
+      if (!opened && _current(generation)) _settingsPending = false;
+      return opened;
+    } catch (_) {
+      if (_current(generation)) _settingsPending = false;
+      return false;
+    } finally {
+      _openingSettings = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _location.cancel();
+    _storage.sessionInvalidation.removeListener(_location.cancel);
+    _storage.removeListener(syncSession);
+    super.dispose();
+  }
+}

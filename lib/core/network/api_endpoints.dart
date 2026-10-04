@@ -22,6 +22,7 @@ class ApiEndpoints {
   static const String refreshFcmToken = '/auth/refresh-fcmtoken';
 
   // Client
+  static const String clientCoverageCheck = '/client/coverage-check';
   static const String clientPricing = '/client/pricing';
   static const String clientAds = '/client/ads';
   static const String clientCheckPromo = '/client/check-promo';

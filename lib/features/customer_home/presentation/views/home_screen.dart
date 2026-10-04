@@ -8,6 +8,7 @@ import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../../core/widgets/coverage_banner.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
@@ -162,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SizedBox(height: 8),
+                        const CoverageBanner(),
                         // 1. Carousel Section — hidden entirely when there are no
                         // ads, rather than showing an empty-state placeholder.
                         BlocBuilder<AdsCubit, List<Ad>>(
