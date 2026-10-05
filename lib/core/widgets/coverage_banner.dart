@@ -20,7 +20,8 @@ class CoverageBanner extends StatelessWidget {
       builder: (context, _) {
         if (!controller.isCustomer) return const SizedBox.shrink();
         final status = controller.status;
-        if (!showAvailable && status == CoverageStatus.available) {
+        if ((!showAvailable && status == CoverageStatus.available) ||
+            status == CoverageStatus.outside) {
           return const SizedBox.shrink();
         }
         final busy = status == CoverageStatus.checking;

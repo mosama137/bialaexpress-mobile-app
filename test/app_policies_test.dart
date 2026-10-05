@@ -893,16 +893,7 @@ void main() {
       '$status cannot submit, but browsing/existing-order requests remain available',
       () async {
         if (status == 'OUTSIDE_COVERAGE') {
-          expect(CoverageStatus.outside.message, contains('نعتذر'));
-          expect(
-            CoverageStatus.outside.message,
-            contains('لا يمكننا خدمتك في موقعك الحالي'),
-          );
-          expect(CoverageStatus.outside.message, contains('قريباً'));
-          expect(
-            CoverageStatus.outside.message,
-            contains('التصفح ومتابعة طلباتك الحالية'),
-          );
+          expect(CoverageStatus.outside.message, 'خارج نطاق الخدمة');
         }
         server.coverage = status;
         await expectLater(
@@ -1417,7 +1408,7 @@ void main() {
     },
   );
 
-  testWidgets('home hides available coverage but retains warnings', (
+  testWidgets('all banners hide outside coverage but retain other warnings', (
     tester,
   ) async {
     await tester.runAsync(() => controller.check());
@@ -1442,8 +1433,31 @@ void main() {
     server.coverage = 'OUTSIDE_COVERAGE';
     await tester.runAsync(() => controller.check());
     await tester.pump();
-    expect(find.text(CoverageStatus.outside.message), findsOneWidget);
-    expect(find.text('إعادة التحقق'), findsOneWidget);
+    expect(find.text(CoverageStatus.outside.message), findsNothing);
+    expect(find.text('إعادة التحقق'), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: CoverageBanner())),
+    );
+    expect(find.text(CoverageStatus.outside.message), findsNothing);
+    expect(find.text('إعادة التحقق'), findsNothing);
+
+    when(
+      () => location.permission(),
+    ).thenAnswer((_) async => LocationPermission.deniedForever);
+    await tester.runAsync(() => controller.check());
+    for (final showAvailable in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CoverageBanner(showAvailable: showAvailable),
+          ),
+        ),
+      );
+      expect(find.text(CoverageStatus.deniedForever.message), findsOneWidget);
+      expect(find.text('إعادة التحقق'), findsOneWidget);
+      expect(find.text('إعدادات الموقع'), findsOneWidget);
+    }
     debugDefaultTargetPlatformOverride = null;
   });
 }
