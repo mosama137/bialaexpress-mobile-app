@@ -539,7 +539,13 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('خارج نطاق الخدمة'), findsOneWidget);
-      expect(find.textContaining('نعتذر'), findsOneWidget);
+      expect(
+        find.text(
+          'موقعك الحالي خارج نطاق التغطية 🚚\n'
+          'مش متاح حاليًا إرسال طلب جديد من منطقتك، لكن تقدر تكمّل تصفح التطبيق',
+        ),
+        findsOneWidget,
+      );
       expect(server.orders, isEmpty);
       server.coverage = 'AVAILABLE';
       await tester.ensureVisible(find.text('إعادة التحقق'));
