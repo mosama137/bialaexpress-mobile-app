@@ -5,9 +5,12 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lottie/lottie.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus_platform_interface/package_info_data.dart';
 import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
@@ -22,6 +25,10 @@ import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
 import 'package:tawseel/core/widgets/coverage_banner.dart';
+import 'package:tawseel/core/widgets/coverage_check_host.dart';
+import 'package:tawseel/core/widgets/coverage_check_screen.dart';
+import 'package:tawseel/core/widgets/app_logo.dart';
+import 'package:tawseel/core/widgets/update_required_screen.dart';
 import 'package:tawseel/features/customer_history/data/datasources/order_remote_datasource.dart';
 import 'package:tawseel/features/driver_home/data/active_order_store.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_cubit.dart';
@@ -93,6 +100,22 @@ class _StreamingLocation extends ForegroundLocation {
 }
 
 class _Location extends Mock implements ForegroundLocation {}
+
+class _CoverageAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key == 'AssetManifest.bin') {
+      return const StandardMessageCodec().encodeMessage(<String, Object>{})!;
+    }
+    if (key != 'assets/lottie/location_check.json' &&
+        key != 'assets/images/logo.png') {
+      throw StateError(
+        'Only the location illustration and app logo are allowed in this test',
+      );
+    }
+    return ByteData.sublistView(File(key).readAsBytesSync());
+  }
+}
 
 class _NoNetwork extends HttpOverrides {
   @override
@@ -299,6 +322,383 @@ void main() {
     updateRequiredNotifier.value = false;
     maintenanceNotifier.markUp();
   });
+
+  Future<GoRouter> pumpCoverageApp(
+    WidgetTester tester, {
+    String initial = '/customer/home',
+  }) async {
+    final observer = CoverageNavigationObserver();
+    final router = GoRouter(
+      initialLocation: initial,
+      observers: [observer],
+      routes: [
+        for (final path in [
+          '/splash',
+          '/login',
+          '/customer/home',
+          '/customer/form',
+          '/driver/home',
+        ])
+          GoRoute(
+            path: path,
+            builder: (_, _) => Scaffold(
+              body: Column(children: [Text(path), const TextField()]),
+            ),
+          ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: ThemeData(splashFactory: NoSplash.splashFactory),
+        routerConfig: router,
+        builder: (_, child) => DefaultAssetBundle(
+          bundle: _CoverageAssets(),
+          child: CoverageCheckHost(
+            controller: controller,
+            router: router,
+            navigationObserver: observer,
+            child: child!,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return router;
+  }
+
+  Future<void> settleCoverage(WidgetTester tester) async {
+    for (var i = 0; i < 100; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      if (controller.status != CoverageStatus.checking) {
+        await tester.pump();
+        return;
+      }
+    }
+    fail('Coverage did not finish');
+  }
+
+  testWidgets('forced update uses the app logo and keeps its blocking action', (
+    tester,
+  ) async {
+    final bundle = _CoverageAssets();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DefaultAssetBundle(
+          bundle: bundle,
+          child: const UpdateRequiredScreen(),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => precacheImage(
+        AssetImage('assets/images/logo.png', bundle: bundle),
+        tester.element(find.byType(AppLogo)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppLogo), findsOneWidget);
+    expect(find.byIcon(Icons.system_update_rounded), findsNothing);
+    expect(find.text('تحديث الآن'), findsOneWidget);
+    expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isFalse);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets(
+    'startup screen waits for customer route, including splash resume',
+    (tester) async {
+      final router = await pumpCoverageApp(tester, initial: '/splash');
+      controller.onLifecycleState(AppLifecycleState.paused);
+      controller.onLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(server.requests, isEmpty);
+      router.go('/customer/home');
+      await tester.pump();
+      await settleCoverage(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(server.orders, isEmpty);
+      await tester.ensureVisible(find.text('متابعة التصفح'));
+      await tester.tap(find.text('متابعة التصفح'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CoverageCheckScreen), findsNothing);
+      expect(find.text('/customer/home'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets('disabled coverage and captain sessions never ask for location', (
+    tester,
+  ) async {
+    await storage.setUserRole('driver');
+    final router = await pumpCoverageApp(tester, initial: '/driver/home');
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    expect(find.byType(CoverageCheckScreen), findsNothing);
+    server.disabled = true;
+    router.go('/login');
+    await tester.pump();
+    await storage.setUserRole('customer');
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    router.go('/customer/home');
+    await tester.pump();
+    await settleCoverage(tester);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CoverageCheckScreen), findsNothing);
+    verifyNever(() => location.requestPermission());
+    verifyNever(() => location.current());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets(
+    'checkout screen preserves form and consumes ordinary/predictive back',
+    (tester) async {
+      server.disabled = true;
+      final router = await pumpCoverageApp(tester);
+      await settleCoverage(tester);
+      await tester.pump();
+      unawaited(router.push('/customer/form'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'preserved request');
+      final position = Completer<Position>();
+      when(() => location.current()).thenAnswer((_) => position.future);
+      server.disabled = false;
+      int? orderId;
+      final submission = orders
+          .createOrder({'orderType': 'SHIPPING'})
+          .then((value) => orderId = value);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('نتحقق من موقعك'), findsOneWidget);
+      expect(server.orders, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(router.canPop(), isTrue);
+      final formContext = tester.element(find.byType(TextField));
+      expect(ModalRoute.of(formContext)!.popGestureEnabled, isFalse);
+      const codec = StandardMethodCodec();
+      Future<void> backEvent(String method, [Object? arguments]) async {
+        final done = Completer<void>();
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          codec.encodeMethodCall(MethodCall(method, arguments)),
+          (_) => done.complete(),
+        );
+        await done.future;
+      }
+
+      await backEvent('startBackGesture', {
+        'touchOffset': [0.0, 100.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      await backEvent('commitBackGesture');
+      await tester.pump();
+      expect(router.canPop(), isTrue);
+      position.complete(_fix());
+      await settleCoverage(tester);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(orderId, 7);
+      await submission;
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(server.orders, hasLength(1));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.byType(CoverageCheckScreen), findsNothing);
+      expect(find.text('preserved request'), findsOneWidget);
+      expect(
+        ModalRoute.of(formContext)!.popDisposition,
+        RoutePopDisposition.pop,
+      );
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
+    'outside screen retry succeeds without replaying the rejected order',
+    (tester) async {
+      server.disabled = true;
+      await pumpCoverageApp(tester);
+      await settleCoverage(tester);
+      server.disabled = false;
+      server.coverage = 'OUTSIDE_COVERAGE';
+      final blocked = expectLater(
+        orders.createOrder({'orderType': 'SHOPPING'}),
+        throwsA(isA<CoverageBlocked>()),
+      );
+      await settleCoverage(tester);
+      await blocked;
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('خارج نطاق الخدمة'), findsOneWidget);
+      expect(find.textContaining('نعتذر'), findsOneWidget);
+      expect(server.orders, isEmpty);
+      server.coverage = 'AVAILABLE';
+      await tester.ensureVisible(find.text('إعادة التحقق'));
+      await tester.tap(find.text('إعادة التحقق'));
+      await settleCoverage(tester);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(server.orders, isEmpty);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CoverageCheckScreen), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
+    'blocking app gates and logout hide coverage and defer new checks',
+    (tester) async {
+      server.coverage = 'OUTSIDE_COVERAGE';
+      await pumpCoverageApp(tester);
+      await settleCoverage(tester);
+      await tester.pump();
+      await tester.pump();
+      for (final gate in ['update', 'maintenance']) {
+        if (gate == 'update') {
+          updateRequiredNotifier.value = true;
+        } else {
+          maintenanceNotifier.markDown();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(CoverageCheckScreen), findsNothing);
+        final count = server.requests.length;
+        controller.onLifecycleState(AppLifecycleState.paused);
+        controller.onLifecycleState(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(server.requests, hasLength(count));
+        updateRequiredNotifier.value = false;
+        maintenanceNotifier.markUp();
+        await settleCoverage(tester);
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(CoverageCheckScreen), findsOneWidget);
+      }
+      storage.beginLogout();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CoverageCheckScreen), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets('permission sheet inactive state survives host refresh', (
+    tester,
+  ) async {
+    final permission = Completer<LocationPermission>();
+    when(
+      () => location.permission(),
+    ).thenAnswer((_) async => LocationPermission.denied);
+    when(
+      () => location.requestPermission(),
+    ).thenAnswer((_) => permission.future);
+    final router = await pumpCoverageApp(tester);
+    await tester.pump(const Duration(milliseconds: 10));
+    controller.onLifecycleState(AppLifecycleState.inactive);
+    unawaited(router.push('/customer/form'));
+    await tester.pump();
+    permission.complete(LocationPermission.whileInUse);
+    await settleCoverage(tester);
+    expect(controller.status, CoverageStatus.available);
+    await tester.pump();
+    verify(() => location.requestPermission()).called(1);
+    verify(() => location.current()).called(1);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('location-off screen has honest settings guidance: $platform', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      when(() => location.isEnabled()).thenAnswer((_) async => false);
+      await pumpCoverageApp(tester);
+      await settleCoverage(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('خدمات الموقع مغلقة'), findsOneWidget);
+      if (platform == TargetPlatform.android) {
+        await tester.ensureVisible(find.text('فتح إعدادات الموقع'));
+        await tester.tap(find.text('فتح إعدادات الموقع'));
+        await tester.pump();
+        verify(() => location.openLocationSettings()).called(1);
+      } else {
+        expect(find.text('فتح إعدادات الموقع'), findsNothing);
+        expect(
+          find.textContaining('الخصوصية والأمان > خدمات الموقع'),
+          findsOneWidget,
+        );
+        verifyNever(() => location.openLocationSettings());
+      }
+      when(() => location.isEnabled()).thenAnswer((_) async => true);
+      controller.onLifecycleState(AppLifecycleState.paused);
+      controller.onLifecycleState(AppLifecycleState.resumed);
+      await settleCoverage(tester);
+      expect(controller.status, CoverageStatus.available);
+      expect(server.orders, isEmpty);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets(
+    'coverage screens fit narrow RTL large text and render local Lottie',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      for (final status in CoverageStatus.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(splashFactory: NoSplash.splashFactory),
+            home: DefaultAssetBundle(
+              bundle: _CoverageAssets(),
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(320, 640),
+                  textScaler: TextScaler.linear(2),
+                  disableAnimations: true,
+                ),
+                child: CoverageCheckScreen(
+                  status: status,
+                  onRetry: () {},
+                  onContinue: () {},
+                  onSettings: () async {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$status');
+        if (status == CoverageStatus.checking) {
+          expect(find.byType(Lottie), findsOneWidget);
+          expect(tester.widget<Lottie>(find.byType(Lottie)).animate, isFalse);
+        }
+      }
+      final composition = await tester.runAsync(
+        () => LottieComposition.fromByteData(
+          ByteData.sublistView(
+            File('assets/lottie/location_check.json').readAsBytesSync(),
+          ),
+        ),
+      );
+      expect(composition!.layers, isNotEmpty);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     test('installed metadata on BOTH transports: $platform', () async {

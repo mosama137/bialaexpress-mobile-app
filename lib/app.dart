@@ -9,6 +9,7 @@ import 'core/services/user_profile_service.dart';
 import 'core/services/fcm_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
+import 'core/widgets/coverage_check_host.dart';
 import 'features/customer_history/data/orders_history_store.dart';
 import 'features/driver_home/presentation/cubit/driver_session_cubit.dart';
 
@@ -27,9 +28,6 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         getIt<ApiClient>().checkAppCompatibility();
-        getIt<CoverageController>().start(
-          foreground: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-        );
       }
     });
     if (getIt<StorageService>().getUserRole() != null) {
@@ -69,7 +67,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       themeMode: ThemeMode.light, // Strictly enforce light mode
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: AppTheme.systemOverlayStyle,
-        child: child ?? const SizedBox.shrink(),
+        child: CoverageCheckHost(
+          controller: getIt<CoverageController>(),
+          router: appRouter,
+          navigationObserver: coverageNavigationObserver,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
       locale: const Locale('ar', 'AE'), // Enforce Arabic RTL globally
       supportedLocales: const [Locale('ar', 'AE')],

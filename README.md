@@ -194,6 +194,22 @@ Native Android/iOS device behavior has not been verified for this change.
   their own settings button.
   Coverage 403 is never a forced-update signal. The existing exact
   `403 FORBIDDEN / Invalid Token` contract remains the update signal.
+- `CoverageCheckHost` presents a full-screen Arabic location check after the
+  customer reaches a customer route on cold start/login, and on every order
+  check. Splash, login, captain sessions, maintenance and mandatory updates do
+  not start automatic location work. The screen uses the bundled original
+  `assets/lottie/location_check.json` animation in the app's green palette and
+  respects reduced-motion settings. No animation network request is needed.
+  Permission denial, location services off, poor accuracy, connection failures
+  and outside coverage have distinct messages and retry/settings guidance.
+- Coverage success at startup waits for Continue; success on the original order
+  check briefly appears and closes while that same submission proceeds. It is
+  not an order-success confirmation. Retry/settings checks never replay a failed
+  submission: return to the form and submit explicitly. Failure screens can be
+  dismissed to browse or return to the unchanged form. The router stays mounted;
+  ordinary and predictive Android back cannot pop the form during the check.
+  Disabled enforcement dismisses the check without requesting permission or
+  claiming the location was verified. Existing banners retain status afterward.
 - Android declares coarse/fine foreground location only. iOS declares
   `NSLocationWhenInUseUsageDescription` and the geolocator pod's
   `BYPASS_PERMISSION_LOCATION_ALWAYS=1`. No background location permission,

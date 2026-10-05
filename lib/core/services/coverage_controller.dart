@@ -146,12 +146,15 @@ class CoverageController extends ChangeNotifier {
 
   CoverageStatus _status = CoverageStatus.idle;
   CoverageStatus get status => _status;
+  bool _checkingOrder = false;
+  bool get checkingOrder => _checkingOrder;
   Future<CoverageDecision>? _pending;
   int? _generation;
   bool _foreground = true;
   bool _settingsPending = false;
   bool _openingSettings = false;
   bool _started = false;
+  bool _automaticChecksEnabled = true;
   bool _disposed = false;
   bool _prompted = false;
   bool get isCustomer =>
@@ -161,9 +164,21 @@ class CoverageController extends ChangeNotifier {
       !_disposed && isCustomer && _storage.isCurrentSession(generation);
 
   void start({bool foreground = true}) {
+    if (_started) return;
     _started = true;
     _foreground = foreground;
     syncSession();
+  }
+
+  /// Presentation defers automatic work until a customer screen is visible.
+  void setAutomaticChecksEnabled(bool enabled) {
+    if (_automaticChecksEnabled == enabled) return;
+    _automaticChecksEnabled = enabled;
+    if (!enabled) {
+      _location.cancel();
+    } else if (_started && _foreground && isCustomer) {
+      unawaited(check());
+    }
   }
 
   void syncSession() {
@@ -175,17 +190,19 @@ class CoverageController extends ChangeNotifier {
     _prompted = false;
     _settingsPending = false;
     _set(CoverageStatus.idle);
-    if (generation != null && _foreground) unawaited(check());
+    if (generation != null && _foreground && _automaticChecksEnabled) {
+      unawaited(check());
+    }
   }
 
   void setForeground(bool foreground) {
     _foreground = foreground;
     if (!foreground) _location.cancel();
-    if (!foreground || !isCustomer) return;
+    if (!foreground || !isCustomer || !_automaticChecksEnabled) return;
     if (_settingsPending) {
       _settingsPending = false;
       unawaited(check());
-    } else if (_status == CoverageStatus.idle ||
+    } else if ((_started && _status == CoverageStatus.idle) ||
         _status == CoverageStatus.locationOff) {
       unawaited(check());
     }
@@ -220,10 +237,10 @@ class CoverageController extends ChangeNotifier {
       }
       if (!fresh && result.generation == generation) return result;
     }
-    if (!_foreground) {
+    if (!_foreground || !_automaticChecksEnabled) {
       return CoverageDecision(CoverageStatus.locationRequired, generation);
     }
-    final operation = _check(generation, prompt: prompt);
+    final operation = _check(generation, prompt: prompt, ordering: fresh);
     _pending = operation;
     try {
       return await operation;
@@ -235,7 +252,9 @@ class CoverageController extends ChangeNotifier {
   Future<CoverageDecision> _check(
     int generation, {
     required bool prompt,
+    required bool ordering,
   }) async {
+    _checkingOrder = ordering;
     _set(CoverageStatus.checking);
     CoverageDecision finish(
       CoverageStatus status, [
@@ -252,7 +271,7 @@ class CoverageController extends ChangeNotifier {
       if (!_current(generation)) {
         throw const CoverageBlocked(CoverageStatus.sessionEnded);
       }
-      if (!_foreground) {
+      if (!_foreground || !_automaticChecksEnabled) {
         throw const CoverageBlocked(CoverageStatus.locationRequired);
       }
     }

@@ -1,9 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../theme/app_colors.dart';
+import 'app_logo.dart';
 
 class UpdateRequiredScreen extends StatelessWidget {
   const UpdateRequiredScreen({super.key});
@@ -50,7 +49,7 @@ class UpdateRequiredScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.system_update_rounded, size: 64, color: AppColors.primary),
+                  const AppLogo(),
                   const SizedBox(height: 24),
                   Text('يوجد تحديث جديد', style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 16),

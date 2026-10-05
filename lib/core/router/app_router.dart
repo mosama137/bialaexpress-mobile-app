@@ -40,14 +40,18 @@ import '../di/injection.dart';
 import '../network/maintenance_notifier.dart';
 import '../network/update_required_notifier.dart';
 import '../widgets/update_required_screen.dart';
+import '../widgets/coverage_check_host.dart';
 import '../services/storage_service.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
 );
 
+final coverageNavigationObserver = CoverageNavigationObserver();
+
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
+  observers: [coverageNavigationObserver],
   initialLocation: '/splash',
   // Flipping maintenance on/off must re-run the redirect below immediately,
   // not wait for the next navigation.
