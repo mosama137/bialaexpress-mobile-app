@@ -400,6 +400,9 @@ class _HomeScreenState extends State<HomeScreen>
 
   Widget _buildActivityCard(BuildContext context, HistoryOrder activity) {
     final isShipping = activity.type == OrderType.shipping;
+    final hasShipments =
+        activity.details is ShippingOrderDetails &&
+        (activity.details as ShippingOrderDetails).shipments.isNotEmpty;
     final statusColor = orderStatusColor(activity);
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -496,7 +499,7 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${activity.totalPrice.toStringAsFixed(0)} ج.م',
+                        '${activity.totalPrice.toStringAsFixed(hasShipments ? 2 : 0)} ج.م',
                         style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 14,

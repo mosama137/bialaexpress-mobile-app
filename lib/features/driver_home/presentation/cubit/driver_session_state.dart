@@ -54,6 +54,8 @@ class DriverSessionLoading extends DriverSessionState {
 class DriverSessionReady extends DriverSessionState {
   /// Set while an accept call is in flight, so the UI can disable the button.
   final bool isAccepting;
+  final bool isDelivering;
+  final int? deliveringShipmentId;
 
   /// One-shot snackbar message (e.g. "this offer is no longer available").
   /// [snackbarToken] changes on every new message — including repeats of the
@@ -69,6 +71,8 @@ class DriverSessionReady extends DriverSessionState {
     required super.isAvailable,
     super.availabilitySync,
     this.isAccepting = false,
+    this.isDelivering = false,
+    this.deliveringShipmentId,
     this.snackbarMessage,
     this.snackbarToken = 0,
   });
@@ -82,6 +86,8 @@ class DriverSessionReady extends DriverSessionState {
     bool? isAvailable,
     AvailabilitySync? availabilitySync,
     bool? isAccepting,
+    bool? isDelivering,
+    int? deliveringShipmentId,
     String? snackbarMessage,
   }) {
     return DriverSessionReady(
@@ -93,6 +99,10 @@ class DriverSessionReady extends DriverSessionState {
       isAvailable: isAvailable ?? this.isAvailable,
       availabilitySync: availabilitySync ?? this.availabilitySync,
       isAccepting: isAccepting ?? this.isAccepting,
+      isDelivering: isDelivering ?? this.isDelivering,
+      deliveringShipmentId: isDelivering == false
+          ? null
+          : (deliveringShipmentId ?? this.deliveringShipmentId),
       snackbarMessage: snackbarMessage,
       snackbarToken: snackbarMessage != null
           ? snackbarToken + 1
@@ -101,7 +111,13 @@ class DriverSessionReady extends DriverSessionState {
   }
 
   @override
-  List<Object?> get props => [...super.props, isAccepting, snackbarToken];
+  List<Object?> get props => [
+    ...super.props,
+    isAccepting,
+    isDelivering,
+    deliveringShipmentId,
+    snackbarToken,
+  ];
 }
 
 class DriverSessionError extends DriverSessionState {

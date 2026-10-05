@@ -11,6 +11,8 @@ import '../../../../core/widgets/cached_data_banner.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/network_state_view.dart';
 import '../../../../core/widgets/shimmer.dart';
+import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/widgets/internal_shipment_card.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../cubit/order_details_cubit.dart';
 import '../cubit/order_details_state.dart';
@@ -101,7 +103,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               state is OrderDetailsSuccess && minimumDelayElapsed,
             );
             if (state is OrderDetailsLoading || !minimumDelayElapsed) {
-              return const _OrderDetailsSkeleton();
+              return const SingleChildScrollView(
+                child: _OrderDetailsSkeleton(),
+              );
             } else if (state is OrderDetailsSuccess) {
               final order = state.order;
 
@@ -116,7 +120,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                   // shipping/shopping orders — _buildFlatSummary's fallback
                   // for unknown order types has no phone row.
                   steps: () {
-                    final currentState = context.read<OrderDetailsCubit>().state;
+                    final currentState = context
+                        .read<OrderDetailsCubit>()
+                        .state;
                     if (currentState is! OrderDetailsSuccess) return [];
                     final details = currentState.order.details;
                     return [
@@ -125,7 +131,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                         title: 'حالة الطلب',
                         description: 'من هنا تعرف حالة طلبك الحالية.',
                       ),
-                      if (details is ShippingOrderDetails ||
+                      if ((details is ShippingOrderDetails &&
+                              details.shipments.isEmpty) ||
                           details is ShoppingOrderDetails)
                         AppTourStep(
                           targetKey: _receiverCallButtonKey,
@@ -146,6 +153,21 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (state.isLocalSnapshot) ...[
+                      const Text(
+                        'نسخة محفوظة وقت إنشاء الطلب. تعذر التحقق من الحالة الحالية.',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context
+                            .read<OrderDetailsCubit>()
+                            .loadOrderDetails(widget.orderId),
+                        child: const Text('تحديث حالة الطلب'),
+                      ),
+                    ],
                     if (state.cachedAt != null) ...[
                       CachedDataBanner(
                         cachedAt: state.cachedAt!,
@@ -198,6 +220,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                       ..._buildShippingDetails(
                         order.details as ShippingOrderDetails,
                         order.date,
+                        pending:
+                            order.canCancel &&
+                            state.cachedAt == null &&
+                            !state.isLocalSnapshot,
                       )
                     else
                       ..._buildFlatSummary(order),
@@ -290,7 +316,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
     ];
   }
 
-  List<Widget> _buildShippingDetails(ShippingOrderDetails d, String date) {
+  List<Widget> _buildShippingDetails(
+    ShippingOrderDetails d,
+    String date, {
+    bool pending = false,
+  }) {
     final senderRows = <_InfoRowData>[
       if (d.senderName != null)
         (label: 'الاسم', value: d.senderName!, phone: null),
@@ -308,6 +338,63 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
         phone: null,
       ),
     ];
+    if (d.shipments.isNotEmpty) {
+      return [
+        if (pending) ...[
+          const ShipmentNumberingReminder(),
+          const SizedBox(height: 14),
+        ],
+        if (senderRows.isNotEmpty)
+          _sectionCard(
+            title: 'بيانات الراسل المشتركة',
+            icon: Icons.person_outline_rounded,
+            rows: senderRows,
+          ),
+        const SizedBox(height: 14),
+        _sectionCard(
+          title: 'بيانات الطلب',
+          icon: Icons.local_shipping_outlined,
+          rows: [
+            (
+              label: 'المركبة',
+              value: shippingVehicleLabel(d.vehicleType ?? ''),
+              phone: null,
+            ),
+            (
+              label: 'إجمالي التحصيل',
+              value: '${centsMoney(d.collectionTotalCents)} ج.م',
+              phone: null,
+            ),
+            if (d.captainName != null)
+              (label: 'الكابتن', value: d.captainName!, phone: null),
+            if (d.captainPhone != null)
+              (
+                label: 'رقم الكابتن',
+                value: d.captainPhone!,
+                phone: d.captainPhone,
+              ),
+            (label: 'تاريخ الطلب', value: date, phone: null),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'تم توصيل ${d.shipments.where((s) => s.isCompleted).length} من ${d.shipments.length}',
+          style: const TextStyle(fontFamily: 'Cairo'),
+        ),
+        for (final child in d.shipments)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: InternalShipmentCard(
+              shipment: child,
+              action: TextButton.icon(
+                onPressed: () => _call(child.receiverPhone),
+                icon: const Icon(Icons.call_outlined),
+                label: const Text('اتصال بالمستلم'),
+              ),
+            ),
+          ),
+      ];
+    }
     final shippingRows = <_InfoRowData>[
       if (d.shipmentType != null)
         (label: 'نوع الشحنة', value: d.shipmentType!, phone: null),
@@ -440,9 +527,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
 
   Widget _buildShopStatusChip(String status) {
     final isCompleted = status == 'COMPLETED';
-    final color = isCompleted
-        ? AppColors.success
-        : AppColors.warning;
+    final color = isCompleted ? AppColors.success : AppColors.warning;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -505,13 +590,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 child: Icon(icon, size: 18, color: AppColors.primaryDark),
               ),
               const SizedBox(width: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],

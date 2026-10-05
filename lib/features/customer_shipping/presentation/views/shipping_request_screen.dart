@@ -25,18 +25,28 @@ import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
 import '../../../customer_shop/presentation/views/shop_cart_screen.dart' show UpperCaseTextFormatter;
 import '../cubit/shipping_cubit.dart';
 import '../cubit/shipping_state.dart';
+import 'internal_shipping_screen.dart';
 
 enum _PromoStatus { none, checking, valid, invalid }
 
-class ShippingRequestScreen extends StatefulWidget {
+class ShippingRequestScreen extends StatelessWidget {
   final bool isOutsideType;
   const ShippingRequestScreen({super.key, required this.isOutsideType});
 
   @override
-  State<ShippingRequestScreen> createState() => _ShippingRequestScreenState();
+  Widget build(BuildContext context) =>
+      isOutsideType ? const _LegacyShippingRequestScreen(isOutsideType: true) : const InternalShippingScreen();
 }
 
-class _ShippingRequestScreenState extends State<ShippingRequestScreen> with AppTourMixin {
+class _LegacyShippingRequestScreen extends StatefulWidget {
+  final bool isOutsideType;
+  const _LegacyShippingRequestScreen({required this.isOutsideType});
+
+  @override
+  State<_LegacyShippingRequestScreen> createState() => _ShippingRequestScreenState();
+}
+
+class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> with AppTourMixin {
   final _routeCardKey = GlobalKey();
   final _pickupLocationKey = GlobalKey();
   final _dropoffLocationKey = GlobalKey();

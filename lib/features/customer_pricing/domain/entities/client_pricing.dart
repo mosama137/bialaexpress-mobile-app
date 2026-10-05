@@ -10,9 +10,10 @@ class ShopPricingTier extends Equatable {
 
 class ShippingPrice extends Equatable {
   final double deliveryCost;
-  const ShippingPrice({required this.deliveryCost});
+  final int? deliveryCostCents;
+  const ShippingPrice({required this.deliveryCost, this.deliveryCostCents});
   @override
-  List<Object?> get props => [deliveryCost];
+  List<Object?> get props => [deliveryCost, deliveryCostCents];
 }
 
 class ShippingRoute extends Equatable {

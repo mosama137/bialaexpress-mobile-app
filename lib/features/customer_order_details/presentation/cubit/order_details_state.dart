@@ -15,11 +15,16 @@ class OrderDetailsLoading extends OrderDetailsState {}
 class OrderDetailsSuccess extends OrderDetailsState {
   final HistoryOrder order;
   final DateTime? cachedAt;
+  final bool isLocalSnapshot;
 
-  const OrderDetailsSuccess(this.order, {this.cachedAt});
+  const OrderDetailsSuccess(
+    this.order, {
+    this.cachedAt,
+    this.isLocalSnapshot = false,
+  });
 
   @override
-  List<Object?> get props => [order, cachedAt];
+  List<Object?> get props => [order, cachedAt, isLocalSnapshot];
 }
 
 class OrderDetailsError extends OrderDetailsState {

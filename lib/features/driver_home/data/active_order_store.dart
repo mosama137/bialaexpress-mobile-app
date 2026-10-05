@@ -7,11 +7,7 @@ import '../domain/entities/captain_order_entity.dart';
 import 'models/captain_order_model.dart';
 
 /// Persists the order this captain has accepted.
-///
-/// ponytail: the backend has no endpoint to re-fetch a captain's in-progress
-/// order (`GET /captain/order` only ever returns *available* work), so the
-/// accepted order is cached locally to survive an app restart. Drop this store
-/// once the backend exposes a "my current order" endpoint.
+/// Restored snapshots are reconciled with GET /order/captain.
 @lazySingleton
 class ActiveOrderStore {
   final SharedPreferences _prefs;
@@ -32,8 +28,7 @@ class ActiveOrderStore {
   Future<void> save(CaptainOrderEntity order) =>
       _prefs.setString(_activeOrderKey, jsonEncode(_encode(order)));
 
-  /// Moves the active order into the completed list — used when the captain
-  /// marks a delivery done (no backend endpoint exists for this yet).
+  /// Moves the active snapshot into local history after server confirmation.
   Future<void> complete({required bool Function() isCurrentSession}) async {
     if (!isCurrentSession()) return;
     final active = read();
@@ -82,6 +77,7 @@ class ActiveOrderStore {
     type: order.type == CaptainOrderType.shipping ? 'SHIPPING' : 'SHOPPING',
     status: order.status,
     deliveryCost: order.deliveryCost,
+    collectedPrice: order.collectedPrice,
     address: order.address,
     from: order.from,
     to: order.to,
@@ -94,6 +90,9 @@ class ActiveOrderStore {
     shipmentType: order.shipmentType,
     senderName: order.senderName,
     senderPhone: order.senderPhone,
+    senderAddress: order.senderAddress,
+    vehicleType: order.vehicleType,
+    shipments: order.shipments,
   ).toJson();
 
   /// Returns null rather than throwing on a payload this build can't parse —

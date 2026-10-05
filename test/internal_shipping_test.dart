@@ -1,0 +1,984 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tawseel/core/cache/cache_store.dart';
+import 'package:tawseel/core/di/injection.dart';
+import 'package:tawseel/core/models/internal_shipment.dart';
+import 'package:tawseel/core/network/api_client.dart';
+import 'package:tawseel/core/network/api_endpoints.dart';
+import 'package:tawseel/core/network/connectivity_cubit.dart';
+import 'package:tawseel/core/network/map_dio_error.dart';
+import 'package:tawseel/core/network/result.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
+import 'package:tawseel/core/services/app_tour_service.dart';
+import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/services/user_profile_service.dart';
+import 'package:tawseel/core/widgets/internal_shipment_card.dart';
+import 'package:tawseel/features/customer_history/data/datasources/order_remote_datasource.dart';
+import 'package:tawseel/features/customer_history/data/models/order_summary_model.dart';
+import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
+import 'package:tawseel/features/customer_history/domain/entities/history_order.dart';
+import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
+import 'package:tawseel/features/customer_history/domain/usecases/cancel_order_usecase.dart';
+import 'package:tawseel/features/customer_history/domain/usecases/create_order_usecase.dart';
+import 'package:tawseel/features/customer_history/domain/usecases/list_orders_usecase.dart';
+import 'package:tawseel/features/customer_history/presentation/cubit/history_cubit.dart';
+import 'package:tawseel/features/customer_history/presentation/cubit/history_state.dart';
+import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_cubit.dart';
+import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_state.dart';
+import 'package:tawseel/features/customer_order_details/presentation/views/order_details_screen.dart';
+import 'package:tawseel/features/customer_pricing/data/models/client_pricing_model.dart';
+import 'package:tawseel/features/customer_pricing/domain/usecases/get_pricing_usecase.dart';
+import 'package:tawseel/features/customer_pricing/presentation/cubit/pricing_cubit.dart';
+import 'package:tawseel/features/customer_shipping/presentation/views/internal_shipping_screen.dart';
+import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_cubit.dart';
+import 'package:tawseel/features/customer_home/domain/entities/ad.dart';
+import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart';
+import 'package:tawseel/features/customer_home/presentation/cubit/home_cubit.dart';
+import 'package:tawseel/features/customer_home/presentation/views/home_screen.dart';
+
+class _NoNetwork extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      throw StateError('No real network in internal shipping tests');
+}
+
+class _Profile extends Mock implements UserProfileService {}
+
+class _Coverage extends Mock implements CoverageController {}
+
+class _Api extends Mock implements ApiClient {}
+
+class _Pricing extends Mock implements GetPricingUseCase {}
+
+class _ListOrders extends Mock implements ListOrdersUseCase {}
+
+class _CancelOrder extends Mock implements CancelOrderUseCase {}
+
+class _CreateOrder extends Mock implements CreateOrderUseCase {}
+
+class _Tours extends Mock implements AppTourService {}
+
+class _Ads extends Mock implements AdsCubit {}
+
+Map<String, dynamic> _child(int sequence, {bool completed = false}) => {
+  'id': 700 + sequence,
+  'sequence': sequence,
+  'receiverName': 'مستلم $sequence',
+  'receiverPhone': '01012345678',
+  'receiverAddress': 'عنوان $sequence',
+  'notes': 'وصف $sequence',
+  'collectedPrice': '12.30',
+  'status': completed ? 'COMPLETED' : 'PENDING',
+  'deliveredAt': completed ? '2026-10-05T12:00:00.000Z' : null,
+};
+
+RemoteOrderSummary _summary(int id, {List<Map<String, dynamic>>? children}) =>
+    OrderSummaryModel.fromJson({
+      'id': id,
+      'formattedOrderId': '#SHP-$id',
+      'type': 'SHIPPING',
+      'status': 'PENDING',
+      'DeliveryCost': '27.14',
+      'senderName': 'راسل',
+      'senderPhone': '01012345678',
+      'senderAddress': 'عنوان الاستلام',
+      'ShippingType': 'INTERNAL',
+      'vehicleType': children == null ? null : 'CAR',
+      'shipments': children ?? [],
+      'createdAt': '2026-10-05T12:00:00Z',
+    }).toEntity();
+
+class _Remote extends Fake implements OrderRemoteDataSource {
+  ShippingVehicleCatalog catalog = const ShippingVehicleCatalog(
+    enabled: true,
+    vehicleTypes: ['CAR', 'TOKTOK'],
+  );
+  Object? catalogError;
+  Object? createError;
+  int catalogCalls = 0;
+  int creates = 0;
+  Map<String, dynamic>? payload;
+  Completer<Map<String, dynamic>>? pendingCreate;
+  Completer<ShippingVehicleCatalog>? pendingCatalog;
+  int discount = 10;
+
+  @override
+  Future<ShippingVehicleCatalog> shippingVehicles() async {
+    catalogCalls++;
+    if (catalogError != null) throw catalogError!;
+    return pendingCatalog == null ? catalog : await pendingCatalog!.future;
+  }
+
+  @override
+  Future<int?> checkPromoCode(String code) async => discount;
+
+  @override
+  Future<Map<String, dynamic>> createOrderData(
+    Map<String, dynamic> body,
+  ) async {
+    creates++;
+    payload = body;
+    if (createError != null) throw createError!;
+    if (pendingCreate != null) return pendingCreate!.future;
+    return response(body);
+  }
+
+  Map<String, dynamic> response(Map<String, dynamic> body) => {
+    'orderId': 41,
+    'shippingOrderId': 61,
+    'type': 'SHIPPING',
+    'DeliveryCost': '99.99',
+    'vehicleType': body['vehicleType'],
+    'shipments': (body['shipments'] as List).indexed
+        .map(
+          (entry) => {
+            ...entry.$2 as Map<String, dynamic>,
+            'id': 701 + entry.$1,
+            'sequence': entry.$1 + 1,
+            'status': 'PENDING',
+            'deliveredAt': null,
+          },
+        )
+        .toList(),
+  };
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late SharedPreferences prefs;
+  late StorageService storage;
+  late OrdersHistoryStore store;
+  late _Remote remote;
+  late _Coverage coverage;
+  late PricingCubit pricing;
+
+  setUpAll(() {
+    HttpOverrides.global = _NoNetwork();
+    registerFallbackValue(const CoverageDecision(CoverageStatus.disabled, 0));
+    registerFallbackValue(<String, dynamic>{});
+  });
+  tearDownAll(() => HttpOverrides.global = null);
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    storage = StorageService(prefs);
+    await storage.saveUserProfile(
+      userId: 1,
+      fullName: 'راسل',
+      phoneNumber: '01012345678',
+      address: 'عنوان الاستلام',
+    );
+    store = OrdersHistoryStore(prefs);
+    remote = _Remote();
+    coverage = _Coverage();
+    when(() => coverage.isCustomer).thenReturn(false);
+    final profile = _Profile();
+    when(() => profile.refresh()).thenAnswer((_) async => false);
+    final getPricing = _Pricing();
+    when(() => getPricing()).thenAnswer(
+      (_) async => Success(
+        ClientPricingModel.fromJson({
+          'shopping': [],
+          'internal': [
+            {'deliveryCost': '10.05'},
+          ],
+          'external': [],
+        }).toEntity(),
+      ),
+    );
+    pricing = PricingCubit(getPricing);
+    getIt.registerSingleton<OrderRemoteDataSource>(remote);
+    getIt.registerSingleton<StorageService>(storage);
+    getIt.registerSingleton<OrdersHistoryStore>(store);
+    getIt.registerSingleton<UserProfileService>(profile);
+    getIt.registerSingleton<CoverageController>(coverage);
+  });
+
+  tearDown(() async {
+    await pricing.close();
+    await getIt.reset();
+  });
+
+  Future<void> pumpForm(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+    double scale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          fontFamily: 'Cairo',
+          splashFactory: InkSplash.splashFactory,
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: BlocProvider.value(
+          value: pricing,
+          child: const InternalShippingScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String label) => find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  );
+
+  Future<void> enter(
+    WidgetTester tester,
+    String label,
+    String text, {
+    int index = 0,
+  }) async {
+    final target = field(label).at(index);
+    await tester.ensureVisible(target);
+    await tester.enterText(target, text);
+    await tester.pump();
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    final target = text == 'اختر المركبة'
+        ? find.byType(DropdownButtonFormField<String>)
+        : find.text(text).last;
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> fill(WidgetTester tester, {int count = 1}) async {
+    for (var i = 0; i < count; i++) {
+      await enter(tester, 'اسم المستلم', 'مستلم $i', index: i);
+      await enter(tester, 'رقم المستلم', '+201012345678', index: i);
+      await enter(tester, 'عنوان المستلم', 'عنوان المستلم $i', index: i);
+      await enter(
+        tester,
+        'وصف الشحنة وملاحظات التوصيل',
+        'وصف الشحنة $i',
+        index: i,
+      );
+      await enter(tester, 'مبلغ التحصيل', '12.30', index: i);
+    }
+    await tapText(tester, 'اختر المركبة');
+    await tapText(tester, 'سيارة');
+  }
+
+  test('integer cents and final-total half-up rounding match server', () {
+    expect(moneyCents('10.05'), 1005);
+    expect(centsMoney(internalDeliveryCents(1005, 3, discount: 10)), '27.14');
+    expect(internalDeliveryCents(1, 1, discount: 50), 1);
+    expect(internalDeliveryCents(1005, 6, discount: 100), 0);
+    expect(moneyCents('99999999.99'), 9999999999);
+    for (final invalid in [
+      '01',
+      '-1',
+      '1e2',
+      '1.234',
+      '1,20',
+      '',
+      '100000000.00',
+    ]) {
+      expect(() => moneyCents(invalid), throwsFormatException);
+    }
+  });
+
+  test(
+    'catalog keeps only server options, deduplicates, rejects unknown types',
+    () {
+      final catalog = ShippingVehicleCatalog.fromJson({
+        'enabled': true,
+        'vehicleTypes': ['CAR', 'CAR'],
+      });
+      expect(catalog.vehicleTypes, ['CAR']);
+      expect(shippingVehicleLabel('MOTORCYCLE'), 'موتوسيكل');
+      expect(shippingVehicleLabel('TOKTOK'), 'توك توك');
+      expect(
+        () => ShippingVehicleCatalog.fromJson({
+          'enabled': true,
+          'vehicleTypes': ['VAN'],
+        }),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'wire and both caches retain fixed sequence, child status, money and sender',
+    () async {
+      final summary = _summary(
+        41,
+        children: [_child(2, completed: true), _child(1)],
+      );
+      expect(summary.shipments.map((s) => s.sequence), [1, 2]);
+      final cachedSummary = RemoteOrderSummary.fromJson(summary.toJson());
+      expect(cachedSummary, summary);
+      final order = HistoryOrder.fromJson(
+        cachedSummary.toHistoryOrder().toJson(),
+      );
+      final details = order.details as ShippingOrderDetails;
+      expect(details.shipments[1].deliveredAt, DateTime.utc(2026, 10, 5, 12));
+      expect(details.collectionTotalCents, 2460);
+      expect(details.senderAddress, 'عنوان الاستلام');
+      expect(details.vehicleType, 'CAR');
+      expect(order.canCancel, isFalse);
+      store.addOrder(
+        orderId: 41,
+        type: order.type,
+        totalPrice: order.totalPrice,
+        details: details,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        (OrdersHistoryStore(prefs).detailFor(41)!.details
+                as ShippingOrderDetails)
+            .shipments,
+        details.shipments,
+      );
+    },
+  );
+
+  test('legacy shipping caches without children still decode', () {
+    final details = ShippingOrderDetails.fromJson({
+      'receiverName': 'قديم',
+      'receiverPhone': '01012345678',
+      'shipmentType': 'طرد',
+      'collectionPrice': 10.5,
+      'routeFrom': 'أ',
+      'routeTo': 'ب',
+    });
+    expect(details.shipments, isEmpty);
+    expect(details.vehicleType, isNull);
+    expect(details.shipmentType, 'طرد');
+    expect(
+      RemoteOrderSummary.fromJson(
+        _summary(1).toJson()..remove('shipments'),
+      ).shipments,
+      isEmpty,
+    );
+  });
+
+  test(
+    'history never replaces fresh child array with old local detail',
+    () async {
+      store.addOrder(
+        orderId: 41,
+        type: OrderType.shipping,
+        totalPrice: 5,
+        details: const ShippingOrderDetails(
+          receiverName: 'قديم',
+          receiverPhone: '123',
+        ),
+      );
+      final list = _ListOrders();
+      when(() => list(page: 1, limit: 20)).thenAnswer(
+        (_) async => Success([
+          _summary(41, children: [_child(1), _child(2)]),
+        ]),
+      );
+      final connectivity = ConnectivityCubit(
+        initial: ConnectivityResult.wifi,
+        stream: const Stream.empty(),
+      );
+      final cubit = HistoryCubit(
+        list,
+        _CancelOrder(),
+        store,
+        CacheStore(prefs),
+        connectivity,
+      );
+      await cubit.loadHistory();
+      final details =
+          (cubit.state as HistorySuccess).orders.single.details
+              as ShippingOrderDetails;
+      expect(details.shipments.length, 2);
+      expect(details.senderName, 'راسل');
+      await cubit.close();
+      await connectivity.close();
+    },
+  );
+
+  test('detail lookup pages existing endpoint beyond latest twenty', () async {
+    final list = _ListOrders();
+    when(() => list(page: 1, limit: 20)).thenAnswer(
+      (_) async => Success(List.generate(20, (i) => _summary(i + 100))),
+    );
+    when(() => list(page: 2, limit: 20)).thenAnswer(
+      (_) async => Success([
+        _summary(41, children: [_child(1)]),
+      ]),
+    );
+    final connectivity = ConnectivityCubit(
+      initial: ConnectivityResult.wifi,
+      stream: const Stream.empty(),
+    );
+    final cubit = OrderDetailsCubit(
+      store,
+      list,
+      CacheStore(prefs),
+      connectivity,
+    );
+    await cubit.loadOrderDetails('41');
+    expect((cubit.state as OrderDetailsSuccess).order.orderId, '41');
+    expect((cubit.state as OrderDetailsSuccess).cachedAt, isNull);
+    verify(() => list(page: 2, limit: 20)).called(1);
+    await cubit.close();
+    await connectivity.close();
+  });
+
+  test(
+    'datasource full creation preserves old ID return and fresh coverage per request',
+    () async {
+      final api = _Api();
+      final dio = Dio();
+      when(() => api.dio).thenReturn(dio);
+      var checks = 0;
+      when(() => coverage.check(fresh: true, prompt: true)).thenAnswer(
+        (_) async => CoverageDecision(CoverageStatus.available, 8, {
+          'latitude': ++checks,
+          'longitude': 0,
+        }),
+      );
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                data: {
+                  'success': true,
+                  'data': {
+                    'orderId': 41,
+                    'shippingOrderId': 61,
+                    'type': 'SHIPPING',
+                    'DeliveryCost': '27.14',
+                    'vehicleType': 'CAR',
+                    'shipments': [_child(1)],
+                  },
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final source = OrderRemoteDataSourceImpl(api, coverage);
+      final original = <String, dynamic>{
+        'orderType': 'SHIPPING',
+        'location': {'latitude': -1},
+      };
+      final data = await source.createOrderData(original);
+      expect(data['DeliveryCost'], '27.14');
+      expect(await source.createOrder({'orderType': 'SHOPPING'}), 41);
+      expect(checks, 2);
+      expect((requests[0].data as Map)['location']['latitude'], 1);
+      expect((requests[1].data as Map)['location']['latitude'], 2);
+      expect(original['location'], {'latitude': -1});
+      expect(requests.first.path, ApiEndpoints.orderClient);
+      expect(requests.first.extra[ApiClient.sessionGenerationKey], 8);
+      dio.close();
+    },
+  );
+
+  test('coverage rejection never sends create request', () async {
+    final api = _Api();
+    when(
+      () => coverage.check(fresh: true, prompt: true),
+    ).thenThrow(const CoverageBlocked(CoverageStatus.outside));
+    final source = OrderRemoteDataSourceImpl(api, coverage);
+    await expectLater(
+      source.createOrderData({}),
+      throwsA(isA<CoverageBlocked>()),
+    );
+    verifyNever(() => api.dio);
+  });
+
+  test(
+    'known shipment and promo errors use Arabic, unrelated errors retain fallback',
+    () {
+      String message(String code, String english) {
+        final request = RequestOptions(path: ApiEndpoints.orderClient);
+        return mapDioError(
+          DioException(
+            requestOptions: request,
+            type: DioExceptionType.badResponse,
+            response: Response(
+              requestOptions: request,
+              statusCode: 409,
+              data: {'error': code, 'message': english},
+            ),
+          ),
+        );
+      }
+
+      const translations = {
+        'INTERNAL_SHIPMENTS_DISABLED': 'الشحن الداخلي الجديد غير متاح حاليًا',
+        'UNAVAILABLE_VEHICLE':
+            'المركبة المختارة لم تعد متاحة. حدّث قائمة المركبات واختر من جديد.',
+        'PRICING_UNAVAILABLE': 'سعر الشحن الداخلي غير متاح حاليًا',
+        'INVALID_BODY':
+            'بيانات الطلب غير صالحة أو كبيرة جدًا. راجع البيانات واختصر العناوين والأوصاف.',
+        'PROMO_USAGE_CONFLICT':
+            'لا يمكن استخدام هذا الكود لهذا الحساب. راجع كود الخصم.',
+        'INVALID_PROMOCODE': 'كود الخصم غير صالح أو لم يعد متاحًا للاستخدام',
+        'PROMO_LIMIT_REACHED': 'وصلت للحد المسموح لاستخدام كود الخصم',
+        'SHIPMENT_ALREADY_COMPLETED':
+            'لا يمكن إلغاء الطلب أو تغيير الكابتن بعد توصيل إحدى الشحنات. حدّث حالة الطلب.',
+      };
+      for (final entry in translations.entries) {
+        expect(message(entry.key, 'English backend detail'), entry.value);
+      }
+      expect(message('FORBIDDEN', 'Invalid Token'), 'Invalid Token');
+      expect(message('FUTURE_ERROR', 'Unmapped detail'), 'Unmapped detail');
+    },
+  );
+
+  testWidgets(
+    'home shows cents for child orders while legacy shipping and shopping stay rounded',
+    (tester) async {
+      final list = _ListOrders();
+      when(() => list(page: 1, limit: 3)).thenAnswer(
+        (_) async => Success([
+          _summary(41, children: [_child(1)]),
+          _summary(42),
+          RemoteOrderSummary.fromJson(
+            _summary(43).toJson()..['type'] = 'SHOPPING',
+          ),
+        ]),
+      );
+      final home = HomeCubit(list, store);
+      final ads = _Ads();
+      when(() => ads.state).thenReturn(const <Ad>[]);
+      when(() => ads.stream).thenAnswer((_) => const Stream<List<Ad>>.empty());
+      final tours = _Tours();
+      when(() => tours.isCompleted(any())).thenReturn(true);
+      getIt.registerSingleton<AppTourService>(tours);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(splashFactory: InkSplash.splashFactory),
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<HomeCubit>.value(value: home),
+              BlocProvider<AdsCubit>.value(value: ads),
+            ],
+            child: const Scaffold(body: HomeScreen()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('27.14 ج.م'), findsOneWidget);
+      expect(find.text('27 ج.م'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await home.close();
+    },
+  );
+
+  test(
+    'failed detail refresh labels creation snapshot without inventing a fresh timestamp',
+    () async {
+      store.addOrder(
+        orderId: 41,
+        type: OrderType.shipping,
+        totalPrice: 27.14,
+        details: _summary(41, children: [_child(1)]).toHistoryOrder().details!,
+      );
+      final list = _ListOrders();
+      when(
+        () => list(page: 1, limit: 20),
+      ).thenAnswer((_) async => const Failure('offline'));
+      final connectivity = ConnectivityCubit(
+        initial: ConnectivityResult.none,
+        stream: const Stream.empty(),
+      );
+      final cubit = OrderDetailsCubit(
+        store,
+        list,
+        CacheStore(prefs),
+        connectivity,
+      );
+      await cubit.loadOrderDetails('41');
+      final state = cubit.state as OrderDetailsSuccess;
+      expect(state.isLocalSnapshot, isTrue);
+      expect(state.cachedAt, isNull);
+      await cubit.close();
+      await connectivity.close();
+    },
+  );
+
+  test('external shipping keeps its existing flat payload and price', () async {
+    final create = _CreateOrder();
+    Map<String, dynamic>? body;
+    when(() => create(any())).thenAnswer((invocation) async {
+      body = invocation.positionalArguments.single as Map<String, dynamic>;
+      return const Success(42);
+    });
+    final cubit = ShippingCubit(store, create)..init(true);
+    await cubit.submitShippingRequest(
+      receiverName: 'مستلم',
+      receiverPhone: '01012345678',
+      senderName: 'راسل',
+      senderPhone: '01012345678',
+      senderAddress: 'عنوان',
+      routeFrom: 'بيلا',
+      routeTo: 'المنصورة',
+      shipmentType: 'طرد',
+      notes: 'وصف',
+      deliveryCost: 20.50,
+      collectedPrice: 12.30,
+    );
+    expect(body, {
+      'orderType': 'SHIPPING',
+      'ShippingType': 'EXTERNAL',
+      'ShipmentType': 'طرد',
+      'deliveryCost': '20.50',
+      'collectedPrice': '12.30',
+      'from': 'بيلا',
+      'to': 'المنصورة',
+      'receiverName': 'مستلم',
+      'receiverPhone': '01012345678',
+      'senderName': 'راسل',
+      'senderPhone': '01012345678',
+      'senderAddress': 'عنوان',
+      'notes': 'وصف',
+    });
+    await cubit.close();
+  });
+
+  for (final pending in [true, false]) {
+    testWidgets('detail reminder only while pending: $pending', (tester) async {
+      final list = _ListOrders();
+      final summary = _summary(41, children: [_child(2), _child(1)]);
+      final json = summary.toJson()
+        ..['status'] = pending ? 'PENDING' : 'IN_PROGRESS';
+      when(
+        () => list(page: 1, limit: 20),
+      ).thenAnswer((_) async => Success([RemoteOrderSummary.fromJson(json)]));
+      final connectivity = ConnectivityCubit(
+        initial: ConnectivityResult.wifi,
+        stream: const Stream.empty(),
+      );
+      final cubit = OrderDetailsCubit(
+        store,
+        list,
+        CacheStore(prefs),
+        connectivity,
+      );
+      final tours = _Tours();
+      when(() => tours.isCompleted(any())).thenReturn(true);
+      getIt.registerSingleton<AppTourService>(tours);
+      await cubit.loadOrderDetails('41');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(splashFactory: InkSplash.splashFactory),
+          home: BlocProvider.value(
+            value: cubit,
+            child: const OrderDetailsScreen(orderId: '41'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(shipmentReminderTitle),
+        pending ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('الشحنة ١'), findsOneWidget);
+      expect(find.text('الشحنة ٢'), findsOneWidget);
+      expect(find.text('24.60 ج.م'), findsOneWidget);
+      expect(find.text('سيارة'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await cubit.close();
+      await connectivity.close();
+    });
+  }
+
+  testWidgets(
+    'vehicle is required and catalog refresh clears an unavailable selection',
+    (tester) async {
+      await pumpForm(tester);
+      await fill(tester);
+      remote.catalog = const ShippingVehicleCatalog(
+        enabled: true,
+        vehicleTypes: ['TOKTOK'],
+      );
+      await tapText(tester, 'تحديث المركبات');
+      await tapText(tester, 'تأكيد الشحن');
+      expect(remote.creates, 0);
+      expect(find.text('اختيار المركبة مطلوب'), findsOneWidget);
+      expect(find.text('اختار المركبة المناسبة للشحنة'), findsOneWidget);
+      expect(find.text('سيارة'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'one card initially, seventh attempt retains data, removal allows another',
+    (tester) async {
+      await pumpForm(tester);
+      expect(find.text('الشحنة ١'), findsOneWidget);
+      expect(find.text('نوع الشحنة'), findsNothing);
+      expect(find.text(shipmentReminderTitle), findsNothing);
+      await enter(tester, 'اسم المستلم', 'لا تفقد البيانات');
+      for (var i = 0; i < 5; i++) {
+        await tapText(tester, 'إضافة شحنة');
+      }
+      expect(find.text('الشحنة ٦'), findsOneWidget);
+      await tapText(tester, 'إضافة شحنة');
+      expect(find.text(shipmentLimitMessage), findsOneWidget);
+      expect(field('اسم المستلم'), findsNWidgets(6));
+      expect(
+        tester.widget<TextField>(field('اسم المستلم').first).controller!.text,
+        'لا تفقد البيانات',
+      );
+      await tapText(tester, 'حذف الشحنة');
+      expect(field('اسم المستلم'), findsNWidgets(5));
+      await tapText(tester, 'إضافة شحنة');
+      expect(field('اسم المستلم'), findsNWidgets(6));
+      expect(find.text('اختار المركبة المناسبة للشحنات'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final mode in ['disabled', 'empty', 'absent', 'network']) {
+    testWidgets('$mode catalog blocks new internal submit without fallback', (
+      tester,
+    ) async {
+      if (mode == 'disabled') {
+        remote.catalog = const ShippingVehicleCatalog(
+          enabled: false,
+          vehicleTypes: [],
+        );
+      }
+      if (mode == 'empty') {
+        remote.catalog = const ShippingVehicleCatalog(
+          enabled: true,
+          vehicleTypes: [],
+        );
+      }
+      if (mode == 'absent' || mode == 'network') {
+        final request = RequestOptions(
+          path: ApiEndpoints.clientShippingVehicles,
+        );
+        remote.catalogError = DioException(
+          requestOptions: request,
+          type: mode == 'network'
+              ? DioExceptionType.connectionError
+              : DioExceptionType.badResponse,
+          response: mode == 'absent'
+              ? Response(requestOptions: request, statusCode: 404)
+              : null,
+        );
+      }
+      await pumpForm(tester);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'تأكيد الشحن'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(remote.creates, 0);
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      remote.catalogError = null;
+      remote.catalog = const ShippingVehicleCatalog(
+        enabled: true,
+        vehicleTypes: ['TOKTOK'],
+      );
+      await tapText(tester, 'تحديث المركبات');
+      expect(remote.catalogCalls, 2);
+      await tapText(tester, 'اختر المركبة');
+      expect(find.text('توك توك'), findsWidgets);
+      expect(find.text('سيارة'), findsNothing);
+      expect(find.text('موتوسيكل'), findsNothing);
+    });
+  }
+
+  testWidgets('loading catalog is distinct and blocks submission', (
+    tester,
+  ) async {
+    remote.pendingCatalog = Completer<ShippingVehicleCatalog>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: pricing,
+          child: const InternalShippingScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'تأكيد الشحن'),
+          )
+          .onPressed,
+      isNull,
+    );
+    remote.pendingCatalog!.complete(remote.catalog);
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+  });
+
+  testWidgets(
+    'required pickup, description, exact vehicle and collection validation',
+    (tester) async {
+      await pumpForm(tester);
+      await fill(tester);
+      await enter(tester, 'عنوان الاستلام', '');
+      await enter(tester, 'مبلغ التحصيل', '1.234');
+      await enter(tester, 'وصف الشحنة وملاحظات التوصيل', '');
+      await tapText(tester, 'تأكيد الشحن');
+      expect(remote.creates, 0);
+      expect(find.text('هذا الحقل مطلوب'), findsNWidgets(2));
+      expect(
+        find.text('أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'three children price and promo once; authoritative confirmation cached with fixed numbers',
+    (tester) async {
+      await pumpForm(tester);
+      await tapText(tester, 'إضافة شحنة');
+      await tapText(tester, 'إضافة شحنة');
+      await fill(tester, count: 3);
+      await enter(tester, 'كود الخصم', 'save');
+      await tapText(tester, 'تطبيق');
+      expect(find.text('إجمالي التوصيل بعد الخصم: 27.14 ج.م'), findsOneWidget);
+      expect(find.text('عدد الشحنات: ٣'), findsOneWidget);
+      expect(find.text('المركبة: سيارة'), findsOneWidget);
+      expect(find.text('إجمالي التحصيل: 36.90 ج.م'), findsOneWidget);
+      await tapText(tester, 'تأكيد الشحن');
+      expect(remote.creates, 1);
+      expect(remote.payload!.keys.toSet(), {
+        'orderType',
+        'ShippingType',
+        'senderName',
+        'senderPhone',
+        'senderAddress',
+        'vehicleType',
+        'shipments',
+        'promoCode',
+      });
+      expect(remote.payload!['promoCode'], 'SAVE');
+      expect((remote.payload!['shipments'] as List).first.keys.toSet(), {
+        'receiverName',
+        'receiverPhone',
+        'receiverAddress',
+        'notes',
+        'collectedPrice',
+      });
+      expect(find.text(shipmentReminderTitle), findsOneWidget);
+      expect(find.text(shipmentReminderText), findsOneWidget);
+      expect(find.text('إجمالي التوصيل: 99.99 ج.م'), findsOneWidget);
+      expect(find.text('إجمالي التحصيل: 36.90 ج.م'), findsOneWidget);
+      final order = store.detailFor(41)!;
+      expect(order.totalPrice, 99.99);
+      final details = order.details as ShippingOrderDetails;
+      expect(details.shippingOrderId, 61);
+      expect(details.senderName, 'راسل');
+      expect(details.shipments.map((s) => s.id), [701, 702, 703]);
+      expect(details.shipments.map((s) => s.sequence), [1, 2, 3]);
+      expect(find.text('إضافة شحنة'), findsNothing);
+      expect(find.text('حذف الشحنة'), findsNothing);
+      expect(
+        (OrdersHistoryStore(prefs).detailFor(41)!.details
+                as ShippingOrderDetails)
+            .shipments,
+        details.shipments,
+      );
+    },
+  );
+
+  testWidgets(
+    'collection summary updates while editing without changing delivery fee',
+    (tester) async {
+      await pumpForm(tester);
+      await tapText(tester, 'إضافة شحنة');
+      await enter(tester, 'مبلغ التحصيل', '12.30');
+      await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
+      expect(find.text('إجمالي التحصيل: 17.85 ج.م'), findsOneWidget);
+      expect(find.text('إجمالي التوصيل: 20.10 ج.م'), findsOneWidget);
+      await enter(tester, 'مبلغ التحصيل', '1.234');
+      expect(find.text('راجع مبالغ التحصيل لإظهار إجماليها'), findsOneWidget);
+      expect(find.text('إجمالي التوصيل: 20.10 ج.م'), findsOneWidget);
+      expect(remote.creates, 0);
+    },
+  );
+
+  testWidgets('failed submission does not retry or lose draft', (tester) async {
+    remote.createError = const CoverageBlocked(CoverageStatus.outside);
+    await pumpForm(tester);
+    await fill(tester);
+    await tapText(tester, 'تأكيد الشحن');
+    expect(remote.creates, 1);
+    expect(store.detailFor(41), isNull);
+    expect(
+      tester.widget<TextField>(field('اسم المستلم')).controller!.text,
+      'مستلم 0',
+    );
+    expect(find.text(shipmentReminderTitle), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(remote.creates, 1);
+  });
+
+  testWidgets(
+    'in-flight double submit and old-session confirmation are fenced',
+    (tester) async {
+      remote.pendingCreate = Completer<Map<String, dynamic>>();
+      await pumpForm(tester);
+      await fill(tester);
+      final button = find.widgetWithText(FilledButton, 'تأكيد الشحن');
+      final submit = tester.widget<FilledButton>(button).onPressed!;
+      submit();
+      submit();
+      await tester.pump();
+      expect(remote.creates, 1);
+      storage.beginLogout();
+      remote.pendingCreate!.complete(remote.response(remote.payload!));
+      await tester.pump();
+      expect(store.detailFor(41), isNull);
+      expect(find.text(shipmentReminderTitle), findsNothing);
+    },
+  );
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(844, 390),
+    const Size(1024, 768),
+  ]) {
+    testWidgets('responsive RTL form and reminder at $size with large text', (
+      tester,
+    ) async {
+      await pumpForm(tester, size: size, scale: 1.6);
+      await fill(tester);
+      await tapText(tester, 'تأكيد الشحن');
+      expect(find.text(shipmentReminderTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.byType(InternalShipmentCard));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

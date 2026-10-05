@@ -2,6 +2,102 @@ import 'package:equatable/equatable.dart';
 
 enum CaptainOrderType { shopping, shipping }
 
+class CaptainShipment extends Equatable {
+  final int id;
+  final int sequence;
+  final String receiverName;
+  final String receiverPhone;
+  final String receiverAddress;
+  final String? notes;
+  final String collectedPrice;
+  final String status;
+  final DateTime? deliveredAt;
+
+  const CaptainShipment({
+    required this.id,
+    required this.sequence,
+    required this.receiverName,
+    required this.receiverPhone,
+    required this.receiverAddress,
+    this.notes,
+    required this.collectedPrice,
+    required this.status,
+    this.deliveredAt,
+  });
+
+  bool get isCompleted => status == 'COMPLETED';
+  String get label => 'الشحنة ${arabicNumber(sequence)}';
+
+  static String arabicNumber(int value) => value
+      .toString()
+      .split('')
+      .map((digit) => '٠١٢٣٤٥٦٧٨٩'[int.parse(digit)])
+      .join();
+
+  factory CaptainShipment.fromJson(Map<String, dynamic> json) =>
+      CaptainShipment(
+        id: json['id'] as int,
+        sequence: json['sequence'] as int,
+        receiverName: json['receiverName'] as String? ?? '',
+        receiverPhone: json['receiverPhone'] as String? ?? '',
+        receiverAddress: json['receiverAddress'] as String? ?? '',
+        notes: json['notes'] as String?,
+        collectedPrice: '${json['collectedPrice'] ?? '0'}',
+        status: json['status'] as String? ?? 'PENDING',
+        deliveredAt: DateTime.tryParse('${json['deliveredAt']}'),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sequence': sequence,
+    'receiverName': receiverName,
+    'receiverPhone': receiverPhone,
+    'receiverAddress': receiverAddress,
+    'notes': notes,
+    'collectedPrice': collectedPrice,
+    'status': status,
+    'deliveredAt': deliveredAt?.toIso8601String(),
+  };
+
+  CaptainShipment completed() => CaptainShipment(
+    id: id,
+    sequence: sequence,
+    receiverName: receiverName,
+    receiverPhone: receiverPhone,
+    receiverAddress: receiverAddress,
+    notes: notes,
+    collectedPrice: collectedPrice,
+    status: 'COMPLETED',
+    // The mutation does not return a timestamp; only GET supplies it.
+    deliveredAt: deliveredAt,
+  );
+
+  @override
+  List<Object?> get props => [
+    id,
+    sequence,
+    receiverName,
+    receiverPhone,
+    receiverAddress,
+    notes,
+    collectedPrice,
+    status,
+    deliveredAt,
+  ];
+}
+
+class CaptainShipmentDelivery {
+  final int orderId;
+  final int shipmentId;
+  final String status;
+
+  const CaptainShipmentDelivery({
+    required this.orderId,
+    required this.shipmentId,
+    required this.status,
+  });
+}
+
 class CaptainShopItem extends Equatable {
   final String itemName;
   final double quantity;
@@ -77,6 +173,8 @@ class CaptainOrderEntity extends Equatable {
   final String? senderName;
   final String? senderPhone;
   final String? senderAddress;
+  final String? vehicleType;
+  final List<CaptainShipment> shipments;
 
   const CaptainOrderEntity({
     required this.id,
@@ -98,10 +196,25 @@ class CaptainOrderEntity extends Equatable {
     this.senderName,
     this.senderPhone,
     this.senderAddress,
+    this.vehicleType,
+    this.shipments = const [],
   });
 
   bool get isPending => status == 'PENDING';
   bool get isInProgress => status == 'IN_PROGRESS';
+  bool get hasShipments => shipments.isNotEmpty;
+  int get deliveredShipmentCount =>
+      shipments.where((s) => s.isCompleted).length;
+  List<CaptainShipment> get numberedShipments =>
+      List.of(shipments)..sort((a, b) => a.sequence.compareTo(b.sequence));
+  String get shipmentProgress =>
+      'تم تسليم ${CaptainShipment.arabicNumber(deliveredShipmentCount)} من ${CaptainShipment.arabicNumber(shipments.length)}';
+  String get vehicleLabel => switch (vehicleType) {
+    'MOTORCYCLE' => 'موتوسيكل',
+    'TOKTOK' => 'توك توك',
+    'CAR' => 'سيارة',
+    _ => 'غير محدد',
+  };
 
   /// Pickup/route summary for display — shopping orders use `address`, shipping orders use `from`.
   String get routeFrom => from ?? address ?? 'غير محدد';
@@ -114,7 +227,10 @@ class CaptainOrderEntity extends Equatable {
     return 'غير محدد';
   }
 
-  CaptainOrderEntity copyWith({String? status}) => CaptainOrderEntity(
+  CaptainOrderEntity copyWith({
+    String? status,
+    List<CaptainShipment>? shipments,
+  }) => CaptainOrderEntity(
     id: id,
     formattedOrderId: formattedOrderId,
     type: type,
@@ -134,6 +250,8 @@ class CaptainOrderEntity extends Equatable {
     senderName: senderName,
     senderPhone: senderPhone,
     senderAddress: senderAddress,
+    vehicleType: vehicleType,
+    shipments: shipments ?? this.shipments,
   );
 
   @override
@@ -157,5 +275,7 @@ class CaptainOrderEntity extends Equatable {
     senderName,
     senderPhone,
     senderAddress,
+    vehicleType,
+    shipments,
   ];
 }

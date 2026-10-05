@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
+import '../../../driver_order_details/presentation/widgets/captain_shipments_card.dart';
 
 class DriverDashboardScreen extends StatelessWidget {
   const DriverDashboardScreen({super.key});
@@ -306,6 +307,18 @@ class DriverDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildActiveOrderCard(BuildContext context, CaptainOrderEntity order) {
+    if (order.hasShipments) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CaptainShipmentsCard(order: order, showErrors: false),
+          OutlinedButton(
+            onPressed: () => context.push('/driver/order_details/${order.id}'),
+            child: const Text('عرض تفاصيل الطلب'),
+          ),
+        ],
+      );
+    }
     final isShopping = order.type == CaptainOrderType.shopping;
     final badgeBgColor = isShopping
         ? AppColors.primaryLightTint
@@ -667,6 +680,13 @@ class DriverDashboardScreen extends StatelessWidget {
             const SizedBox(height: 12),
 
             // Full route/receiver/shop details are revealed only after accept.
+            if (order.hasShipments) ...[
+              Text(
+                'عدد الشحنات: ${CaptainShipment.arabicNumber(order.shipments.length)}',
+              ),
+              Text('المركبة: ${order.vehicleLabel}'),
+              const SizedBox(height: 12),
+            ],
             Container(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
               decoration: BoxDecoration(

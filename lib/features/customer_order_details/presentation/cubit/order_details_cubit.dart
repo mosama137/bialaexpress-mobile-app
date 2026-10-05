@@ -15,6 +15,7 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
   final ListOrdersUseCase _listOrdersUseCase;
   final CacheStore _cache;
   final ConnectivityCubit _connectivity;
+  int _generation = 0;
 
   OrderDetailsCubit(
     this._store,
@@ -24,48 +25,59 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
   ) : super(OrderDetailsInitial());
 
   Future<void> loadOrderDetails(String id) async {
+    final generation = ++_generation;
     emit(OrderDetailsLoading());
 
     final orderId = int.tryParse(id);
     final cached = orderId != null ? _store.detailFor(orderId) : null;
 
-    // Status/isActive must always come from the backend — the local session
-    // cache is only a placeholder written at creation time (status hardcoded
-    // to "pending") and never updated afterwards, so trusting it here shows
-    // a stale status that drifts from what history/home display.
-    // No single-order backend endpoint exists, so fall back to the first
-    // history page only — matches the history screen's own page size instead
-    // of over-fetching. That same call transparently returns offline-cached
-    // data when offline (see OrderRepositoryImpl.listOrders).
-    // ponytail: only finds orders within the most recent page; add a
-    // GET /order/client/:id endpoint if deep links to older orders matter.
-    final result = await _listOrdersUseCase.call(page: 1, limit: 20);
+    // No single-order endpoint exists. Walk the existing pages until found,
+    // stopping offline; never present a creation-time status as a fresh read.
+    var page = 1;
+    var result = await _listOrdersUseCase.call(page: page, limit: 20);
+    while (true) {
+      if (isClosed || generation != _generation) return;
+      if (result case Success(data: final rows)) {
+        if (_connectivity.isOffline ||
+            rows.length < 20 ||
+            rows.any((s) => s.id.toString() == id)) {
+          break;
+        }
+      } else {
+        break;
+      }
+      result = await _listOrdersUseCase.call(page: ++page, limit: 20);
+    }
+    if (isClosed || generation != _generation) return;
     switch (result) {
       case Success(data: final summaries):
         final match = summaries.where((s) => s.id.toString() == id).firstOrNull;
         final cachedAt = _connectivity.isOffline
             ? await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
             : null;
+        if (isClosed || generation != _generation) return;
         if (match != null) {
           // The list endpoint now returns full detail (shop/item breakdown,
           // route, per-shop collection status) inline — prefer that. Local
           // session cache is only a fallback for orders the backend doesn't
           // return detail for.
           final fresh = match.toHistoryOrder();
-          emit(OrderDetailsSuccess(
-            fresh.details != null ? fresh : fresh.copyWith(details: cached?.details),
-            cachedAt: cachedAt,
-          ));
-        } else if (cached != null) {
-          // Older order outside the fetched page — better to show the stale
-          // cached snapshot than nothing.
-          emit(OrderDetailsSuccess(cached, cachedAt: cachedAt));
+          emit(
+            OrderDetailsSuccess(
+              fresh.details != null
+                  ? fresh
+                  : fresh.copyWith(details: cached?.details),
+              cachedAt: cachedAt,
+            ),
+          );
+        } else if (cached != null && _connectivity.isOffline) {
+          emit(OrderDetailsSuccess(cached, isLocalSnapshot: true));
         } else {
           emit(const OrderDetailsError('لم يتم العثور على الطلب'));
         }
       case Failure(message: final message):
         if (cached != null) {
-          emit(OrderDetailsSuccess(cached));
+          emit(OrderDetailsSuccess(cached, isLocalSnapshot: true));
         } else {
           emit(OrderDetailsError(message));
         }

@@ -13,6 +13,10 @@ abstract class CaptainOrderRepository {
 
   /// Marks the captain's in-progress order delivered.
   Future<Result<void>> deliverOrder();
+  Future<Result<CaptainShipmentDelivery>> deliverShipment(
+    int orderId,
+    int shipmentId,
+  );
 
   /// Sets whether the captain is available to receive new order offers.
   Future<Result<void>> updateStatus(bool isAvailable);

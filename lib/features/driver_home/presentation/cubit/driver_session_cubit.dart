@@ -34,6 +34,9 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   int? _sessionGeneration;
   int _availabilityRevision = 0;
   bool _isUpdatingStatus = false;
+  Object? _deliveryRequest;
+  int _activeOrderEpoch = 0;
+  (int, int) get deliveryIdentity => (_sessionEpoch, _activeOrderEpoch);
 
   /// Foreground reconciliation of availability and the current assignment.
   static const pollInterval = Duration(seconds: 30);
@@ -197,12 +200,22 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         // release so it goes through a fresh Accept instead of staying
         // silently "active" on an order that's actually up for grabs again.
         if (order != null && order.id == activeOrder.id && order.isInProgress) {
-          if (state.availabilitySync == AvailabilitySync.checkingAssignment) {
-            emit(
-              _ready().copyWith(availabilitySync: AvailabilitySync.confirmed),
-            );
+          await _activeOrderStore.save(order);
+          if (!_isCurrentSession(epoch) ||
+              revision != _availabilityRevision ||
+              state.activeOrder?.id != order.id) {
+            return;
           }
-          return; // still ours — nothing changed.
+          emit(
+            _ready().copyWith(
+              activeOrder: order,
+              availabilitySync:
+                  state.availabilitySync == AvailabilitySync.checkingAssignment
+                  ? AvailabilitySync.confirmed
+                  : state.availabilitySync,
+            ),
+          );
+          return;
         }
       case Failure():
         // Failed reads cannot establish that a cached assignment was removed.
@@ -210,6 +223,13 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         return;
     }
 
+    // A final child may already be committed while its PATCH reply is still
+    // pending. Keep the snapshot until that reply can archive it; the next
+    // reconciliation reads the new assignment instead of invalidating delivery.
+    if (_deliveryRequest != null && activeOrder.hasShipments) {
+      emit(_ready().copyWith(availabilitySync: AvailabilitySync.failed));
+      return;
+    }
     await _releaseStaleOrder(epoch);
   }
 
@@ -225,6 +245,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   /// Reconcile availability after releasing a stale local assignment.
   Future<void> _releaseStaleOrder(int epoch) async {
     if (!_isCurrentSession(epoch)) return;
+    _activeOrderEpoch++;
     final revision = ++_availabilityRevision;
     await _activeOrderStore.clearActive();
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
@@ -248,6 +269,8 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     _sessionGeneration = null;
     _availabilityRevision++;
     _isUpdatingStatus = false;
+    _deliveryRequest = null;
+    _activeOrderEpoch++;
     _pollTimer?.cancel();
     _pollTimer = null;
     if (!isClosed) emit(const DriverSessionInitial());
@@ -305,6 +328,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
 
   Future<void> _resumeAsActiveOrder(CaptainOrderEntity order, int epoch) async {
     if (!_isCurrentSession(epoch) || !order.isInProgress) return;
+    _activeOrderEpoch++;
     final revision = ++_availabilityRevision;
     await _activeOrderStore.save(order);
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
@@ -414,29 +438,140 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   /// Closes the order out on the backend.
   Future<void> completeActiveOrder() async {
     final epoch = _sessionEpoch;
-    if (!_isCurrentSession(epoch)) return;
-    if (state.activeOrder == null) return;
-    _availabilityRevision++;
-
-    final result = await _deliverOrder();
-    if (!_isCurrentSession(epoch)) return;
-
-    if (result case Failure()) {
-      // Same reasoning as the shop-collect/on-the-way screens: a rejection
-      // here is the strongest available signal that this order isn't
-      // actually the captain's anymore (admin cancel/reassign), and leaving
-      // it in place just traps the captain on a delivery they can never
-      // confirm. If this was really a transient blip instead, the order
-      // resurfaces as an offer on the next poll and the captain re-accepts —
-      // recoverable, unlike being stuck.
-      await _releaseStaleOrder(epoch);
+    final order = state.activeOrder;
+    if (!_isCurrentSession(epoch) ||
+        order == null ||
+        order.hasShipments ||
+        _deliveryRequest != null) {
       return;
     }
+    final assignment = _activeOrderEpoch;
+    final request = Object();
+    _deliveryRequest = request;
+    emit(_ready().copyWith(isDelivering: true));
+    var committing = false;
+    try {
+      final result = await _deliverOrder();
+      if (!_isCurrentOrder(epoch, assignment, order.id)) return;
+      if (result case Failure(message: final message)) {
+        emit(_ready().copyWith(snackbarMessage: message));
+        return;
+      }
+      committing = true;
+      await _finishDeliveredOrder(epoch, assignment, order.id);
+    } finally {
+      if (identical(_deliveryRequest, request)) {
+        _deliveryRequest = null;
+        if (committing) _isUpdatingStatus = false;
+        if (_isCurrentSession(epoch)) {
+          emit(_ready().copyWith(isDelivering: false));
+        }
+      }
+    }
+    if (_isCurrentSession(epoch) && state.activeOrder == null) {
+      await refreshNow();
+    }
+  }
 
-    await _activeOrderStore.complete(
-      isCurrentSession: () => _isCurrentSession(epoch),
+  bool _isCurrentOrder(int epoch, int assignment, int orderId) =>
+      _isCurrentSession(epoch) &&
+      assignment == _activeOrderEpoch &&
+      state.activeOrder?.id == orderId;
+
+  Future<void> completeShipment(int orderId, int shipmentId) async {
+    final epoch = _sessionEpoch;
+    final order = state.activeOrder;
+    if (!_isCurrentSession(epoch) ||
+        order?.id != orderId ||
+        order == null ||
+        !order.isInProgress ||
+        !order.hasShipments ||
+        _deliveryRequest != null ||
+        !order.shipments.any((s) => s.id == shipmentId && !s.isCompleted)) {
+      return;
+    }
+    final assignment = _activeOrderEpoch;
+    final request = Object();
+    _deliveryRequest = request;
+    emit(
+      _ready().copyWith(isDelivering: true, deliveringShipmentId: shipmentId),
     );
-    if (!_isCurrentSession(epoch)) return;
+    var committing = false;
+    try {
+      final result = await _deliverOrder.deliverShipment(orderId, shipmentId);
+      if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+      switch (result) {
+        case Failure(message: final message):
+          emit(_ready().copyWith(snackbarMessage: message));
+          return;
+        case Success(data: final delivery):
+          if (delivery.orderId != orderId ||
+              delivery.shipmentId != shipmentId ||
+              !['IN_PROGRESS', 'COMPLETED'].contains(delivery.status)) {
+            emit(
+              _ready().copyWith(
+                snackbarMessage: 'تعذر تأكيد التسليم، حاول مرة أخرى',
+              ),
+            );
+            return;
+          }
+          // Merge into the latest same-assignment snapshot, not the one captured
+          // before the request: polling may already have updated other children.
+          _availabilityRevision++;
+          committing = true;
+          _isUpdatingStatus = true;
+          final current = state.activeOrder!;
+          final updated = current.copyWith(
+            status: delivery.status,
+            shipments: current.numberedShipments
+                .map(
+                  (child) =>
+                      child.id == shipmentId || delivery.status == 'COMPLETED'
+                      ? child.completed()
+                      : child,
+                )
+                .toList(),
+          );
+          await _activeOrderStore.save(updated);
+          if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+          emit(
+            _ready().copyWith(
+              activeOrder: updated,
+              availabilitySync: _connectivity.isOffline
+                  ? AvailabilitySync.offline
+                  : AvailabilitySync.confirmed,
+            ),
+          );
+          if (delivery.status == 'COMPLETED') {
+            await _finishDeliveredOrder(epoch, assignment, orderId);
+          }
+      }
+    } finally {
+      if (identical(_deliveryRequest, request)) {
+        _deliveryRequest = null;
+        if (committing) _isUpdatingStatus = false;
+        if (_isCurrentSession(epoch)) {
+          emit(_ready().copyWith(isDelivering: false));
+        }
+      }
+    }
+    if (_isCurrentSession(epoch) && state.activeOrder == null) {
+      await refreshNow();
+    }
+  }
+
+  Future<void> _finishDeliveredOrder(
+    int epoch,
+    int assignment,
+    int orderId,
+  ) async {
+    _availabilityRevision++;
+    _isUpdatingStatus = true;
+    await _activeOrderStore.complete(
+      isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
+    );
+    if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+    _activeOrderEpoch++;
     _availabilityRevision++;
     emit(
       _ready().copyWith(
@@ -446,7 +581,6 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         availabilitySync: AvailabilitySync.checking,
       ),
     );
-    await refreshNow();
   }
 
   Future<void> toggleAvailability() async {

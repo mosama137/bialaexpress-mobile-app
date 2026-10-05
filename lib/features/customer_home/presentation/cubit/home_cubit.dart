@@ -21,7 +21,12 @@ class HomeCubit extends Cubit<HomeState> {
     final result = await _listOrdersUseCase.call(page: 1, limit: 3);
     if (result case Success(data: final summaries)) {
       final orders = summaries
-          .map((s) => s.toHistoryOrder().copyWith(details: _store.detailFor(s.id)?.details))
+          .map(
+            (s) => s.toHistoryOrder().copyWith(
+              details:
+                  s.toHistoryOrder().details ?? _store.detailFor(s.id)?.details,
+            ),
+          )
           .toList();
       emit(HomeLoaded(orders));
     }

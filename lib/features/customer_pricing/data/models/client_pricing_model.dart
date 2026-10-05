@@ -1,4 +1,5 @@
 import '../../domain/entities/client_pricing.dart';
+import '../../../../core/models/internal_shipment.dart';
 
 class ClientPricingModel {
   final List<ShopPricingTier> shopping;
@@ -14,20 +15,27 @@ class ClientPricingModel {
 
     return ClientPricingModel(
       shopping: shoppingJson
-          .map((e) => ShopPricingTier(
-                shopCount: e['shopCount'] as int,
-                deliveryCost: double.parse(e['deliveryCost'] as String),
-              ))
+          .map(
+            (e) => ShopPricingTier(
+              shopCount: e['shopCount'] as int,
+              deliveryCost: double.parse(e['deliveryCost'] as String),
+            ),
+          )
           .toList(),
-      internal: internalJson.isEmpty
+      internal: internalJson.length != 1
           ? null
-          : ShippingPrice(deliveryCost: double.parse(internalJson.first['deliveryCost'] as String)),
+          : ShippingPrice(
+              deliveryCost: double.parse(internalJson.first['deliveryCost'] as String),
+              deliveryCostCents: moneyCents(internalJson.first['deliveryCost'] as String),
+            ),
       external: externalJson
-          .map((e) => ShippingRoute(
-                from: e['from'] as String,
-                to: e['to'] as String,
-                deliveryCost: double.parse(e['deliveryCost'] as String),
-              ))
+          .map(
+            (e) => ShippingRoute(
+              from: e['from'] as String,
+              to: e['to'] as String,
+              deliveryCost: double.parse(e['deliveryCost'] as String),
+            ),
+          )
           .toList(),
     );
   }

@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 import 'package:dio/dio.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/services/coverage_controller.dart';
 import '../../../customer_order_details/domain/entities/shop_status_entry.dart';
@@ -9,6 +10,8 @@ import '../models/order_list_response_model.dart';
 
 abstract class OrderRemoteDataSource {
   Future<int> createOrder(Map<String, dynamic> body);
+  Future<Map<String, dynamic>> createOrderData(Map<String, dynamic> body);
+  Future<ShippingVehicleCatalog> shippingVehicles();
   Future<OrderListResponseModel> listOrders({int page, int limit});
   Future<void> cancelOrder(int orderId);
   Future<int?> checkPromoCode(String promoCode);
@@ -23,6 +26,17 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
 
   @override
   Future<int> createOrder(Map<String, dynamic> body) async {
+    return (await createOrderData(body))['orderId'] as int;
+  }
+
+  @override
+  Future<ShippingVehicleCatalog> shippingVehicles() async {
+    final response = await _apiClient.dio.get(ApiEndpoints.clientShippingVehicles);
+    return ShippingVehicleCatalog.fromJson(response.data['data'] as Map<String, dynamic>);
+  }
+
+  @override
+  Future<Map<String, dynamic>> createOrderData(Map<String, dynamic> body) async {
     final decision = await _coverage.check(fresh: true, prompt: true);
     _coverage.ensureCurrent(decision);
     // Copy rather than adding coordinates to a persisted form/cart payload.
@@ -35,7 +49,8 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
         options: Options(extra: {ApiClient.sessionGenerationKey: decision.generation}),
       );
       final data = response.data['data'] as Map<String, dynamic>;
-      return data['orderId'] as int;
+      _coverage.ensureCurrent(decision);
+      return data;
     } on DioException catch (error) {
       _coverage.orderRejected(error, decision.generation);
       rethrow;

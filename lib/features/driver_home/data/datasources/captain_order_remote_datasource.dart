@@ -3,12 +3,14 @@ import 'package:injectable/injectable.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../models/captain_order_model.dart';
+import '../../domain/entities/captain_order_entity.dart';
 
 abstract class CaptainOrderRemoteDataSource {
   Future<AvailableOrderResponseModel> getAvailableOrder();
   Future<AcceptOrderResponseModel> acceptOrder();
   Future<void> rejectOrder();
   Future<void> deliverOrder();
+  Future<CaptainShipmentDelivery> deliverShipment(int orderId, int shipmentId);
   Future<void> updateStatus(bool isAvailable);
   Future<bool> getStatus();
   Future<String> confirmShopCollected(int shopOrderId);
@@ -53,6 +55,29 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
   @override
   Future<void> deliverOrder() async {
     await _apiClient.dio.post(ApiEndpoints.captainOrderDelivered);
+  }
+
+  @override
+  Future<CaptainShipmentDelivery> deliverShipment(
+    int orderId,
+    int shipmentId,
+  ) async {
+    final response = await _apiClient.dio.patch(
+      '${ApiEndpoints.orderCaptain}/$orderId/shipments/$shipmentId/delivered',
+    );
+    final data = response.data['data'];
+    if (response.data['success'] != true ||
+        data is! Map<String, dynamic> ||
+        data['orderId'] != orderId ||
+        data['shipmentId'] != shipmentId ||
+        !['IN_PROGRESS', 'COMPLETED'].contains(data['status'])) {
+      throw const FormatException('Invalid shipment delivery response');
+    }
+    return CaptainShipmentDelivery(
+      orderId: orderId,
+      shipmentId: shipmentId,
+      status: data['status'] as String,
+    );
   }
 
   @override

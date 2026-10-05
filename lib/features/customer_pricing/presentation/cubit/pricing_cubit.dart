@@ -13,8 +13,8 @@ class PricingCubit extends Cubit<PricingState> {
     load();
   }
 
-  Future<void> load() async {
-    if (state is PricingLoaded) return; // memoized — already have it this session
+  Future<void> load({bool force = false}) async {
+    if (state is PricingLoading || (!force && state is PricingLoaded)) return;
     emit(PricingLoading());
     final result = await _getPricingUseCase.call();
     switch (result) {

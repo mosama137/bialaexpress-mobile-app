@@ -107,6 +107,8 @@ class CaptainOrderModel {
   final String? senderName;
   final String? senderPhone;
   final String? senderAddress;
+  final String? vehicleType;
+  final List<CaptainShipment> shipments;
 
   const CaptainOrderModel({
     required this.id,
@@ -128,17 +130,25 @@ class CaptainOrderModel {
     this.senderName,
     this.senderPhone,
     this.senderAddress,
+    this.vehicleType,
+    this.shipments = const [],
   });
 
   factory CaptainOrderModel.fromJson(Map<String, dynamic> json) {
     final rawShoppingDetails = json['shoppingDetails'];
     return CaptainOrderModel(
       id: json['id'] as int,
-      formattedOrderId: json['order_id'] as String? ?? json['formattedOrderId'] as String? ?? '#${json['id']}',
+      formattedOrderId:
+          json['order_id'] as String? ??
+          json['formattedOrderId'] as String? ??
+          '#${json['id']}',
       type: json['type'] as String? ?? 'SHOPPING',
       // Backend key is `orderStatus` on GET /captain/order; `status` covers
       // other endpoints that don't prefix it (e.g. accept response).
-      status: json['orderStatus'] as String? ?? json['status'] as String? ?? 'PENDING',
+      status:
+          json['orderStatus'] as String? ??
+          json['status'] as String? ??
+          'PENDING',
       // Backend sends the cost as a decimal string under a capitalised key.
       deliveryCost:
           double.tryParse(
@@ -149,8 +159,11 @@ class CaptainOrderModel {
       // Shopping orders nest the delivery address under `shoppingDetails`
       // (backend groups it with shop-count/shops); shipping orders send it
       // at the top level. Fall back to the nested one so both surface it.
-      address: (json['receiverAddress'] ?? json['address']) as String? ??
-          (rawShoppingDetails is Map<String, dynamic> ? rawShoppingDetails['address'] as String? : null),
+      address:
+          (json['receiverAddress'] ?? json['address']) as String? ??
+          (rawShoppingDetails is Map<String, dynamic>
+              ? rawShoppingDetails['address'] as String?
+              : null),
       from: json['from'] as String?,
       to: json['to'] as String?,
       receiverPhone: json['receiverPhone'] as String? ?? '',
@@ -165,6 +178,15 @@ class CaptainOrderModel {
       senderName: json['senderName'] as String?,
       senderPhone: json['senderPhone'] as String?,
       senderAddress: json['senderAddress'] as String?,
+      vehicleType: json['vehicleType'] as String?,
+      shipments:
+          (json['shipments'] as List? ?? const [])
+              .map(
+                (item) =>
+                    CaptainShipment.fromJson(item as Map<String, dynamic>),
+              )
+              .toList()
+            ..sort((a, b) => a.sequence.compareTo(b.sequence)),
     );
   }
 
@@ -189,6 +211,8 @@ class CaptainOrderModel {
     'senderName': senderName,
     'senderPhone': senderPhone,
     'senderAddress': senderAddress,
+    'vehicleType': vehicleType,
+    'shipments': shipments.map((item) => item.toJson()).toList(),
   };
 
   CaptainOrderEntity toEntity() => CaptainOrderEntity(
@@ -213,6 +237,8 @@ class CaptainOrderModel {
     senderName: senderName,
     senderPhone: senderPhone,
     senderAddress: senderAddress,
+    vehicleType: vehicleType,
+    shipments: shipments,
   );
 }
 

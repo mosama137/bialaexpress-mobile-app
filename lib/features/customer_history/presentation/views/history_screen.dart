@@ -13,6 +13,8 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/cached_data_banner.dart';
 import '../../../../core/widgets/network_state_view.dart';
 import '../../../../core/widgets/shimmer.dart';
+import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/widgets/internal_shipment_card.dart';
 import '../../domain/entities/history_order.dart';
 import '../cubit/history_cubit.dart';
 import '../cubit/history_state.dart';
@@ -344,7 +346,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                                                   ],
                                                 ),
                                                 Text(
-                                                  '${order.totalPrice.toStringAsFixed(0)} ج.م',
+                                                  '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
                                                   style: const TextStyle(
                                                     fontFamily: 'Cairo',
                                                     fontSize: 16,
@@ -355,6 +357,51 @@ class _HistoryScreenState extends State<HistoryScreen>
                                                 ),
                                               ],
                                             ),
+                                            if (order.details
+                                                case ShippingOrderDetails(
+                                                  :final shipments,
+                                                  :final vehicleType,
+                                                  :final senderName,
+                                                  :final senderAddress,
+                                                )
+                                                when shipments.isNotEmpty) ...[
+                                              const SizedBox(height: 12),
+                                              Text(
+                                                'الراسل: ${senderName ?? ''}\n${senderAddress ?? ''}',
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                ),
+                                              ),
+                                              Text(
+                                                'المركبة: ${shippingVehicleLabel(vehicleType ?? '')}',
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                ),
+                                              ),
+                                              Text(
+                                                'إجمالي التحصيل: ${centsMoney(shipments.fold<int>(0, (sum, child) => sum + child.collectionCents))} ج.م',
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                ),
+                                              ),
+                                              Text(
+                                                'تم توصيل ${shipments.where((s) => s.isCompleted).length} من ${shipments.length}',
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                ),
+                                              ),
+                                              for (final child in shipments)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        top: 8,
+                                                      ),
+                                                  child: InternalShipmentCard(
+                                                    shipment: child,
+                                                    compact: true,
+                                                  ),
+                                                ),
+                                            ],
                                             if (_captainOf(order) case (
                                               final captainName,
                                               final captainPhone,

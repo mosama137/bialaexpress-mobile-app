@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_content.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
 import '../widgets/order_info_card.dart';
+import '../widgets/captain_shipments_card.dart';
 
 /// Second step of delivering a shopping order — reached only after the
 /// captain has checked off every shop as collected on the details page.
@@ -66,6 +67,13 @@ class OrderCompletionScreen extends StatelessWidget {
                     'الطلب غير موجود',
                     style: TextStyle(fontFamily: 'Cairo'),
                   ),
+                );
+              }
+
+              if (order.hasShipments) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: CaptainShipmentsCard(order: order),
                 );
               }
 

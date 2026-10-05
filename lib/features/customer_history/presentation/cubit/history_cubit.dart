@@ -62,7 +62,9 @@ class HistoryCubit extends Cubit<HistoryState> {
         final orders = summaries
             .map(
               (s) => s.toHistoryOrder().copyWith(
-                details: _store.detailFor(s.id)?.details,
+                details:
+                    s.toHistoryOrder().details ??
+                    _store.detailFor(s.id)?.details,
               ),
             )
             .toList();
@@ -113,7 +115,9 @@ class HistoryCubit extends Cubit<HistoryState> {
         final newOrders = summaries
             .map(
               (s) => s.toHistoryOrder().copyWith(
-                details: _store.detailFor(s.id)?.details,
+                details:
+                    s.toHistoryOrder().details ??
+                    _store.detailFor(s.id)?.details,
               ),
             )
             .toList();

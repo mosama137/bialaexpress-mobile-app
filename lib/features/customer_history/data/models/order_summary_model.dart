@@ -1,5 +1,6 @@
 import '../../../customer_shop/presentation/cubit/shop_state.dart' show ShopItem, ShopPlace;
 import '../../domain/entities/remote_order_summary.dart';
+import '../../../../core/models/internal_shipment.dart';
 
 /// Parses the `shops` breakdown as returned inline on `GET /order/client`
 /// (`shopName`/`itemName` wire keys) into the app's internal `ShopPlace`
@@ -48,6 +49,8 @@ class OrderSummaryModel {
   final String? captainName;
   final String? captainPhone;
   final List<ShopPlace> shops;
+  final String? vehicleType;
+  final List<InternalShipment> shipments;
 
   const OrderSummaryModel({
     required this.id,
@@ -73,57 +76,63 @@ class OrderSummaryModel {
     this.captainName,
     this.captainPhone,
     this.shops = const [],
+    this.vehicleType,
+    this.shipments = const [],
   });
 
   factory OrderSummaryModel.fromJson(Map<String, dynamic> json) => OrderSummaryModel(
-        id: json['id'] as int,
-        formattedOrderId: json['formattedOrderId'] as String,
-        type: json['type'] as String,
-        status: json['status'] as String,
-        deliveryCost: double.parse(json['DeliveryCost'] as String),
-        collectedPrice: json['collectedPrice'] != null ? double.tryParse('${json['collectedPrice']}') : null,
-        address: json['address'] as String?,
-        from: json['from'] as String?,
-        to: json['to'] as String?,
-        receiverPhone: json['receiverPhone'] as String? ?? '',
-        receiverName: json['receiverName'] as String? ?? '',
-        receiverAddress: (json['receiverAddress'] ?? json['address']) as String?,
-        notes: json['notes'] as String?,
-        createdAt: DateTime.tryParse('${json['createdAt']}') ?? DateTime.now(),
-        shippingType: json['ShippingType'] as String?,
-        shipmentType: json['ShipmentType'] as String?,
-        senderName: json['senderName'] as String?,
-        senderPhone: json['senderPhone'] as String?,
-        senderAddress: json['senderAddress'] as String?,
-        captainId: json['captainId'] as int?,
-        captainName: json['captainName'] as String?,
-        captainPhone: json['captainPhone'] as String?,
-        shops: _parseShops(json['shops']),
-      );
+    id: json['id'] as int,
+    formattedOrderId: json['formattedOrderId'] as String,
+    type: json['type'] as String,
+    status: json['status'] as String,
+    deliveryCost: double.parse(json['DeliveryCost'] as String),
+    collectedPrice: json['collectedPrice'] != null ? double.tryParse('${json['collectedPrice']}') : null,
+    address: json['address'] as String?,
+    from: json['from'] as String?,
+    to: json['to'] as String?,
+    receiverPhone: json['receiverPhone'] as String? ?? '',
+    receiverName: json['receiverName'] as String? ?? '',
+    receiverAddress: (json['receiverAddress'] ?? json['address']) as String?,
+    notes: json['notes'] as String?,
+    createdAt: DateTime.tryParse('${json['createdAt']}') ?? DateTime.now(),
+    shippingType: json['ShippingType'] as String?,
+    shipmentType: json['ShipmentType'] as String?,
+    senderName: json['senderName'] as String?,
+    senderPhone: json['senderPhone'] as String?,
+    senderAddress: json['senderAddress'] as String?,
+    captainId: json['captainId'] as int?,
+    captainName: json['captainName'] as String?,
+    captainPhone: json['captainPhone'] as String?,
+    shops: _parseShops(json['shops']),
+    vehicleType: json['vehicleType'] as String?,
+    shipments: InternalShipment.parseList(json['shipments']),
+  );
 
   RemoteOrderSummary toEntity() => RemoteOrderSummary(
-        id: id,
-        formattedOrderId: formattedOrderId,
-        type: type,
-        status: status,
-        deliveryCost: deliveryCost,
-        collectedPrice: collectedPrice,
-        address: address,
-        from: from,
-        to: to,
-        receiverPhone: receiverPhone,
-        receiverName: receiverName,
-        receiverAddress: receiverAddress,
-        notes: notes,
-        createdAt: createdAt,
-        shippingType: shippingType,
-        shipmentType: shipmentType,
-        senderName: senderName,
-        senderPhone: senderPhone,
-        senderAddress: senderAddress,
-        captainId: captainId,
-        captainName: captainName,
-        captainPhone: captainPhone,
-        shops: shops,
-      );
+    id: id,
+    formattedOrderId: formattedOrderId,
+    type: type,
+    status: status,
+    deliveryCost: deliveryCost,
+    collectedPrice: collectedPrice,
+    address: address,
+    from: from,
+    to: to,
+    receiverPhone: receiverPhone,
+    receiverName: receiverName,
+    receiverAddress: receiverAddress,
+    notes: notes,
+    createdAt: createdAt,
+    shippingType: shippingType,
+    shipmentType: shipmentType,
+    senderName: senderName,
+    senderPhone: senderPhone,
+    senderAddress: senderAddress,
+    captainId: captainId,
+    captainName: captainName,
+    captainPhone: captainPhone,
+    shops: shops,
+    vehicleType: vehicleType,
+    shipments: shipments,
+  );
 }

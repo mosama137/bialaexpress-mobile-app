@@ -15,10 +15,6 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
     try {
       final response = await _remote.getAvailableOrder();
       return Success(response.order?.toEntity());
-    } on DioException catch (e) {
-      // 404 is the backend's "nothing available right now" — not an error worth surfacing.
-      if (e.response?.statusCode == 404) return const Success(null);
-      return Failure(_mapError(e));
     } catch (e) {
       return Failure(_mapError(e));
     }
@@ -49,6 +45,18 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
     try {
       await _remote.deliverOrder();
       return const Success(null);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<CaptainShipmentDelivery>> deliverShipment(
+    int orderId,
+    int shipmentId,
+  ) async {
+    try {
+      return Success(await _remote.deliverShipment(orderId, shipmentId));
     } catch (e) {
       return Failure(_mapError(e));
     }
@@ -108,7 +116,9 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
       // found") into this field alongside proper Arabic ones — only surface
       // it if it's actually Arabic, otherwise fall through to the generic
       // message below rather than showing English in an Arabic-only UI.
-      if (serverMessage != null && _containsArabic(serverMessage)) return serverMessage;
+      if (serverMessage != null && _containsArabic(serverMessage)) {
+        return serverMessage;
+      }
     }
     return 'حدث خطأ غير متوقع، حاول مرة أخرى';
   }

@@ -15,6 +15,7 @@ import '../../../driver_home/domain/usecases/confirm_shop_collected_usecase.dart
 import '../../../driver_home/domain/usecases/mark_order_on_the_way_usecase.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
+import '../widgets/captain_shipments_card.dart';
 
 class ActiveOrderDetailsScreen extends StatefulWidget {
   final String orderId;
@@ -196,8 +197,17 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                           children: [
                             const SizedBox(height: 16),
 
+                            if (showFullDetails && order.hasShipments)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                child: CaptainShipmentsCard(order: order),
+                              ),
+
                             // Shipping: type+route card, hidden until the captain accepts.
                             if (showFullDetails &&
+                                !order.hasShipments &&
                                 order.type == CaptainOrderType.shipping) ...[
                               _buildShippingTypeCard(order),
                               const SizedBox(height: 16),
@@ -265,6 +275,18 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                                           ? 'طلبات الكشك'
                                           : 'شحنة',
                                     ),
+                                    if (order.hasShipments) ...[
+                                      _buildInfoRow(
+                                        'عدد الشحنات',
+                                        CaptainShipment.arabicNumber(
+                                          order.shipments.length,
+                                        ),
+                                      ),
+                                      _buildInfoRow(
+                                        'المركبة',
+                                        order.vehicleLabel,
+                                      ),
+                                    ],
                                     const Divider(
                                       height: 24,
                                       color: AppColors.inactive,
@@ -400,7 +422,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                   ),
 
                   // Bottom Action Area
-                  if (isOffer || isActive)
+                  if (isOffer || (isActive && !order.hasShipments))
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(

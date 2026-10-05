@@ -1,0 +1,636 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/di/injection.dart';
+import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/network/map_dio_error.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/user_profile_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/checkout_layout.dart';
+import '../../../../core/widgets/coverage_banner.dart';
+import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../../core/widgets/internal_shipment_card.dart';
+import '../../../../core/widgets/section_card.dart';
+import '../../../customer_history/data/datasources/order_remote_datasource.dart';
+import '../../../customer_history/data/orders_history_store.dart';
+import '../../../customer_history/domain/entities/history_order.dart';
+import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
+import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
+
+const shipmentLimitMessage = 'وصلت للحد الأقصى للشحنات في الطلب';
+
+class _ShipmentDraft {
+  final key = UniqueKey();
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final address = TextEditingController();
+  final notes = TextEditingController();
+  final collection = TextEditingController(text: '0.00');
+
+  Map<String, dynamic> toJson() => {
+    'receiverName': name.text.trim(),
+    'receiverPhone': phone.text.trim(),
+    'receiverAddress': address.text.trim(),
+    'notes': notes.text.trim(),
+    'collectedPrice': centsMoney(moneyCents(collection.text.trim())),
+  };
+
+  void dispose() {
+    for (final controller in [name, phone, address, notes, collection]) {
+      controller.dispose();
+    }
+  }
+}
+
+class InternalShippingScreen extends StatefulWidget {
+  const InternalShippingScreen({super.key});
+
+  @override
+  State<InternalShippingScreen> createState() => _InternalShippingScreenState();
+}
+
+class _InternalShippingScreenState extends State<InternalShippingScreen> {
+  final _form = GlobalKey<FormState>();
+  final _senderName = TextEditingController();
+  final _senderPhone = TextEditingController();
+  final _senderAddress = TextEditingController();
+  final _promo = TextEditingController();
+  final _drafts = [_ShipmentDraft()];
+  final _remote = getIt<OrderRemoteDataSource>();
+  final _storage = getIt<StorageService>();
+  final _store = getIt<OrdersHistoryStore>();
+  late final int _session;
+  bool _addressEdited = false;
+  bool _catalogLoading = true;
+  ShippingVehicleCatalog? _catalog;
+  String? _catalogError;
+  String? _vehicle;
+  bool _busy = false;
+  bool _checkingPromo = false;
+  int _promoGeneration = 0;
+  int _discount = 0;
+  String? _appliedPromo;
+  String? _promoMessage;
+  HistoryOrder? _confirmed;
+
+  bool get _current => mounted && _session == _storage.sessionGeneration;
+
+  int? get _collectionTotal {
+    try {
+      return _drafts.fold<int>(
+        0,
+        (total, draft) => total + moneyCents(draft.collection.text.trim()),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _session = _storage.sessionGeneration;
+    _senderName.text = _storage.getFullName() ?? '';
+    _senderPhone.text = _storage.getPhoneNumber() ?? '';
+    _senderAddress.text = _storage.getAddress() ?? '';
+    _senderAddress.addListener(() => _addressEdited = true);
+    getIt<UserProfileService>().refresh().then((updated) {
+      if (updated && _current && !_addressEdited) {
+        _senderAddress.text = _storage.getAddress() ?? '';
+      }
+    });
+    _loadCatalog();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [
+      _senderName,
+      _senderPhone,
+      _senderAddress,
+      _promo,
+    ]) {
+      controller.dispose();
+    }
+    for (final draft in _drafts) {
+      draft.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadCatalog() async {
+    setState(() {
+      _catalogLoading = true;
+      _catalogError = null;
+    });
+    try {
+      final catalog = await _remote.shippingVehicles();
+      if (!_current) return;
+      setState(() {
+        _catalog = catalog;
+        if (!catalog.vehicleTypes.contains(_vehicle)) _vehicle = null;
+      });
+    } catch (error) {
+      if (!_current) return;
+      setState(() {
+        _catalog = null;
+        _catalogError =
+            error is DioException && error.response?.statusCode == 404
+            ? 'الشحن الداخلي الجديد غير متاح حاليًا'
+            : 'تعذر تحميل المركبات. ${mapDioError(error)}';
+      });
+    } finally {
+      if (_current) setState(() => _catalogLoading = false);
+    }
+  }
+
+  void _addShipment() {
+    if (_busy) return;
+    if (_drafts.length == 6) {
+      AppSnackbar.error(context, shipmentLimitMessage);
+      return;
+    }
+    setState(() => _drafts.add(_ShipmentDraft()));
+  }
+
+  Future<void> _checkPromo() async {
+    if (_checkingPromo || _busy) return;
+    final code = _promo.text.trim().toUpperCase();
+    if (code.isEmpty || code.length > 100) {
+      setState(() => _promoMessage = 'أدخل كود خصم صحيح');
+      return;
+    }
+    final generation = ++_promoGeneration;
+    setState(() {
+      _checkingPromo = true;
+      _promoMessage = null;
+    });
+    try {
+      final discount = await _remote.checkPromoCode(code);
+      if (!_current || generation != _promoGeneration) return;
+      setState(() {
+        final valid = discount != null && discount >= 0 && discount <= 100;
+        _discount = valid ? discount : 0;
+        _appliedPromo = valid ? code : null;
+        _promoMessage = valid ? 'تم تطبيق كود الخصم' : 'كود الخصم غير صالح';
+      });
+    } catch (error) {
+      if (_current && generation == _promoGeneration) {
+        setState(() => _promoMessage = mapDioError(error));
+      }
+    } finally {
+      if (_current && generation == _promoGeneration) {
+        setState(() => _checkingPromo = false);
+      }
+    }
+  }
+
+  Future<void> _submit(int? unitCents) async {
+    if (_busy || _confirmed != null || !_current) return;
+    if (!_form.currentState!.validate()) {
+      AppSnackbar.error(context, 'راجع بيانات الراسل والشحنات');
+      return;
+    }
+    if (_catalogLoading ||
+        _catalog?.enabled != true ||
+        _vehicle == null ||
+        !_catalog!.vehicleTypes.contains(_vehicle) ||
+        unitCents == null) {
+      return;
+    }
+    if (_promo.text.trim().isNotEmpty && _appliedPromo == null) {
+      AppSnackbar.error(context, 'طبّق كود الخصم أو امسحه قبل التأكيد');
+      return;
+    }
+    final body = <String, dynamic>{
+      'orderType': 'SHIPPING',
+      'ShippingType': 'INTERNAL',
+      'senderName': _senderName.text.trim(),
+      'senderPhone': _senderPhone.text.trim(),
+      'senderAddress': _senderAddress.text.trim(),
+      'vehicleType': _vehicle,
+      'shipments': _drafts.map((draft) => draft.toJson()).toList(),
+      if (_appliedPromo != null) 'promoCode': _appliedPromo,
+    };
+    setState(() => _busy = true);
+    var received = false;
+    try {
+      // This shared path obtains a new coverage decision/fix for this order.
+      // No repository retry: an uncertain POST must never silently resend.
+      final data = await _remote.createOrderData(body);
+      received = true;
+      if (!_current) return;
+      final shipments = InternalShipment.parseList(data['shipments']);
+      if (shipments.length != _drafts.length ||
+          data['type'] != 'SHIPPING' ||
+          data['vehicleType'] != _vehicle ||
+          shipments.indexed.any((entry) => entry.$2.sequence != entry.$1 + 1)) {
+        throw const FormatException('Invalid creation confirmation');
+      }
+      final price = moneyCents(data['DeliveryCost'] as String);
+      final orderId = data['orderId'] as int;
+      _store.addOrder(
+        orderId: orderId,
+        type: OrderType.shipping,
+        totalPrice: price / 100,
+        details: ShippingOrderDetails(
+          receiverName: shipments.first.receiverName,
+          receiverPhone: shipments.first.receiverPhone,
+          senderName: body['senderName'] as String,
+          senderPhone: body['senderPhone'] as String,
+          senderAddress: body['senderAddress'] as String,
+          shippingOrderId: data['shippingOrderId'] as int,
+          vehicleType: data['vehicleType'] as String,
+          shipments: shipments,
+        ),
+      );
+      setState(() => _confirmed = _store.detailFor(orderId));
+    } catch (error) {
+      if (!mounted || !_current) return;
+      final code = error is DioException && error.response?.data is Map
+          ? (error.response!.data as Map)['error']
+          : null;
+      final message = received
+          ? 'تم استلام التأكيد لكن تعذر عرض التفاصيل. راجع سجل الطلبات قبل إنشاء طلب آخر.'
+          : switch (code) {
+              'VALIDATION_ERROR' =>
+                'تعذر قبول بيانات الطلب. راجع بيانات الشحنات والمبالغ وكود الخصم.',
+              'UNAVAILABLE_CAPTAINS' =>
+                'تعذر تأكيد الطلب. راجع سجل الطلبات قبل المحاولة مجددًا.',
+              _ => mapDioError(error),
+            };
+      AppSnackbar.error(context, message);
+      if (received) {
+        context.go('/customer/history');
+      } else if (code == 'UNAVAILABLE_VEHICLE' ||
+          code == 'INTERNAL_SHIPMENTS_DISABLED') {
+        await _loadCatalog();
+      }
+    } finally {
+      if (_current) setState(() => _busy = false);
+    }
+  }
+
+  Widget _field(
+    String label,
+    TextEditingController controller, {
+    required int limit,
+    bool phone = false,
+    bool money = false,
+    int lines = 1,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: TextFormField(
+      controller: controller,
+      enabled: !_busy,
+      textDirection: phone || money ? TextDirection.ltr : TextDirection.rtl,
+      keyboardType: phone
+          ? TextInputType.phone
+          : money
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      maxLines: lines,
+      onChanged: money ? (_) => setState(() {}) : null,
+      style: const TextStyle(fontFamily: 'Cairo'),
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+        suffixText: money ? 'ج.م' : null,
+      ),
+      validator: (raw) {
+        final value = raw?.trim() ?? '';
+        if (value.isEmpty) return 'هذا الحقل مطلوب';
+        if ((phone ? raw!.length : value.length) > limit) {
+          return 'النص أطول من المسموح';
+        }
+        if (phone && !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(value)) {
+          return 'أدخل رقم هاتف صحيح';
+        }
+        if (money) {
+          try {
+            moneyCents(value);
+          } catch (_) {
+            return 'أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين';
+          }
+        }
+        return null;
+      },
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final pricing = context.watch<PricingCubit>().state;
+    final unitCents = pricing is PricingLoaded
+        ? pricing.pricing.internal?.deliveryCostCents
+        : null;
+    final total = unitCents == null
+        ? null
+        : internalDeliveryCents(unitCents, _drafts.length, discount: _discount);
+    final canSubmit =
+        !_busy &&
+        !_checkingPromo &&
+        !_catalogLoading &&
+        _catalog?.enabled == true &&
+        _catalog!.vehicleTypes.isNotEmpty &&
+        unitCents != null;
+    final confirmed = _confirmed;
+    final collectionTotal = _collectionTotal;
+    return PopScope(
+      canPop: !_busy,
+      child: GradientScaffold(
+        appBar: AppBar(
+          title: Text(
+            confirmed == null ? 'الشحن الداخلي' : 'تم تأكيد الطلب',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          automaticallyImplyLeading: !_busy,
+        ),
+        body: Directionality(
+          textDirection: TextDirection.rtl,
+          child: confirmed != null
+              ? _confirmation(confirmed)
+              : Form(
+                  key: _form,
+                  child: CheckoutLayout(
+                    content: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const CoverageBanner(),
+                        SectionCard(
+                          title: 'بيانات الراسل المشتركة',
+                          icon: Icons.person_outline,
+                          children: [
+                            _field('اسم الراسل', _senderName, limit: 100),
+                            _field(
+                              'رقم الراسل',
+                              _senderPhone,
+                              limit: 20,
+                              phone: true,
+                            ),
+                            _field(
+                              'عنوان الاستلام',
+                              _senderAddress,
+                              limit: 255,
+                              lines: 2,
+                            ),
+                          ],
+                        ),
+                        for (final entry in _drafts.indexed)
+                          Padding(
+                            key: entry.$2.key,
+                            padding: const EdgeInsets.only(top: 16),
+                            child: SectionCard(
+                              title: 'الشحنة ${shipmentNumber(entry.$1 + 1)}',
+                              icon: Icons.inventory_2_outlined,
+                              children: [
+                                if (_drafts.length > 1)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TextButton.icon(
+                                      onPressed: _busy
+                                          ? null
+                                          : () {
+                                              setState(
+                                                () => _drafts.remove(entry.$2),
+                                              );
+                                              // Dispose after the removed fields detach their listeners.
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback(
+                                                    (_) => entry.$2.dispose(),
+                                                  );
+                                            },
+                                      icon: const Icon(Icons.delete_outline),
+                                      label: const Text('حذف الشحنة'),
+                                    ),
+                                  ),
+                                _field(
+                                  'اسم المستلم',
+                                  entry.$2.name,
+                                  limit: 100,
+                                ),
+                                _field(
+                                  'رقم المستلم',
+                                  entry.$2.phone,
+                                  limit: 20,
+                                  phone: true,
+                                ),
+                                _field(
+                                  'عنوان المستلم',
+                                  entry.$2.address,
+                                  limit: 255,
+                                  lines: 2,
+                                ),
+                                _field(
+                                  'وصف الشحنة وملاحظات التوصيل',
+                                  entry.$2.notes,
+                                  limit: 300,
+                                  lines: 2,
+                                ),
+                                _field(
+                                  'مبلغ التحصيل',
+                                  entry.$2.collection,
+                                  limit: 11,
+                                  money: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _addShipment,
+                          icon: const Icon(Icons.add),
+                          label: const Text('إضافة شحنة'),
+                        ),
+                        const SizedBox(height: 16),
+                        SectionCard(
+                          title: 'كود الخصم (اختياري)',
+                          icon: Icons.discount_outlined,
+                          children: [
+                            TextField(
+                              controller: _promo,
+                              enabled: !_busy && !_checkingPromo,
+                              decoration: const InputDecoration(
+                                labelText: 'كود الخصم',
+                              ),
+                              textCapitalization: TextCapitalization.characters,
+                              onChanged: (_) => setState(() {
+                                _promoGeneration++;
+                                _discount = 0;
+                                _appliedPromo = null;
+                                _promoMessage = null;
+                              }),
+                            ),
+                            TextButton(
+                              onPressed: _busy || _checkingPromo
+                                  ? null
+                                  : _checkPromo,
+                              child: Text(
+                                _checkingPromo ? 'جاري التحقق...' : 'تطبيق',
+                              ),
+                            ),
+                            if (_promoMessage != null) Text(_promoMessage!),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        // The vehicle is the last form section, immediately before the summary.
+                        SectionCard(
+                          title: _drafts.length == 1
+                              ? 'اختار المركبة المناسبة للشحنة'
+                              : 'اختار المركبة المناسبة للشحنات',
+                          icon: Icons.local_shipping_outlined,
+                          children: [
+                            if (_catalogLoading)
+                              const AppLoadingIndicator()
+                            else if (_catalogError != null)
+                              Text(_catalogError!)
+                            else if (_catalog?.enabled != true)
+                              const Text('الشحن الداخلي الجديد غير متاح حاليًا')
+                            else if (_catalog!.vehicleTypes.isEmpty)
+                              const Text(
+                                'لا توجد مركبات متاحة للشحن الداخلي حاليًا',
+                              )
+                            else
+                              DropdownButtonFormField<String>(
+                                key: ValueKey((
+                                  _vehicle,
+                                  _catalog!.vehicleTypes.join(','),
+                                )),
+                                initialValue: _vehicle,
+                                isExpanded: true,
+                                hint: const Text('اختر المركبة'),
+                                items: _catalog!.vehicleTypes
+                                    .map(
+                                      (type) => DropdownMenuItem(
+                                        value: type,
+                                        child: Text(shippingVehicleLabel(type)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: _busy
+                                    ? null
+                                    : (value) =>
+                                          setState(() => _vehicle = value),
+                                validator: (value) => value == null
+                                    ? 'اختيار المركبة مطلوب'
+                                    : null,
+                              ),
+                            if (!_catalogLoading)
+                              TextButton(
+                                onPressed: _busy ? null : _loadCatalog,
+                                child: const Text('تحديث المركبات'),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    footer: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'عدد الشحنات: ${shipmentNumber(_drafts.length)}',
+                          ),
+                          if (_vehicle != null)
+                            Text('المركبة: ${shippingVehicleLabel(_vehicle!)}'),
+                          if (unitCents != null)
+                            Text(
+                              'سعر الشحنة: ${centsMoney(unitCents)} ج.م',
+                              style: const TextStyle(fontFamily: 'Cairo'),
+                            ),
+                          if (total != null)
+                            Text(
+                              'إجمالي التوصيل${_appliedPromo == null ? '' : ' بعد الخصم'}: ${centsMoney(total)} ج.م',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryDark,
+                              ),
+                            )
+                          else if (pricing is PricingLoading ||
+                              pricing is PricingInitial)
+                            const Text('جاري تحميل الأسعار...')
+                          else
+                            TextButton(
+                              onPressed: () => context
+                                  .read<PricingCubit>()
+                                  .load(force: true),
+                              child: const Text(
+                                'سعر التوصيل غير متاح. إعادة المحاولة',
+                              ),
+                            ),
+                          Text(
+                            collectionTotal == null
+                                ? 'راجع مبالغ التحصيل لإظهار إجماليها'
+                                : 'إجمالي التحصيل: ${centsMoney(collectionTotal)} ج.م',
+                            style: const TextStyle(fontFamily: 'Cairo'),
+                          ),
+                          const Text(
+                            'مبالغ التحصيل منفصلة عن سعر التوصيل. السعر النهائي عند التأكيد.',
+                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            onPressed: canSubmit
+                                ? () => _submit(unitCents)
+                                : null,
+                            child: _busy
+                                ? const AppLoadingIndicator()
+                                : const Text('تأكيد الشحن'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _confirmation(HistoryOrder order) {
+    final details = order.details as ShippingOrderDetails;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ShipmentNumberingReminder(),
+          const SizedBox(height: 16),
+          Text(
+            'رقم الطلب: ${order.displayLabel}',
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Text(
+            'الراسل: ${details.senderName}\n${details.senderPhone}\n${details.senderAddress}',
+          ),
+          Text('المركبة: ${shippingVehicleLabel(details.vehicleType!)}'),
+          Text('إجمالي التوصيل: ${order.totalPrice.toStringAsFixed(2)} ج.م'),
+          Text(
+            'إجمالي التحصيل: ${centsMoney(details.collectionTotalCents)} ج.م',
+          ),
+          for (final child in details.shipments)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: InternalShipmentCard(shipment: child),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => context.go('/customer/history'),
+            child: const Text('سجل الطلبات'),
+          ),
+        ],
+      ),
+    );
+  }
+}

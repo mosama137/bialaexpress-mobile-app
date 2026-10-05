@@ -242,20 +242,20 @@ geographic correctness, store approval or end-to-end production readiness.
 ## Client Orders
 
 - Home loads ads and three recent orders. History fetches pages of 20 with load-more and pull-to-refresh. Order creation, cancellation, foreground FCM and app resume signal the shared history store to reload lists; there is no socket/GPS tracking feed.
-- Shipping distinguishes internal delivery (`receiverAddress`) from external routes (`from`/`to`). Sender/receiver details, parcel type, collection amount, notes and optional promo are submitted by `ShippingCubit`.
+- New internal shipping uses the child-order contract below; external routes (`from`/`to`) retain the existing `ShippingCubit` form and payload. Legacy single-shipment orders remain readable.
 - External shipping starts with a Route Data card using the existing form styling. The route defaults pickup/dropoff to its original endpoints; changing either location swaps the other without changing the route price. Submission sends the selected pickup as `from` and dropoff as `to`. Changing to a different route clears recipient details only, while reversing or reselecting the same route preserves them. AppTour explains the card and both location fields; internal shipping keeps its address form.
 - Shopping groups item names, numeric quantities and units by `shopName`. Cart items and recipient drafts persist locally. The quoted checkout amount is the delivery fee, not a priced merchandise total; the UI says the captain confirms merchandise costs with the customer.
-- Pricing comes from `/client/pricing`: `shopping` tiers by shop count, `internal` prices and `external` routes. Missing relevant pricing blocks submission. `PricingCubit` retains its first successful response for its singleton lifetime, not a live subscription to admin changes.
+- Pricing comes from `/client/pricing`: `shopping` tiers by shop count, `internal` prices and `external` routes. Missing relevant pricing blocks submission. `PricingCubit` normally memoizes its first success; the new internal form can explicitly retry missing pricing. This is not a live subscription to admin changes.
 
 | Contract | Exact shape/meaning |
 | --- | --- |
-| `POST /order/client` common fields | `orderType`, `deliveryCost`, `receiverName`, `receiverPhone`, optional `notes` / `promoCode`. The app formats money as decimal strings |
+| `POST /order/client` legacy/shopping common fields | `orderType`, `deliveryCost`, `receiverName`, `receiverPhone`, optional `notes` / `promoCode`. The app formats money as decimal strings |
 | Shopping fields | `orderType: "SHOPPING"`, `receiverAddress`, `shops: [{shopName, items: [{itemName, quantity, unit}]}]` |
-| Shipping fields | `orderType: "SHIPPING"`, capitalized `ShippingType: "INTERNAL"` or `"EXTERNAL"`, capitalized `ShipmentType`, `collectedPrice`, `senderName`, `senderPhone`, optional `senderAddress`; internal `receiverAddress` or external `from`/`to` |
-| Creation result | IDs/discriminator only: `orderId`, `type`, and `shoppingOrderId` or `shippingOrderId`. No echoed price, status or full order. The app seeds provisional detail from the submitted form |
+| Legacy shipping fields | `orderType: "SHIPPING"`, capitalized `ShippingType: "INTERNAL"` or `"EXTERNAL"`, capitalized `ShipmentType`, `collectedPrice`, `senderName`, `senderPhone`, optional `senderAddress`; internal `receiverAddress` or external `from`/`to` |
+| Legacy/shopping creation result | IDs/discriminator only: `orderId`, `type`, and `shoppingOrderId` or `shippingOrderId`. The app seeds provisional detail from the submitted form |
 | `GET /order/client?page=1&limit=20` | `data.orders` plus `data.pagination` (`total`, `page`, `limit`, `totalPages`); rows have `id`, `formattedOrderId`, `status`, capitalized `DeliveryCost`, recipient/captain details and inline shipping fields or `shops` |
 | `PATCH /order/client/cancel` | `{orderId: "<id>"}`; client UI only offers cancellation for `PENDING` orders |
-| `GET /client/check-promo` | **JSON request body** `{promoCode}`, not query parameters; valid result has numeric `data.discount`. UI computes the discounted delivery fee and includes the promo in order creation |
+| `GET /client/check-promo` | **JSON request body** `{promoCode}`, not query parameters; valid result has numeric `data.discount`. New internal shipping sends only the promo code, not a client-priced fee |
 | `GET /client/shop/status` | API reads `shoppingOrderId` from the request body. The app instead sends it as a query parameter, so this call is incompatible (HTTP 400). Current detail screens primarily use inline shop-status data from history |
 | `GET /client/ads` | Ad list with absolute `imgUrl`; display both current local-storage URLs and older external image URLs |
 | `GET /client/cusomer-service` | Support contact; the spelling `cusomer` is the API contract, not a client typo to fix alone |
@@ -264,6 +264,23 @@ Order status is `PENDING`, `IN_PROGRESS`, `IN_OFFICE`, `COMPLETED` or `CANCELLED
 `IN_OFFICE` is still active for the customer. Unknown values are shown as received
 rather than invented transitions. There are no persisted `ACCEPTED`, `PICKED_UP`
 or `ON_THE_WAY` statuses and no customer "received" confirmation endpoint.
+
+### New Internal Shipments (Source Only)
+
+This is mobile source implementation, **not** a deployed feature or published binary.
+See [`../../deploy/internal-shipments.md`](../../deploy/internal-shipments.md) for
+the backend contract and separate migration, compatibility and activation gates.
+The backend flag defaults to false; do not infer its live value from this source.
+
+- `GET /client/shipping-vehicles` returns standard `data: {enabled, vehicleTypes}`. The form uses only distinct offered types with Arabic labels. Disabled/missing endpoints and empty catalogs block new internal creation; network failures have an explicit retry, never a legacy-payload fallback.
+- `POST /order/client` sends `{orderType:'SHIPPING', ShippingType:'INTERNAL', senderName, senderPhone, senderAddress, vehicleType, shipments, promoCode?, location?}`. Each child is `{receiverName, receiverPhone, receiverAddress, notes, collectedPrice}`; `notes` is the required description and collection is a decimal string. No `ShipmentType`, parent receiver or client delivery-price fields are sent.
+- The form starts with one numbered card and permits 1..6 children. The add button remains visible; a seventh attempt shows `وصلت للحد الأقصى للشحنات في الطلب` without losing drafts. Sender/pickup and the required exact vehicle are common to the order; children cannot be edited after confirmation.
+- Preview uses integer cents: unit fee times child count, promo once on the total, final amount rounded half-up to a cent (10.05 x 3 less 10% = 27.14). Collection is independent. Creation returns `{orderId,type,shippingOrderId,DeliveryCost,vehicleType,shipments}`; the returned price and child IDs/sequences are authoritative and cached. There is no distinct price-change error; preview pricing may be stale.
+- USER history adds flat `vehicleType` and `shipments`. Children retain `{id,sequence,receiverName,receiverPhone,receiverAddress,notes,collectedPrice,status,deliveredAt}` and immutable numbering even if delivered out of order. Home/history retain two price decimals for child orders; legacy formatting/cache decoding remains supported. Details walk existing history pages rather than an invented single-order endpoint; failed reads label creation-time snapshots as stale.
+- After successful confirmation, and on fresh PENDING details, the reminder `رقّم شحناتك قبل وصول الكابتن` tells customers to write each fixed number on its parcel before pickup. History/details show child progress and collection totals. Cancellation remains PENDING-only and partial delivery is rejected by the server.
+- Submission uses the existing fresh, session-fenced coverage/location check. Catalog/coverage retry does not replay a POST. No silent new-flow creation retry is added; native-device and cross-app/backend acceptance remain pending before activation/publication.
+
+Focused offline check: `flutter test --no-pub --no-test-assets test/internal_shipping_test.dart`.
 
 ## Captain Workflow
 
@@ -314,7 +331,7 @@ These are source-review limitations, not fixes included in this documentation:
 - Going offline while available cancels the captain poll timer; toggling available after reconnect currently does not restart it. Assignment failures can also clear an active order without confirmed cancellation/reassignment.
 - `ActiveOrderStore` currently omits `collectedPrice` and `senderAddress` when serializing a captain order; restoring it loses those fields.
 - Accept recovery still relies on the cached offer and can treat a repeated offer after an error as active. The returned accepted order ID is not propagated through the repository.
-- Customer details refetch only page 1/20. Opening an older paginated order can fail or show stale locally created detail; no single-client-order detail endpoint is currently called or exposed.
+- Customer details now walk history pages until found or exhausted; deep history can require multiple requests. Failed reads can show explicitly labelled creation-time snapshots; no single-client-order detail endpoint is currently called or exposed.
 - The standalone shop-status request uses `queryParameters` in `lib/features/customer_history/data/datasources/order_remote_datasource.dart:64`, while the API reads `req.body` in `../../src/modules/client/controllers/order.controller.ts:8`. The query-only call receives HTTP 400 instead of a status list; this is separate from the inline shop-status data returned in history.
 - The maintenance recovery probe posts an empty body to `/auth/refresh-token`. The API mounts `/auth` **before** maintenance middleware, so this probe cannot establish recovery. A 400 from it must not be read operationally as maintenance ending.
 
