@@ -265,16 +265,18 @@ Order status is `PENDING`, `IN_PROGRESS`, `IN_OFFICE`, `COMPLETED` or `CANCELLED
 rather than invented transitions. There are no persisted `ACCEPTED`, `PICKED_UP`
 or `ON_THE_WAY` statuses and no customer "received" confirmation endpoint.
 
-### New Internal Shipments (App Source Only)
+### New Internal Shipments
 
 The API and required schema were deployed on 2026-10-05 at approximately 13:01 UTC,
-with `INTERNAL_SHIPMENTS_ENABLED=false`: new creation remains disabled. The mobile
-and admin changes are committed/pushed source, **not published binaries**.
-Compatible app publication and distribution remain manual user actions, followed
-by separately approved coordinated activation; no release workflow is authorized
+initially with creation disabled. Creation was separately activated at 13:15 UTC
+with `INTERNAL_SHIPMENTS_ENABLED=true` after the user confirmed compatible
+customer/captain/admin installations and older versions blocked. This is
+user-reported rollout confirmation, not independent store/device verification;
+committed/pushed source alone does not establish installed binaries. Application
+publication and distribution remain manual/user-managed and were not performed
 here. See the canonical
-[`../../deploy/internal-shipments.md`](../../deploy/internal-shipments.md) for the
-backend contract, rollout record and remaining compatibility/activation gates.
+[`../../deploy/internal-shipments.md`](../../deploy/internal-shipments.md#creation-activation)
+for the backend contract and activation record.
 
 - `GET /client/shipping-vehicles` returns standard `data: {enabled, vehicleTypes}`. The form uses only distinct offered types with Arabic labels. Disabled/missing endpoints and empty catalogs block new internal creation; network failures have an explicit retry, never a legacy-payload fallback.
 - `POST /order/client` sends `{orderType:'SHIPPING', ShippingType:'INTERNAL', senderName, senderPhone, senderAddress, vehicleType, shipments, promoCode?, location?}`. Each child is `{receiverName, receiverPhone, receiverAddress, notes, collectedPrice}`; `notes` is the required description and collection is a decimal string. No `ShipmentType`, parent receiver or client delivery-price fields are sent.
@@ -282,7 +284,7 @@ backend contract, rollout record and remaining compatibility/activation gates.
 - Preview uses integer cents: unit fee times child count, promo once on the total, final amount rounded half-up to a cent (10.05 x 3 less 10% = 27.14). Collection is independent. Creation returns `{orderId,type,shippingOrderId,DeliveryCost,vehicleType,shipments}`; the returned price and child IDs/sequences are authoritative and cached. There is no distinct price-change error; preview pricing may be stale.
 - USER history adds flat `vehicleType` and `shipments`. Children retain `{id,sequence,receiverName,receiverPhone,receiverAddress,notes,collectedPrice,status,deliveredAt}` and immutable numbering even if delivered out of order. Home/history retain two price decimals for child orders; legacy formatting/cache decoding remains supported. Details walk existing history pages rather than an invented single-order endpoint; failed reads label creation-time snapshots as stale.
 - After successful confirmation, and on fresh PENDING details, the reminder `رقّم شحناتك قبل وصول الكابتن` tells customers to write each fixed number on its parcel before pickup. History/details show child progress and collection totals. Cancellation remains PENDING-only and partial delivery is rejected by the server.
-- Submission uses the existing fresh, session-fenced coverage/location check. Catalog/coverage retry does not replay a POST. No silent new-flow creation retry is added; native-device and cross-app/backend acceptance remain pending before activation/publication.
+- Submission uses the existing fresh, session-fenced coverage/location check. Catalog/coverage retry does not replay a POST. No silent new-flow creation retry is added; the activation record's user confirmation is not independently observed native-device or cross-app E2E acceptance.
 
 Focused offline check: `flutter test --no-pub --no-test-assets test/internal_shipping_test.dart`.
 

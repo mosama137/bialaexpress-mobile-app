@@ -9,7 +9,6 @@ const kWholeUnitOnlyUnits = {
   'قفص',
   'شريط',
   'أمبول',
-  'كرتونة',
   'سندوتش',
   'طلب',
   'طبق',
@@ -18,7 +17,16 @@ const kWholeUnitOnlyUnits = {
 };
 
 const kCategoryUnits = <String, List<String>>{
-  'سوبرماركت': ['قطعة', 'علبة', 'كيس', 'زجاجة', 'لتر', 'كيلو', 'جرام', 'كرتونة'],
+  'سوبرماركت': [
+    'قطعة',
+    'علبة',
+    'كيس',
+    'زجاجة',
+    'لتر',
+    'كيلو',
+    'جرام',
+    'كرتونة',
+  ],
   'خضروات': ['كيلو', 'جرام', 'قطعة', 'حزمة/ربطة', 'قفص'],
   'صيدلية': ['علبة', 'شريط', 'زجاجة', 'أمبول', 'أنبوب', 'كيس', 'بخاخة', 'قطعة'],
   'مطعم': ['وجبة', 'سندوتش', 'طلب', 'طبق', 'قطعة', 'طاجن', 'علبة', 'زجاجة'],
@@ -30,13 +38,22 @@ class ShopItem extends Equatable {
   final double quantity;
   final String unit;
 
-  const ShopItem({required this.name, required this.quantity, this.unit = 'قطعة'});
+  const ShopItem({
+    required this.name,
+    required this.quantity,
+    this.unit = 'قطعة',
+  });
 
   /// "2" for whole numbers, "0.5" for fractions — avoids "2.0".
-  String get formattedQuantity =>
-      quantity == quantity.roundToDouble() ? quantity.toInt().toString() : quantity.toString();
+  String get formattedQuantity => quantity == quantity.roundToDouble()
+      ? quantity.toInt().toString()
+      : quantity.toString();
 
-  Map<String, dynamic> toJson() => {'name': name, 'quantity': quantity, 'unit': unit};
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'quantity': quantity,
+    'unit': unit,
+  };
 
   factory ShopItem.fromJson(Map<String, dynamic> json) => ShopItem(
     name: json['name'] as String,
@@ -69,7 +86,9 @@ class ShopPlace extends Equatable {
 
   factory ShopPlace.fromJson(Map<String, dynamic> json) => ShopPlace(
     name: (json['name'] ?? json['shopName']) as String,
-    items: (json['items'] as List).map((item) => ShopItem.fromJson(item as Map<String, dynamic>)).toList(),
+    items: (json['items'] as List)
+        .map((item) => ShopItem.fromJson(item as Map<String, dynamic>))
+        .toList(),
     status: json['status'] as String?,
   );
 

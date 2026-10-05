@@ -6,12 +6,15 @@ repository; [README.md](README.md) covers setup and contracts. The guide's focus
 September 30, 2026 handoff is separate from its older full source review.
 
 Numbered internal shipments for customer and captain flows are committed/pushed
-app source, not published binaries. The API and required schema were deployed on
-2026-10-05 at approximately 13:01 UTC; `INTERNAL_SHIPMENTS_ENABLED=false` keeps new
-creation disabled. Compatible mobile/admin app publication and distribution remain
-manual user actions, followed by separately approved coordinated activation; no
-release workflow is authorized here. See the canonical
-[API contract and rollout record](../../deploy/internal-shipments.md).
+app source; Git publication is not evidence of installed binaries. The API and
+required schema were deployed on 2026-10-05 at approximately 13:01 UTC, initially
+with creation disabled. Creation was separately activated at 13:15 UTC with
+`INTERNAL_SHIPMENTS_ENABLED=true` after the user confirmed compatible
+customer/captain/admin installations and older versions blocked. This is
+user-reported rollout confirmation, not independently observed device E2E.
+Application publication and distribution remain manual/user-managed; no
+publication was performed here. See the canonical
+[API contract and activation record](../../deploy/internal-shipments.md#creation-activation).
 Accepted internal orders retain their captain on logout and are recovered by the
 ordinary assignment read after login; clearing local auth is not order cancellation.
 

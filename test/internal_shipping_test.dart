@@ -722,7 +722,8 @@ void main() {
         enabled: true,
         vehicleTypes: ['TOKTOK'],
       );
-      await tapText(tester, 'تحديث المركبات');
+      await pricing.load(force: true);
+      await tester.pumpAndSettle();
       await tapText(tester, 'تأكيد الشحن');
       expect(remote.creates, 0);
       expect(find.text('اختيار المركبة مطلوب'), findsOneWidget);
@@ -805,7 +806,7 @@ void main() {
         enabled: true,
         vehicleTypes: ['TOKTOK'],
       );
-      await tapText(tester, 'تحديث المركبات');
+      await tapText(tester, 'إعادة المحاولة');
       expect(remote.catalogCalls, 2);
       await tapText(tester, 'اختر المركبة');
       expect(find.text('توك توك'), findsWidgets);

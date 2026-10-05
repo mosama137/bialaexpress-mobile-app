@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -65,6 +67,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
   final _storage = getIt<StorageService>();
   final _store = getIt<OrdersHistoryStore>();
   late final int _session;
+  late final StreamSubscription<PricingState> _pricingSubscription;
+  int _catalogGeneration = 0;
   bool _addressEdited = false;
   bool _catalogLoading = true;
   ShippingVehicleCatalog? _catalog;
@@ -104,11 +108,20 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
         _senderAddress.text = _storage.getAddress() ?? '';
       }
     });
+    final pricing = context.read<PricingCubit>();
+    // Cover the initial price request, including one already started by the cubit.
+    pricing.load(force: true);
+    _pricingSubscription = pricing.stream.listen((state) {
+      if (state is PricingLoading && _current && _confirmed == null) {
+        _loadCatalog();
+      }
+    });
     _loadCatalog();
   }
 
   @override
   void dispose() {
+    _pricingSubscription.cancel();
     for (final controller in [
       _senderName,
       _senderPhone,
@@ -124,19 +137,21 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
   }
 
   Future<void> _loadCatalog() async {
+    if (!_current) return;
+    final generation = ++_catalogGeneration;
     setState(() {
       _catalogLoading = true;
       _catalogError = null;
     });
     try {
       final catalog = await _remote.shippingVehicles();
-      if (!_current) return;
+      if (!_current || generation != _catalogGeneration) return;
       setState(() {
         _catalog = catalog;
         if (!catalog.vehicleTypes.contains(_vehicle)) _vehicle = null;
       });
     } catch (error) {
-      if (!_current) return;
+      if (!_current || generation != _catalogGeneration) return;
       setState(() {
         _catalog = null;
         _catalogError =
@@ -145,7 +160,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
             : 'تعذر تحميل المركبات. ${mapDioError(error)}';
       });
     } finally {
-      if (_current) setState(() => _catalogLoading = false);
+      if (_current && generation == _catalogGeneration) {
+        setState(() => _catalogLoading = false);
+      }
     }
   }
 
@@ -228,7 +245,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
       final shipments = InternalShipment.parseList(data['shipments']);
       if (shipments.length != _drafts.length ||
           data['type'] != 'SHIPPING' ||
-          data['vehicleType'] != _vehicle ||
+          data['vehicleType'] != body['vehicleType'] ||
           shipments.indexed.any((entry) => entry.$2.sequence != entry.$1 + 1)) {
         throw const FormatException('Invalid creation confirmation');
       }
@@ -269,7 +286,13 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
         context.go('/customer/history');
       } else if (code == 'UNAVAILABLE_VEHICLE' ||
           code == 'INTERNAL_SHIPMENTS_DISABLED') {
-        await _loadCatalog();
+        final pricing = context.read<PricingCubit>();
+        if (pricing.state is PricingLoading) {
+          // An active pricing load emits no new event to refresh the catalog.
+          await _loadCatalog();
+        } else {
+          await pricing.load(force: true);
+        }
       }
     } finally {
       if (_current) setState(() => _busy = false);
@@ -513,44 +536,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                         ),
                         const SizedBox(height: 16),
                         SectionCard(
-                          title: 'كود الخصم (اختياري)',
-                          icon: Icons.discount_outlined,
-                          children: [
-                            _fieldLabel('كود الخصم'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              key: const ValueKey('كود الخصم'),
-                              controller: _promo,
-                              enabled: !_busy && !_checkingPromo,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 15,
-                              ),
-                              decoration: _inputDecoration(
-                                hintText: 'أدخل كود الخصم',
-                              ),
-                              textCapitalization: TextCapitalization.characters,
-                              onChanged: (_) => setState(() {
-                                _promoGeneration++;
-                                _discount = 0;
-                                _appliedPromo = null;
-                                _promoMessage = null;
-                              }),
-                            ),
-                            TextButton(
-                              onPressed: _busy || _checkingPromo
-                                  ? null
-                                  : _checkPromo,
-                              child: Text(
-                                _checkingPromo ? 'جاري التحقق...' : 'تطبيق',
-                              ),
-                            ),
-                            if (_promoMessage != null) Text(_promoMessage!),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        // The vehicle is the last form section, immediately before the summary.
-                        SectionCard(
                           title: _drafts.length == 1
                               ? 'اختار المركبة المناسبة للشحنة'
                               : 'اختار المركبة المناسبة للشحنات',
@@ -608,11 +593,43 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                     ? 'اختيار المركبة مطلوب'
                                     : null,
                               ),
-                            if (!_catalogLoading)
-                              TextButton(
-                                onPressed: _busy ? null : _loadCatalog,
-                                child: const Text('تحديث المركبات'),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        SectionCard(
+                          title: 'كود الخصم (اختياري)',
+                          icon: Icons.discount_outlined,
+                          children: [
+                            _fieldLabel('كود الخصم'),
+                            const SizedBox(height: 6),
+                            TextField(
+                              key: const ValueKey('كود الخصم'),
+                              controller: _promo,
+                              enabled: !_busy && !_checkingPromo,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 15,
                               ),
+                              decoration: _inputDecoration(
+                                hintText: 'أدخل كود الخصم',
+                              ),
+                              textCapitalization: TextCapitalization.characters,
+                              onChanged: (_) => setState(() {
+                                _promoGeneration++;
+                                _discount = 0;
+                                _appliedPromo = null;
+                                _promoMessage = null;
+                              }),
+                            ),
+                            TextButton(
+                              onPressed: _busy || _checkingPromo
+                                  ? null
+                                  : _checkPromo,
+                              child: Text(
+                                _checkingPromo ? 'جاري التحقق...' : 'تطبيق',
+                              ),
+                            ),
+                            if (_promoMessage != null) Text(_promoMessage!),
                           ],
                         ),
                       ],
@@ -644,15 +661,20 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                             )
                           else if (pricing is PricingLoading ||
                               pricing is PricingInitial)
-                            const Text('جاري تحميل الأسعار...')
-                          else
+                            const Text('جاري تحميل الأسعار...'),
+                          if (!_catalogLoading &&
+                              pricing is! PricingLoading &&
+                              pricing is! PricingInitial &&
+                              (unitCents == null ||
+                                  _catalog?.enabled != true ||
+                                  _catalog!.vehicleTypes.isEmpty))
                             TextButton(
-                              onPressed: () => context
-                                  .read<PricingCubit>()
-                                  .load(force: true),
-                              child: const Text(
-                                'سعر التوصيل غير متاح. إعادة المحاولة',
-                              ),
+                              onPressed: _busy
+                                  ? null
+                                  : () => context.read<PricingCubit>().load(
+                                      force: true,
+                                    ),
+                              child: const Text('إعادة المحاولة'),
                             ),
                           Text(
                             collectionTotal == null

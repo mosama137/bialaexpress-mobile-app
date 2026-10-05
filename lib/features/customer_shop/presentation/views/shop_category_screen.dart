@@ -101,7 +101,7 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'من فين حابب تشتري؟',
+                  'اختار متجرك وسيب الباقي علينا',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 18,
