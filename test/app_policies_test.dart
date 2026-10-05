@@ -548,8 +548,8 @@ void main() {
       );
       expect(server.orders, isEmpty);
       server.coverage = 'AVAILABLE';
-      await tester.ensureVisible(find.text('إعادة التحقق'));
-      await tester.tap(find.text('إعادة التحقق'));
+      await tester.ensureVisible(find.text('إعادة المحاولة'));
+      await tester.tap(find.text('إعادة المحاولة'));
       await settleCoverage(tester);
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
@@ -635,18 +635,22 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('خدمات الموقع مغلقة'), findsOneWidget);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(find.text('فتح إعدادات الموقع'), findsNothing);
+      expect(find.text('فتح إعدادات التطبيق'), findsNothing);
+      await tester.ensureVisible(find.text('إعادة المحاولة'));
+      await tester.tap(find.text('إعادة المحاولة'));
+      await settleCoverage(tester);
       if (platform == TargetPlatform.android) {
-        await tester.ensureVisible(find.text('فتح إعدادات الموقع'));
-        await tester.tap(find.text('فتح إعدادات الموقع'));
-        await tester.pump();
         verify(() => location.openLocationSettings()).called(1);
+        verifyNever(() => location.openAppSettings());
       } else {
-        expect(find.text('فتح إعدادات الموقع'), findsNothing);
         expect(
           find.textContaining('الخصوصية والأمان > خدمات الموقع'),
           findsOneWidget,
         );
         verifyNever(() => location.openLocationSettings());
+        verify(() => location.openAppSettings()).called(1);
       }
       when(() => location.isEnabled()).thenAnswer((_) async => true);
       controller.onLifecycleState(AppLifecycleState.paused);
@@ -681,7 +685,6 @@ void main() {
                   status: status,
                   onRetry: () {},
                   onContinue: () {},
-                  onSettings: () async {},
                 ),
               ),
             ),
@@ -1019,6 +1022,104 @@ void main() {
   );
 
   test(
+    'retry uses current device state rather than the previous warning',
+    () async {
+      when(() => location.isEnabled()).thenAnswer((_) async => false);
+      expect((await controller.check()).status, CoverageStatus.locationOff);
+      when(() => location.isEnabled()).thenAnswer((_) async => true);
+      expect(await controller.retry(), isTrue);
+      expect(controller.status, CoverageStatus.available);
+
+      when(
+        () => location.permission(),
+      ).thenAnswer((_) async => LocationPermission.deniedForever);
+      expect((await controller.check()).status, CoverageStatus.deniedForever);
+      when(
+        () => location.permission(),
+      ).thenAnswer((_) async => LocationPermission.whileInUse);
+      expect(await controller.retry(), isTrue);
+      expect(controller.status, CoverageStatus.available);
+      verify(() => location.current()).called(2);
+      verifyNever(() => location.openAppSettings());
+      verifyNever(() => location.openLocationSettings());
+      expect(server.orders, isEmpty);
+    },
+  );
+
+  test(
+    'retry prompts again but opens settings only for permanent denial',
+    () async {
+      when(
+        () => location.permission(),
+      ).thenAnswer((_) async => LocationPermission.denied);
+      when(
+        () => location.requestPermission(),
+      ).thenAnswer((_) async => LocationPermission.denied);
+      await controller.check();
+      expect(await controller.retry(), isTrue);
+      expect(controller.status, CoverageStatus.denied);
+      verify(() => location.requestPermission()).called(2);
+      verifyNever(() => location.openAppSettings());
+
+      when(
+        () => location.requestPermission(),
+      ).thenAnswer((_) async => LocationPermission.deniedForever);
+      expect(await controller.retry(), isTrue);
+      expect(controller.status, CoverageStatus.deniedForever);
+      verify(() => location.requestPermission()).called(1);
+      verify(() => location.openAppSettings()).called(1);
+      verifyNever(() => location.openLocationSettings());
+      verifyNever(() => location.current());
+    },
+  );
+
+  test(
+    'retry ignores repeated taps during the check and settings launch',
+    () async {
+      final probe = Completer<void>();
+      server.probeWait = probe;
+      when(() => location.isEnabled()).thenAnswer((_) async => false);
+      final settings = Completer<bool>();
+      final settingsCalled = Completer<void>();
+      when(() => location.openLocationSettings()).thenAnswer((_) {
+        settingsCalled.complete();
+        return settings.future;
+      });
+      final first = controller.retry();
+      await server.probeCalled.future;
+      expect(await controller.retry(), isTrue);
+      probe.complete();
+      await settingsCalled.future;
+      expect(await controller.retry(), isTrue);
+      settings.complete(true);
+      expect(await first, isTrue);
+      expect(server.requests, hasLength(1));
+      verify(() => location.openLocationSettings()).called(1);
+      verifyNever(() => location.openAppSettings());
+    },
+  );
+
+  test('logout fences a pending retry before settings can open', () async {
+    controller.start();
+    await controller.check();
+    final enabled = Completer<bool>();
+    final enabledCalled = Completer<void>();
+    when(() => location.isEnabled()).thenAnswer((_) {
+      enabledCalled.complete();
+      return enabled.future;
+    });
+    final retry = controller.retry();
+    await enabledCalled.future;
+    storage.beginLogout();
+    enabled.complete(false);
+    expect(await retry, isTrue);
+    expect(await controller.retry(), isTrue);
+    expect(controller.status, CoverageStatus.idle);
+    verifyNever(() => location.openAppSettings());
+    verifyNever(() => location.openLocationSettings());
+  });
+
+  test(
     'settings return checks once without automatically re-prompting',
     () async {
       when(
@@ -1094,7 +1195,7 @@ void main() {
   );
 
   test(
-    'settings failures are explicit and do not schedule a return check',
+    'retry reports settings failures and does not schedule a return check',
     () async {
       when(
         () => location.permission(),
@@ -1103,10 +1204,10 @@ void main() {
       when(
         () => location.openAppSettings(),
       ).thenThrow(StateError('native settings unavailable'));
-      expect(await controller.openSettings(), isFalse);
+      expect(await controller.retry(), isFalse);
       controller.setForeground(false);
       controller.setForeground(true);
-      expect(server.requests, hasLength(1));
+      expect(server.requests, hasLength(2));
     },
   );
 
@@ -1343,7 +1444,7 @@ void main() {
   }
 
   testWidgets(
-    'iOS global location-off shows manual settings path, not a misleading switch button',
+    'iOS location-off banner retry opens app settings and keeps manual guidance',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       when(() => location.isEnabled()).thenAnswer((_) async => false);
@@ -1357,10 +1458,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('إعدادات الموقع'), findsNothing);
-      expect(find.text('إعادة التحقق'), findsOneWidget);
-      expect(await controller.openSettings(), isFalse);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      await tester.tap(find.text('إعادة المحاولة'));
+      await settleCoverage(tester);
       verifyNever(() => location.openLocationSettings());
-      verifyNever(() => location.openAppSettings());
+      verify(() => location.openAppSettings()).called(1);
       controller.onLifecycleState(AppLifecycleState.paused);
       when(() => location.isEnabled()).thenAnswer((_) async => true);
       await tester.runAsync(() async {
@@ -1372,7 +1474,7 @@ void main() {
   );
 
   testWidgets(
-    'nonblocking RTL banner offers retry/settings alongside browsing',
+    'nonblocking RTL banner offers a single retry alongside browsing',
     (tester) async {
       debugDefaultTargetPlatformOverride = null;
       when(
@@ -1400,8 +1502,11 @@ void main() {
           ),
         ),
       );
-      expect(find.text('إعادة التحقق'), findsOneWidget);
-      expect(find.text('إعدادات الموقع'), findsOneWidget);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(find.text('إعدادات الموقع'), findsNothing);
+      await tester.tap(find.text('إعادة المحاولة'));
+      await settleCoverage(tester);
+      verify(() => location.openAppSettings()).called(1);
       await tester.tap(find.text('طلباتي'));
       expect(browsed, isTrue);
       expect(tester.takeException(), isNull);
@@ -1434,13 +1539,13 @@ void main() {
     await tester.runAsync(() => controller.check());
     await tester.pump();
     expect(find.text(CoverageStatus.outside.message), findsNothing);
-    expect(find.text('إعادة التحقق'), findsNothing);
+    expect(find.text('إعادة المحاولة'), findsNothing);
 
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: CoverageBanner())),
     );
     expect(find.text(CoverageStatus.outside.message), findsNothing);
-    expect(find.text('إعادة التحقق'), findsNothing);
+    expect(find.text('إعادة المحاولة'), findsNothing);
 
     when(
       () => location.permission(),
@@ -1449,14 +1554,12 @@ void main() {
     for (final showAvailable in [false, true]) {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: CoverageBanner(showAvailable: showAvailable),
-          ),
+          home: Scaffold(body: CoverageBanner(showAvailable: showAvailable)),
         ),
       );
       expect(find.text(CoverageStatus.deniedForever.message), findsOneWidget);
-      expect(find.text('إعادة التحقق'), findsOneWidget);
-      expect(find.text('إعدادات الموقع'), findsOneWidget);
+      expect(find.text('إعادة المحاولة'), findsOneWidget);
+      expect(find.text('إعدادات الموقع'), findsNothing);
     }
     debugDefaultTargetPlatformOverride = null;
   });

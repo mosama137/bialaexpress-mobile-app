@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 
 import '../di/injection.dart';
 import '../services/coverage_controller.dart';
@@ -28,12 +27,6 @@ class CoverageBanner extends StatelessWidget {
         final allowed =
             status == CoverageStatus.available ||
             status == CoverageStatus.disabled;
-        final settings =
-            status == CoverageStatus.deniedForever ||
-            status == CoverageStatus.denied ||
-            (status == CoverageStatus.locationOff &&
-                (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS)) ||
-            status == CoverageStatus.uncertain;
         return Semantics(
           liveRegion: true,
           child: Container(
@@ -56,27 +49,19 @@ class CoverageBanner extends StatelessWidget {
                   ),
                 ),
                 if (!allowed && !busy)
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton(
-                        onPressed: () => controller.check(prompt: true),
-                        child: const Text('إعادة التحقق'),
-                      ),
-                      if (settings)
-                        TextButton(
-                          onPressed: () async {
-                            final opened = await controller.openSettings();
-                            if (!opened && context.mounted) {
-                              AppSnackbar.error(
-                                context,
-                                'تعذر فتح الإعدادات. افتح إعدادات الموقع للتطبيق يدوياً ثم أعد التحقق.',
-                              );
-                            }
-                          },
-                          child: const Text('إعدادات الموقع'),
-                        ),
-                    ],
+                  TextButton(
+                    onPressed: () async {
+                      final handled = await controller.retry();
+                      if (!handled &&
+                          context.mounted &&
+                          controller.isCustomer) {
+                        AppSnackbar.error(
+                          context,
+                          'تعذر فتح الإعدادات. افتح إعدادات الموقع للتطبيق يدوياً ثم أعد التحقق.',
+                        );
+                      }
+                    },
+                    child: const Text('إعادة المحاولة'),
                   ),
               ],
             ),

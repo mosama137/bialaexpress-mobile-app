@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
@@ -13,14 +12,12 @@ class CoverageCheckScreen extends StatelessWidget {
     required this.status,
     required this.onRetry,
     required this.onContinue,
-    required this.onSettings,
     this.ordering = false,
   });
 
   final CoverageStatus status;
   final VoidCallback onRetry;
   final VoidCallback onContinue;
-  final Future<void> Function() onSettings;
   final bool ordering;
 
   @override
@@ -28,13 +25,6 @@ class CoverageCheckScreen extends StatelessWidget {
     final busy = status == CoverageStatus.checking;
     final allowed =
         status == CoverageStatus.available || status == CoverageStatus.disabled;
-    final settings =
-        status == CoverageStatus.denied ||
-        status == CoverageStatus.deniedForever ||
-        status == CoverageStatus.uncertain ||
-        (status == CoverageStatus.locationOff &&
-            !kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.android);
     final (title, icon) = switch (status) {
       CoverageStatus.idle => ('نتحقق من نطاق الخدمة', Icons.radar_rounded),
       CoverageStatus.checking => (
@@ -92,11 +82,7 @@ class CoverageCheckScreen extends StatelessWidget {
     };
     final primaryLabel = allowed
         ? (ordering ? 'متابعة' : 'متابعة التصفح')
-        : switch (status) {
-            CoverageStatus.denied => 'السماح بالموقع',
-            CoverageStatus.idle => 'التحقق من التغطية',
-            _ => 'إعادة التحقق',
-          };
+        : 'إعادة المحاولة';
     const bodyStyle = TextStyle(
       fontFamily: 'Cairo',
       fontSize: 15,
@@ -275,33 +261,6 @@ class CoverageCheckScreen extends StatelessWidget {
                               textAlign: TextAlign.center,
                             ),
                           ),
-                          if (settings) ...[
-                            const SizedBox(height: 12),
-                            OutlinedButton(
-                              onPressed: onSettings,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primaryDark,
-                                side: const BorderSide(
-                                  color: AppColors.primaryMuted,
-                                ),
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 12,
-                                ),
-                                textStyle: buttonStyle,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              child: Text(
-                                status == CoverageStatus.locationOff
-                                    ? 'فتح إعدادات الموقع'
-                                    : 'فتح إعدادات التطبيق',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ],
                           if (!allowed) ...[
                             const SizedBox(height: 8),
                             TextButton(

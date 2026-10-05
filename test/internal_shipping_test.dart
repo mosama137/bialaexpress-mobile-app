@@ -269,7 +269,7 @@ void main() {
   Future<void> fill(WidgetTester tester, {int count = 1}) async {
     for (var i = 0; i < count; i++) {
       await enter(tester, 'اسم المستلم', 'مستلم $i', index: i);
-      await enter(tester, 'رقم المستلم', '+201012345678', index: i);
+      await enter(tester, 'رقم المستلم', '01012345678', index: i);
       await enter(tester, 'عنوان المستلم', 'عنوان المستلم $i', index: i);
       await enter(
         tester,

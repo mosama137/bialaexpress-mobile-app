@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,6 +12,7 @@ import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
@@ -355,6 +357,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
     bool money = false,
     int lines = 1,
     String? hintText,
+    List<TextInputFormatter>? inputFormatters,
   }) => Padding(
     padding: const EdgeInsets.only(top: 16),
     child: Column(
@@ -374,6 +377,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
           maxLines: lines,
+          inputFormatters: inputFormatters,
           onChanged: money ? (_) => setState(() {}) : null,
           style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
           decoration: _inputDecoration(
@@ -503,8 +507,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                 _field(
                                   'رقم المستلم',
                                   entry.$2.phone,
-                                  limit: 20,
+                                  limit: 11,
                                   phone: true,
+                                  inputFormatters: AppRegex.phoneFormatters(),
                                 ),
                                 _field(
                                   'عنوان المستلم',

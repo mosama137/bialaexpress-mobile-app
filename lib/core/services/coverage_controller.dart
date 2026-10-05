@@ -152,6 +152,7 @@ class CoverageController extends ChangeNotifier {
   bool _foreground = true;
   bool _settingsPending = false;
   bool _openingSettings = false;
+  bool _retrying = false;
   bool _started = false;
   bool _automaticChecksEnabled = true;
   bool _disposed = false;
@@ -418,20 +419,54 @@ class CoverageController extends ChangeNotifier {
     if (_current(generation) && status != null) _set(status);
   }
 
+  /// Returns false only when required settings could not be opened.
+  Future<bool> retry() async {
+    final generation = _storage.sessionGeneration;
+    if (_retrying ||
+        _openingSettings ||
+        _pending != null ||
+        !_current(generation) ||
+        !_foreground ||
+        !_automaticChecksEnabled) {
+      return true;
+    }
+    _retrying = true;
+    try {
+      // Recheck policy and device state rather than acting on a stale warning.
+      final decision = await check(prompt: true);
+      if (!_current(generation) || !_foreground || !_automaticChecksEnabled) {
+        return true;
+      }
+      if (decision.status != CoverageStatus.locationOff &&
+          decision.status != CoverageStatus.deniedForever) {
+        return true;
+      }
+      final opened = await openSettings();
+      return !_current(generation) || opened;
+    } finally {
+      _retrying = false;
+    }
+  }
+
   Future<bool> openSettings() async {
-    if (_openingSettings || _pending != null || !isCustomer) return false;
-    if (_status == CoverageStatus.locationOff &&
-        !kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.iOS) {
+    final generation = _storage.sessionGeneration;
+    if (_openingSettings ||
+        _pending != null ||
+        !_current(generation) ||
+        !_foreground ||
+        !_automaticChecksEnabled) {
       return false;
     }
-    final generation = _storage.sessionGeneration;
     _openingSettings = true;
     _settingsPending = true;
     try {
-      final opened = await (_status == CoverageStatus.locationOff
-          ? _location.openLocationSettings()
-          : _location.openAppSettings());
+      // iOS exposes app settings, not a public deep link to the global GPS switch.
+      final opened =
+          await (_status == CoverageStatus.locationOff &&
+                  !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android
+              ? _location.openLocationSettings()
+              : _location.openAppSettings());
       if (!opened && _current(generation)) _settingsPending = false;
       return opened;
     } catch (_) {

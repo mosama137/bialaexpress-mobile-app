@@ -197,11 +197,10 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                 builder: (screenContext) => CoverageCheckScreen(
                   status: widget.controller.status,
                   ordering: _ordering,
-                  onRetry: () => widget.controller.check(prompt: true),
                   onContinue: _dismiss,
-                  onSettings: () async {
-                    final opened = await widget.controller.openSettings();
-                    if (!opened && screenContext.mounted) {
+                  onRetry: () async {
+                    final handled = await widget.controller.retry();
+                    if (!handled && screenContext.mounted && _eligible) {
                       AppSnackbar.error(
                         screenContext,
                         'تعذر فتح الإعدادات. افتح إعدادات الموقع للتطبيق يدوياً ثم أعد التحقق.',
