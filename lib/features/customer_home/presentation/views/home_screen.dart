@@ -163,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const SizedBox(height: 8),
-                        const CoverageBanner(),
+                        const CoverageBanner(showAvailable: false),
                         // 1. Carousel Section — hidden entirely when there are no
                         // ads, rather than showing an empty-state placeholder.
                         BlocBuilder<AdsCubit, List<Ad>>(

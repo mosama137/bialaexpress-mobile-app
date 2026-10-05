@@ -53,7 +53,11 @@ class UpdateRequiredScreen extends StatelessWidget {
                   const SizedBox(height: 24),
                   Text('يوجد تحديث جديد', style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 16),
-                  const Text('يرجى تحديث التطبيق إلى آخر إصدار للمتابعة.', textAlign: TextAlign.center),
+                  const Text(
+                    'نسخة جديدة لتجربة أفضل!\n'
+                    'حدّث التطبيق الآن للاستمتاع بأحدث التحسينات ومتابعة استخدام خدماتنا.',
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 24),
                   FilledButton(onPressed: () => _openStore(context), child: const Text('تحديث الآن')),
                 ],

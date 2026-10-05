@@ -1410,4 +1410,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('home hides available coverage but retains warnings', (
+    tester,
+  ) async {
+    await tester.runAsync(() => controller.check());
+    getIt.registerSingleton<CoverageController>(controller);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CoverageBanner(showAvailable: false)),
+      ),
+    );
+    expect(find.text(CoverageStatus.available.message), findsNothing);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: CoverageBanner())),
+    );
+    expect(find.text(CoverageStatus.available.message), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: CoverageBanner(showAvailable: false)),
+      ),
+    );
+    server.coverage = 'OUTSIDE_COVERAGE';
+    await tester.runAsync(() => controller.check());
+    await tester.pump();
+    expect(find.text(CoverageStatus.outside.message), findsOneWidget);
+    expect(find.text('إعادة التحقق'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

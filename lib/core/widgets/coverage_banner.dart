@@ -8,7 +8,9 @@ import 'app_snackbar.dart';
 
 /// Informational only: no route redirects and no blocking of existing orders.
 class CoverageBanner extends StatelessWidget {
-  const CoverageBanner({super.key});
+  const CoverageBanner({super.key, this.showAvailable = true});
+
+  final bool showAvailable;
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +20,9 @@ class CoverageBanner extends StatelessWidget {
       builder: (context, _) {
         if (!controller.isCustomer) return const SizedBox.shrink();
         final status = controller.status;
+        if (!showAvailable && status == CoverageStatus.available) {
+          return const SizedBox.shrink();
+        }
         final busy = status == CoverageStatus.checking;
         final allowed =
             status == CoverageStatus.available ||
