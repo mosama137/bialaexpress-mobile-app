@@ -5,10 +5,13 @@ first. It is the authoritative detailed guide for this customer/captain Flutter
 repository; [README.md](README.md) covers setup and contracts. The guide's focused
 September 30, 2026 handoff is separate from its older full source review.
 
-The worktree now includes source-only numbered internal shipments for customer
-and captain flows. See [API contract](../../deploy/internal-shipments.md). No
-API schema migration, feature activation or app publication has occurred. New
-creation is deliberately unavailable until the coordinated backend rollout.
+Numbered internal shipments for customer and captain flows are committed/pushed
+app source, not published binaries. The API and required schema were deployed on
+2026-10-05 at approximately 13:01 UTC; `INTERNAL_SHIPMENTS_ENABLED=false` keeps new
+creation disabled. Compatible mobile/admin app publication and distribution remain
+manual user actions, followed by separately approved coordinated activation; no
+release workflow is authorized here. See the canonical
+[API contract and rollout record](../../deploy/internal-shipments.md).
 Accepted internal orders retain their captain on logout and are recovered by the
 ordinary assignment read after login; clearing local auth is not order cancellation.
 

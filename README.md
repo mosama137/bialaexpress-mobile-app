@@ -265,12 +265,16 @@ Order status is `PENDING`, `IN_PROGRESS`, `IN_OFFICE`, `COMPLETED` or `CANCELLED
 rather than invented transitions. There are no persisted `ACCEPTED`, `PICKED_UP`
 or `ON_THE_WAY` statuses and no customer "received" confirmation endpoint.
 
-### New Internal Shipments (Source Only)
+### New Internal Shipments (App Source Only)
 
-This is mobile source implementation, **not** a deployed feature or published binary.
-See [`../../deploy/internal-shipments.md`](../../deploy/internal-shipments.md) for
-the backend contract and separate migration, compatibility and activation gates.
-The backend flag defaults to false; do not infer its live value from this source.
+The API and required schema were deployed on 2026-10-05 at approximately 13:01 UTC,
+with `INTERNAL_SHIPMENTS_ENABLED=false`: new creation remains disabled. The mobile
+and admin changes are committed/pushed source, **not published binaries**.
+Compatible app publication and distribution remain manual user actions, followed
+by separately approved coordinated activation; no release workflow is authorized
+here. See the canonical
+[`../../deploy/internal-shipments.md`](../../deploy/internal-shipments.md) for the
+backend contract, rollout record and remaining compatibility/activation gates.
 
 - `GET /client/shipping-vehicles` returns standard `data: {enabled, vehicleTypes}`. The form uses only distinct offered types with Arabic labels. Disabled/missing endpoints and empty catalogs block new internal creation; network failures have an explicit retry, never a legacy-payload fallback.
 - `POST /order/client` sends `{orderType:'SHIPPING', ShippingType:'INTERNAL', senderName, senderPhone, senderAddress, vehicleType, shipments, promoCode?, location?}`. Each child is `{receiverName, receiverPhone, receiverAddress, notes, collectedPrice}`; `notes` is the required description and collection is a decimal string. No `ShipmentType`, parent receiver or client delivery-price fields are sent.
