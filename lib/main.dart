@@ -14,12 +14,8 @@ Future<void> main() async {
   await dotenv.load(fileName: '.env');
   if (defaultTargetPlatform == TargetPlatform.android) {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
   }
+  // Info.plist keeps iPhones portrait-only and permits iPad rotation/multitasking.
 
   // Firebase project setup is local/offline-safe, but guard it anyway so a
   // flaky first launch can never keep the app stuck on a black screen.

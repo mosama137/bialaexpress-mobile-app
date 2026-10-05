@@ -78,103 +78,132 @@ class _CustomerServiceCardState extends State<CustomerServiceCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(
-              color: AppColors.background,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.support_agent_rounded,
-              color: AppColors.primaryDark,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'خدمة العملاء',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
+    final actions = !_hasError && _phone != null
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'واتساب',
+                onPressed: () => _openWhatsApp(_phone!),
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryDark,
+                    shape: BoxShape.circle,
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  child: SvgPicture.string(_whatsAppLogoSvg),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'اتصال',
+                onPressed: () => _call(_phone!),
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryGlow,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.call_rounded,
+                    color: AppColors.primaryDark,
+                    size: 18,
                   ),
                 ),
-                const SizedBox(height: 3),
-                if (_isLoading)
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
+              ),
+            ],
+          )
+        : null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            constraints.maxWidth <
+            200 + 120 * MediaQuery.textScalerOf(context).scale(14) / 14;
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16.0),
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: const BoxDecoration(
+                      color: AppColors.background,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
                       color: AppColors.primaryDark,
-                    ),
-                  )
-                else
-                  Text(
-                    _hasError ? 'تعذر تحميل رقم خدمة العملاء' : _phone!,
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: _hasError
-                          ? AppColors.error
-                          : AppColors.textPrimary,
+                      size: 20,
                     ),
                   ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'خدمة العملاء',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        if (_isLoading)
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primaryDark,
+                            ),
+                          )
+                        else
+                          Text(
+                            _hasError ? 'تعذر تحميل رقم خدمة العملاء' : _phone!,
+                            textDirection: _hasError ? null : TextDirection.ltr,
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: _hasError
+                                  ? AppColors.error
+                                  : AppColors.textPrimary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (!compact && actions != null) actions,
+                ],
+              ),
+              if (compact && actions != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: actions,
+                ),
               ],
-            ),
+            ],
           ),
-          if (!_hasError && _phone != null) ...[
-            InkWell(
-              onTap: () => _openWhatsApp(_phone!),
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryDark,
-                  shape: BoxShape.circle,
-                ),
-                padding: const EdgeInsets.all(8),
-                child: SvgPicture.string(_whatsAppLogoSvg),
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: () => _call(_phone!),
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryGlow,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.call_rounded,
-                  color: AppColors.primaryDark,
-                  size: 18,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

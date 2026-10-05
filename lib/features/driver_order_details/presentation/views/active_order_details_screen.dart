@@ -115,15 +115,20 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppBar(
+        toolbarHeight: 56 * MediaQuery.textScalerOf(context).scale(20) / 20,
         backgroundColor: AppColors.white,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => context.pop(),
         ),
         title: const Text(
           'تفاصيل الطلب',
+          maxLines: 2,
+          softWrap: true,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: 'Cairo',
             color: AppColors.textPrimary,
@@ -142,23 +147,17 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
               if (order == null) {
                 // Keep the scroll shell mounted if a refresh removes the order.
-                return Column(
-                  children: [
-                    Expanded(
-                      child: AppRefreshIndicator(
-                        onRefresh: () =>
-                            context.read<DriverSessionCubit>().refreshNow(),
-                        slivers: const [
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: Center(
-                              child: Text(
-                                'الطلب غير موجود',
-                                style: TextStyle(fontFamily: 'Cairo'),
-                              ),
-                            ),
-                          ),
-                        ],
+                return AppRefreshIndicator(
+                  onRefresh: () =>
+                      context.read<DriverSessionCubit>().refreshNow(),
+                  slivers: const [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Text(
+                          'الطلب غير موجود',
+                          style: TextStyle(fontFamily: 'Cairo'),
+                        ),
                       ),
                     ),
                   ],
@@ -186,353 +185,342 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               final hideInfoCardForSecondPage =
                   isActive && order.type == CaptainOrderType.shopping;
 
-              return Column(
-                children: [
-                  Expanded(
-                    child: AppRefreshIndicator(
-                      onRefresh: () =>
-                          context.read<DriverSessionCubit>().refreshNow(),
-                      slivers: [
-                        SliverList.list(
-                          children: [
-                            const SizedBox(height: 16),
+              return AppRefreshIndicator(
+                onRefresh: () =>
+                    context.read<DriverSessionCubit>().refreshNow(),
+                slivers: [
+                  SliverList.list(
+                    children: [
+                      const SizedBox(height: 16),
 
-                            if (showFullDetails && order.hasShipments)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: CaptainShipmentsCard(order: order),
+                      if (showFullDetails && order.hasShipments)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: CaptainShipmentsCard(order: order),
+                        ),
+
+                      // Shipping: type+route card, hidden until the captain accepts.
+                      if (showFullDetails &&
+                          !order.hasShipments &&
+                          order.type == CaptainOrderType.shipping) ...[
+                        _buildShippingTypeCard(order),
+                        const SizedBox(height: 16),
+                        _buildShippingInfoCard(order),
+                        const SizedBox(height: 16),
+                        _buildContactCard(order),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Shopping: receiver/sender contact surfaces immediately
+                      // after accept (not deferred to the completion page) so
+                      // the captain can call them while still collecting.
+                      if (isActive &&
+                          order.type == CaptainOrderType.shopping) ...[
+                        _buildContactCard(order),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Delivery Info — order id/cost/type/status always shown;
+                      // receiver identity only once accepted. Skipped for
+                      // in-progress shopping orders (repeated on the second
+                      // confirm-and-deliver page) and for accepted shipping
+                      // orders (already covered by the dedicated card above).
+                      if (!hideInfoCardForSecondPage &&
+                          !(showFullDetails &&
+                              order.type == CaptainOrderType.shipping)) ...[
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.inactive,
+                              width: 1,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              _buildInfoRow(
+                                'رقم الطلب',
+                                order.formattedOrderId,
                               ),
-
-                            // Shipping: type+route card, hidden until the captain accepts.
-                            if (showFullDetails &&
-                                !order.hasShipments &&
-                                order.type == CaptainOrderType.shipping) ...[
-                              _buildShippingTypeCard(order),
-                              const SizedBox(height: 16),
-                              _buildShippingInfoCard(order),
-                              const SizedBox(height: 16),
-                              _buildContactCard(order),
-                              const SizedBox(height: 16),
-                            ],
-
-                            // Shopping: receiver/sender contact surfaces immediately
-                            // after accept (not deferred to the completion page) so
-                            // the captain can call them while still collecting.
-                            if (isActive &&
-                                order.type == CaptainOrderType.shopping) ...[
-                              _buildContactCard(order),
-                              const SizedBox(height: 16),
-                            ],
-
-                            // Delivery Info — order id/cost/type/status always shown;
-                            // receiver identity only once accepted. Skipped for
-                            // in-progress shopping orders (repeated on the second
-                            // confirm-and-deliver page) and for accepted shipping
-                            // orders (already covered by the dedicated card above).
-                            if (!hideInfoCardForSecondPage &&
-                                !(showFullDetails &&
-                                    order.type ==
-                                        CaptainOrderType.shipping)) ...[
-                              Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: AppColors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppColors.inactive,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    _buildInfoRow(
-                                      'رقم الطلب',
-                                      order.formattedOrderId,
-                                    ),
-                                    const Divider(
-                                      height: 24,
-                                      color: AppColors.inactive,
-                                    ),
-                                    if (showFullDetails) ...[
-                                      _buildInfoRow(
-                                        'المكسب المتوقع',
-                                        '${order.deliveryCost.toStringAsFixed(2)} ج.م',
-                                        isHighlight: true,
-                                      ),
-                                      const Divider(
-                                        height: 24,
-                                        color: AppColors.inactive,
-                                      ),
-                                    ],
-                                    _buildInfoRow(
-                                      'نوع الطلب',
-                                      order.type == CaptainOrderType.shopping
-                                          ? 'طلبات الكشك'
-                                          : 'شحنة',
-                                    ),
-                                    if (order.hasShipments) ...[
-                                      _buildInfoRow(
-                                        'عدد الشحنات',
-                                        CaptainShipment.arabicNumber(
-                                          order.shipments.length,
-                                        ),
-                                      ),
-                                      _buildInfoRow(
-                                        'المركبة',
-                                        order.vehicleLabel,
-                                      ),
-                                    ],
-                                    const Divider(
-                                      height: 24,
-                                      color: AppColors.inactive,
-                                    ),
-                                    _buildInfoRow(
-                                      'حالة الطلب',
-                                      order.isInProgress
-                                          ? 'قيد التوصيل'
-                                          : 'قيد الانتظار',
-                                    ),
-                                    if (showFullDetails) ...[
-                                      if (_hasValue(order.senderName)) ...[
-                                        const Divider(
-                                          height: 24,
-                                          color: AppColors.inactive,
-                                        ),
-                                        _buildInfoRow(
-                                          'اسم الراسل',
-                                          order.senderName!,
-                                        ),
-                                      ],
-                                      if (_hasValue(order.senderPhone)) ...[
-                                        const Divider(
-                                          height: 24,
-                                          color: AppColors.inactive,
-                                        ),
-                                        _buildInfoRow(
-                                          'رقم هاتف الراسل',
-                                          order.senderPhone!,
-                                          isLtr: true,
-                                          callPhoneNumber: order.senderPhone!,
-                                        ),
-                                      ],
-                                      if (_hasValue(order.receiverName)) ...[
-                                        const Divider(
-                                          height: 24,
-                                          color: AppColors.inactive,
-                                        ),
-                                        _buildInfoRow(
-                                          'اسم المستلم',
-                                          order.receiverName,
-                                        ),
-                                      ],
-                                      if (_hasValue(order.receiverPhone)) ...[
-                                        const Divider(
-                                          height: 24,
-                                          color: AppColors.inactive,
-                                        ),
-                                        _buildInfoRow(
-                                          'رقم هاتف المستلم',
-                                          order.receiverPhone,
-                                          isLtr: true,
-                                          callPhoneNumber: order.receiverPhone,
-                                        ),
-                                      ],
-                                      if (_hasValue(order.notes)) ...[
-                                        const Divider(
-                                          height: 24,
-                                          color: AppColors.inactive,
-                                        ),
-                                        _buildInfoRow(
-                                          'ملاحظات',
-                                          order.notes!,
-                                          fullWidth: true,
-                                        ),
-                                      ],
-                                    ],
-                                  ],
-                                ),
+                              const Divider(
+                                height: 24,
+                                color: AppColors.inactive,
                               ),
-                            ],
-
-                            // Notes are otherwise deferred to the second
-                            // confirm-and-deliver page along with the rest of
-                            // the info card — but a client's handling
-                            // instructions need to be visible immediately after
-                            // accept, not just once every shop is collected.
-                            if (hideInfoCardForSecondPage &&
-                                _hasValue(order.notes)) ...[
-                              Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                              if (showFullDetails) ...[
+                                _buildInfoRow(
+                                  'المكسب المتوقع',
+                                  '${order.deliveryCost.toStringAsFixed(2)} ج.م',
+                                  isHighlight: true,
                                 ),
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: AppColors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppColors.inactive,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: _buildInfoRow(
-                                  'ملاحظات',
-                                  order.notes!,
-                                  fullWidth: true,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-
-                            if (showFullDetails) ...[
-                              if (order.type == CaptainOrderType.shopping &&
-                                  order.shoppingDetails != null) ...[
-                                const SizedBox(height: 16),
-                                _buildShoppingDetails(
-                                  order,
-                                  order.shoppingDetails!,
-                                  showConfirmButtons: isActive,
+                                const Divider(
+                                  height: 24,
+                                  color: AppColors.inactive,
                                 ),
                               ],
-                            ] else
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 16),
-                                child: Padding(
-                                  padding: EdgeInsets.only(top: 16),
-                                  child: Text(
-                                    'باقي تفاصيل الطلب (العنوان، بيانات المستلم، والمتاجر/الشحنة) تظهر بعد قبول الطلب',
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 13,
-                                      color: AppColors.textSecondary,
-                                    ),
+                              _buildInfoRow(
+                                'نوع الطلب',
+                                order.type == CaptainOrderType.shopping
+                                    ? 'طلبات الكشك'
+                                    : 'شحنة',
+                              ),
+                              if (order.hasShipments) ...[
+                                _buildInfoRow(
+                                  'عدد الشحنات',
+                                  CaptainShipment.arabicNumber(
+                                    order.shipments.length,
                                   ),
                                 ),
+                                _buildInfoRow('المركبة', order.vehicleLabel),
+                              ],
+                              const Divider(
+                                height: 24,
+                                color: AppColors.inactive,
                               ),
-
-                            const SizedBox(height: 16),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Bottom Action Area
-                  if (isOffer || (isActive && !order.hasShipments))
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.black.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, -4),
-                          ),
-                        ],
-                      ),
-                      child: SafeArea(
-                        child: isOffer
-                            ? Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton(
-                                      onPressed: isAccepting
-                                          ? null
-                                          : () {
-                                              context
-                                                  .read<DriverSessionCubit>()
-                                                  .declineCurrentOffer();
-                                              context.pop();
-                                            },
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 16,
-                                        ),
-                                        side: const BorderSide(
-                                          color: AppColors.olive,
-                                          width: 1,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        'رفض',
-                                        style: TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 16,
-                                          color: AppColors.olive,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
+                              _buildInfoRow(
+                                'حالة الطلب',
+                                order.isInProgress
+                                    ? 'قيد التوصيل'
+                                    : 'قيد الانتظار',
+                              ),
+                              if (showFullDetails) ...[
+                                if (_hasValue(order.senderName)) ...[
+                                  const Divider(
+                                    height: 24,
+                                    color: AppColors.inactive,
                                   ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: ElevatedButton(
-                                      onPressed: isAccepting
-                                          ? null
-                                          // Stay on this page after accepting — it re-renders
-                                          // with the full accepted-order view automatically.
-                                          : () {
-                                              // A re-offered order (e.g. reassigned back to
-                                              // this captain) reuses the same id — clear any
-                                              // shop-collected marks from the previous accept
-                                              // cycle so collection starts fresh.
-                                              _collectedShopsStore.clear(
-                                                int.tryParse(orderId) ?? 0,
-                                              );
-                                              setState(() {
-                                                _collectedShops.clear();
-                                                _confirmingShops.clear();
-                                              });
-                                              context
-                                                  .read<DriverSessionCubit>()
-                                                  .acceptCurrentOffer();
-                                            },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppColors.primary,
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 16,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                      ),
-                                      child: isAccepting
-                                          ? const SizedBox(
-                                              height: 20,
-                                              width: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: AppColors.white,
-                                              ),
-                                            )
-                                          : const Text(
-                                              'قبول الطلب',
-                                              style: TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.white,
-                                              ),
-                                            ),
-                                    ),
+                                  _buildInfoRow(
+                                    'اسم الراسل',
+                                    order.senderName!,
                                   ),
                                 ],
-                              )
-                            : _buildActiveOrderButton(context, order),
-                      ),
-                    ),
+                                if (_hasValue(order.senderPhone)) ...[
+                                  const Divider(
+                                    height: 24,
+                                    color: AppColors.inactive,
+                                  ),
+                                  _buildInfoRow(
+                                    'رقم هاتف الراسل',
+                                    order.senderPhone!,
+                                    isLtr: true,
+                                    callPhoneNumber: order.senderPhone!,
+                                  ),
+                                ],
+                                if (_hasValue(order.receiverName)) ...[
+                                  const Divider(
+                                    height: 24,
+                                    color: AppColors.inactive,
+                                  ),
+                                  _buildInfoRow(
+                                    'اسم المستلم',
+                                    order.receiverName,
+                                  ),
+                                ],
+                                if (_hasValue(order.receiverPhone)) ...[
+                                  const Divider(
+                                    height: 24,
+                                    color: AppColors.inactive,
+                                  ),
+                                  _buildInfoRow(
+                                    'رقم هاتف المستلم',
+                                    order.receiverPhone,
+                                    isLtr: true,
+                                    callPhoneNumber: order.receiverPhone,
+                                  ),
+                                ],
+                                if (_hasValue(order.notes)) ...[
+                                  const Divider(
+                                    height: 24,
+                                    color: AppColors.inactive,
+                                  ),
+                                  _buildInfoRow(
+                                    'ملاحظات',
+                                    order.notes!,
+                                    fullWidth: true,
+                                  ),
+                                ],
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // Notes are otherwise deferred to the second
+                      // confirm-and-deliver page along with the rest of
+                      // the info card — but a client's handling
+                      // instructions need to be visible immediately after
+                      // accept, not just once every shop is collected.
+                      if (hideInfoCardForSecondPage &&
+                          _hasValue(order.notes)) ...[
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.inactive,
+                              width: 1,
+                            ),
+                          ),
+                          child: _buildInfoRow(
+                            'ملاحظات',
+                            order.notes!,
+                            fullWidth: true,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+
+                      if (showFullDetails) ...[
+                        if (order.type == CaptainOrderType.shopping &&
+                            order.shoppingDetails != null) ...[
+                          const SizedBox(height: 16),
+                          _buildShoppingDetails(
+                            order,
+                            order.shoppingDetails!,
+                            showConfirmButtons: isActive,
+                          ),
+                        ],
+                      ] else
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 16),
+                            child: Text(
+                              'باقي تفاصيل الطلب (العنوان، بيانات المستلم، والمتاجر/الشحنة) تظهر بعد قبول الطلب',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      const SizedBox(height: 16),
+
+                      // Keep actions in the scroll flow on short/large-text screens.
+                      if (isOffer || (isActive && !order.hasShipments))
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: AppColors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.black.withValues(alpha: 0.05),
+                                blurRadius: 10,
+                                offset: const Offset(0, -4),
+                              ),
+                            ],
+                          ),
+                          child: SafeArea(
+                            top: false,
+                            child: isOffer
+                                ? Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: isAccepting
+                                              ? null
+                                              : () {
+                                                  context
+                                                      .read<
+                                                        DriverSessionCubit
+                                                      >()
+                                                      .declineCurrentOffer();
+                                                  context.pop();
+                                                },
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 16,
+                                            ),
+                                            side: const BorderSide(
+                                              color: AppColors.olive,
+                                              width: 1,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'رفض',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 16,
+                                              color: AppColors.textSecondary,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: isAccepting
+                                              ? null
+                                              // Stay on this page after accepting — it re-renders
+                                              // with the full accepted-order view automatically.
+                                              : () {
+                                                  // A re-offered order (e.g. reassigned back to
+                                                  // this captain) reuses the same id — clear any
+                                                  // shop-collected marks from the previous accept
+                                                  // cycle so collection starts fresh.
+                                                  _collectedShopsStore.clear(
+                                                    int.tryParse(orderId) ?? 0,
+                                                  );
+                                                  setState(() {
+                                                    _collectedShops.clear();
+                                                    _confirmingShops.clear();
+                                                  });
+                                                  context
+                                                      .read<
+                                                        DriverSessionCubit
+                                                      >()
+                                                      .acceptCurrentOffer();
+                                                },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: AppColors.primary,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 16,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          child: isAccepting
+                                              ? const SizedBox(
+                                                  height: 20,
+                                                  width: 20,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: AppColors
+                                                            .primaryDeep,
+                                                      ),
+                                                )
+                                              : const Text(
+                                                  'قبول الطلب',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Cairo',
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: AppColors.primaryDeep,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : _buildActiveOrderButton(context, order),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               );
             },
@@ -574,7 +562,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                 width: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.white,
+                  color: AppColors.primaryDeep,
                 ),
               )
             : Text(
@@ -585,7 +573,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                   fontFamily: 'Cairo',
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.white,
+                  color: AppColors.primaryDeep,
                 ),
               ),
       );
@@ -609,7 +597,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
           fontFamily: 'Cairo',
           fontSize: 16,
           fontWeight: FontWeight.bold,
-          color: AppColors.white,
+          color: AppColors.primaryDeep,
         ),
       ),
     );
@@ -675,22 +663,26 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                     ),
                   ),
                 ),
-                if (showConfirmButtons) _buildShopConfirmButton(order, shop),
               ],
             ),
+            if (showConfirmButtons) ...[
+              const SizedBox(height: 8),
+              _buildShopConfirmButton(order, shop),
+            ],
             for (final item in shop.items)
               Padding(
-                padding: const EdgeInsets.only(top: 6, right: 32),
-                child: Row(
+                padding: const EdgeInsetsDirectional.only(top: 6, start: 32),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 12,
+                  runSpacing: 4,
                   children: [
-                    Expanded(
-                      child: Text(
-                        item.itemName,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                        ),
+                    Text(
+                      item.itemName,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                     Text(
@@ -717,7 +709,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   ) {
     if (_collectedShops.contains(shop.shopSequence)) {
       return const Chip(
-        avatar: Icon(Icons.check_circle, color: AppColors.primary, size: 18),
+        avatar: Icon(Icons.check_circle, color: AppColors.primaryDark, size: 18),
         label: Text(
           'تم التجميع',
           style: TextStyle(
@@ -737,9 +729,8 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
       onPressed: isConfirming ? null : () => _confirmShop(order.id, shop),
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.primary,
-        minimumSize: const Size(0, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       child: isConfirming
@@ -748,7 +739,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               width: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.white,
+                color: AppColors.primaryDeep,
               ),
             )
           : const Text(
@@ -757,7 +748,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                 fontFamily: 'Cairo',
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: AppColors.white,
+                color: AppColors.primaryDeep,
               ),
             ),
     );
@@ -950,103 +941,74 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     String? callPhoneNumber,
     bool fullWidth = false,
   }) {
-    // Long free-text (notes) squeezed next to its label wraps into a narrow
-    // one-word-per-line column — stack label above value across the full
-    // card width instead.
-    if (fullWidth) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 14,
-                color: AppColors.textSecondary,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            fullWidth ||
+            constraints.maxWidth < 420 ||
+            MediaQuery.textScalerOf(context).scale(14) > 20;
+        final label = Text(
+          title,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 14,
+            color: AppColors.textSecondary,
+          ),
+        );
+        final content = Row(
+          children: [
+            Expanded(
+              child: Text(
+                value,
+                textAlign: stacked ? TextAlign.start : TextAlign.left,
+                textDirection: isLtr || (fullWidth && !_looksArabic(value))
+                    ? TextDirection.ltr
+                    : TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: isHighlight ? 18 : 14,
+                  fontWeight: FontWeight.bold,
+                  color: isHighlight
+                      ? AppColors.primaryDark
+                      : AppColors.textPrimary,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            textDirection: _looksArabic(value)
-                ? TextDirection.rtl
-                : TextDirection.ltr,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      );
-    }
-    // Minimum height so short rows line up the same, but long values (notes)
-    // can still wrap and grow the row instead of overflowing.
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 32),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Flexible(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.left,
-                    textDirection: isLtr
-                        ? TextDirection.ltr
-                        : TextDirection.rtl,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: isHighlight ? 18 : 14,
-                      fontWeight: FontWeight.bold,
-                      color: isHighlight
-                          ? AppColors.primary
-                          : AppColors.textPrimary,
-                    ),
-                  ),
+            if (callPhoneNumber != null) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'اتصال',
+                onPressed: () => _call(callPhoneNumber),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.primaryGlow,
                 ),
-                if (callPhoneNumber != null) ...[
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () => _call(callPhoneNumber),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryGlow,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.call_rounded,
-                        color: AppColors.primaryDark,
-                        size: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+                icon: const Icon(
+                  Icons.call_rounded,
+                  color: AppColors.primaryDark,
+                  size: 20,
+                ),
+              ),
+            ],
+          ],
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [label, const SizedBox(height: 6), content],
+          );
+        }
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Row(
+            children: [
+              Flexible(child: label),
+              const SizedBox(width: 12),
+              Expanded(child: content),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

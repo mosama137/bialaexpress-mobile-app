@@ -126,7 +126,7 @@ class CaptainShipmentsCard extends StatelessWidget {
               const SizedBox(height: 8),
               LinearProgressIndicator(
                 value: order.deliveredShipmentCount / order.shipments.length,
-                color: AppColors.primary,
+                color: AppColors.primaryDark,
                 backgroundColor: AppColors.primaryGlow,
               ),
             ],
@@ -158,7 +158,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                     onPressed: busy ? null : () => _confirm(context, shipment),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.white,
+                      foregroundColor: AppColors.primaryDeep,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 14,

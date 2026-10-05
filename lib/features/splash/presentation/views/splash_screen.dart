@@ -79,103 +79,127 @@ class _SplashScreenState extends State<SplashScreen>
           ),
           // Main Content
           SafeArea(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const SizedBox(height: 50),
-                // Center Logo and Typography
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Logo Area
-                    Transform.rotate(
-                      angle: 3 * pi / 180, // Rotate 3 degrees
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withAlpha(
-                                76,
-                              ), // 30% opacity
-                              offset: const Offset(0, 8),
-                              blurRadius: 24,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const SizedBox(height: 50),
+                            // Center Logo and Typography
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Logo Area
+                                Transform.rotate(
+                                  angle: 3 * pi / 180, // Rotate 3 degrees
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(24),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: AppColors.primary.withAlpha(
+                                            76,
+                                          ), // 30% opacity
+                                          offset: const Offset(0, 8),
+                                          blurRadius: 24,
+                                        ),
+                                      ],
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(24),
+                                      child: Image.asset(
+                                        'assets/images/logo.png',
+                                        width: 96,
+                                        height: 96,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 32),
+                                // Heading Text
+                                const Text(
+                                  'ع السريع بيلا',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 57,
+                                    color: AppColors.brand,
+                                    letterSpacing: -1.425,
+                                    height: 1.1,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                // Subtitle
+                                const Text(
+                                  'الوجهة المستقبلية',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 22,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            // Loading dots at the bottom
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 64.0),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(3, (index) {
+                                  return AnimatedBuilder(
+                                    animation: _dotController,
+                                    builder: (context, child) {
+                                      // Create a wave effect using sine wave delayed by index
+                                      final double delay = index * 0.4;
+                                      final double value =
+                                          (sin(
+                                                (_dotController.value *
+                                                        2 *
+                                                        pi) -
+                                                    (delay * pi),
+                                              ) +
+                                              1) /
+                                          2;
+                                      final double opacity =
+                                          0.3 + (0.7 * value);
+                                      return Container(
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary.withAlpha(
+                                            (opacity * 255).round(),
+                                          ),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      );
+                                    },
+                                  );
+                                }),
+                              ),
                             ),
                           ],
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
-                          child: Image.asset(
-                            'assets/images/logo.png',
-                            width: 96,
-                            height: 96,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
                       ),
                     ),
-                    const SizedBox(height: 32),
-                    // Heading Text
-                    const Text(
-                      'ع السريع بيلا',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.bold,
-                        fontSize: 57,
-                        color: AppColors.brand,
-                        letterSpacing: -1.425,
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Subtitle
-                    const Text(
-                      'الوجهة المستقبلية',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w500,
-                        fontSize: 22,
-                        color: AppColors.primaryMuted,
-                      ),
-                    ),
-                  ],
-                ),
-                // Loading dots at the bottom
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 64.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(3, (index) {
-                      return AnimatedBuilder(
-                        animation: _dotController,
-                        builder: (context, child) {
-                          // Create a wave effect using sine wave delayed by index
-                          final double delay = index * 0.4;
-                          final double value =
-                              (sin(
-                                    (_dotController.value * 2 * pi) -
-                                        (delay * pi),
-                                  ) +
-                                  1) /
-                              2;
-                          final double opacity = 0.3 + (0.7 * value);
-                          return Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withAlpha(
-                                (opacity * 255).round(),
-                              ),
-                              shape: BoxShape.circle,
-                            ),
-                          );
-                        },
-                      );
-                    }),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ],

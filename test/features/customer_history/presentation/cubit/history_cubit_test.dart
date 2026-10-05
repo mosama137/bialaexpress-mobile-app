@@ -175,9 +175,7 @@ void main() {
         expect: () => [
           switch (result) {
             Success(data: final summaries) => HistorySuccess(
-              summaries
-                  .map((s) => s.toHistoryOrder().copyWith(details: null))
-                  .toList(),
+              summaries.map((s) => s.toHistoryOrder()).toList(),
             ),
             Failure(message: final message) => HistoryError(message),
           },
@@ -214,7 +212,7 @@ void main() {
         HistoryLoading(),
         const HistoryError('first request failed'),
         HistoryLoading(),
-        HistorySuccess([_summary(2).toHistoryOrder().copyWith(details: null)]),
+        HistorySuccess([_summary(2).toHistoryOrder()]),
       ],
       verify: (_) =>
           verify(() => listOrders.call(page: 1, limit: 20)).called(1),
@@ -226,7 +224,7 @@ void main() {
     ]) {
       final fresh = List.generate(20, (index) => _summary(101 + index));
       final freshState = HistorySuccess(
-        fresh.map((s) => s.toHistoryOrder().copyWith(details: null)).toList(),
+        fresh.map((s) => s.toHistoryOrder()).toList(),
         hasMore: true,
       );
       blocTest<HistoryCubit, HistoryState>(
@@ -270,7 +268,7 @@ void main() {
           freshState.copyWith(isLoadingMore: true),
           HistorySuccess([
             ...freshState.orders,
-            _summary(121).toHistoryOrder().copyWith(details: null),
+            _summary(121).toHistoryOrder(),
           ]),
         ],
       );

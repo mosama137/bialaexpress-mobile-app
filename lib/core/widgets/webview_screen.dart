@@ -35,11 +35,37 @@ class _WebViewScreenState extends State<WebViewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const titleStyle = TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textPrimary,
+    );
+    final media = MediaQuery.of(context);
+    final titlePainter =
+        TextPainter(
+          text: TextSpan(text: widget.title, style: titleStyle),
+          textDirection: TextDirection.rtl,
+          textScaler: media.textScaler,
+          maxLines: 2,
+          ellipsis: '…',
+        )..layout(
+          maxWidth: (media.size.width - media.padding.horizontal - 144).clamp(
+            1.0,
+            double.infinity,
+          ),
+        );
+    final toolbarHeight = (titlePainter.height + 16).clamp(
+      kToolbarHeight,
+      double.infinity,
+    );
+    titlePainter.dispose();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: AppColors.white,
         appBar: AppBar(
+          toolbarHeight: toolbarHeight,
           backgroundColor: AppColors.white,
           elevation: 0,
           scrolledUnderElevation: 0,
@@ -51,13 +77,14 @@ class _WebViewScreenState extends State<WebViewScreen> {
             ),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: Text(
-            widget.title,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+          title: MediaQuery(
+            data: media,
+            child: Text(
+              widget.title,
+              softWrap: true,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: titleStyle,
             ),
           ),
         ),

@@ -80,7 +80,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.bold,
                         fontSize: 24,
-                        color: AppColors.brand,
+                        color: AppColors.primaryDark,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -108,7 +108,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                                 width: 20,
                                 height: 20,
                                 child: AppLoadingIndicator(
-                                  color: AppColors.white,
+                                  color: AppColors.primaryDeep,
                                   size: 20,
                                   strokeWidth: 2,
                                 ),
@@ -118,7 +118,7 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
                                 style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.white,
+                                  color: AppColors.primaryDeep,
                                 ),
                               ),
                       ),

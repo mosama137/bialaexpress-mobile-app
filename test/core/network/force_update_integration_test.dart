@@ -8,12 +8,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:package_info_plus_platform_interface/package_info_data.dart';
+import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 import 'package:tawseel/app.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/maintenance_notifier.dart';
 import 'package:tawseel/core/network/update_required_notifier.dart';
 import 'package:tawseel/core/router/app_router.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
 import 'package:tawseel/core/widgets/update_required_screen.dart';
@@ -24,6 +27,19 @@ class _TokenStorage extends Mock implements TokenStorage {}
 class _StorageService extends Mock implements StorageService {}
 
 class _DriverSession extends Mock implements DriverSessionCubit {}
+
+class _Coverage extends Mock implements CoverageController {}
+
+class _PackageReader extends PackageInfoPlatform {
+  @override
+  Future<PackageInfoData> getAll({String? baseUrl}) async => PackageInfoData(
+    appName: 'Test',
+    packageName: 'test.mobile',
+    version: '2.3.4',
+    buildNumber: '87',
+    buildSignature: '',
+  );
+}
 
 class _NoNetwork extends HttpOverrides {
   @override
@@ -77,8 +93,11 @@ void main() {
   late _Adapter adapter;
   late ApiClient client;
   HttpOverrides? previousHttpOverrides;
+  late PackageInfoPlatform previousPackageReader;
 
   setUp(() {
+    previousPackageReader = PackageInfoPlatform.instance;
+    PackageInfoPlatform.instance = _PackageReader();
     previousHttpOverrides = HttpOverrides.current;
     HttpOverrides.global = _NoNetwork();
     // In-memory configuration only; never load the application's .env asset.
@@ -100,12 +119,19 @@ void main() {
     when(() => storage.isOnboardingCompleted()).thenReturn(true);
     getIt.registerSingleton<StorageService>(storage);
     getIt.registerSingleton<DriverSessionCubit>(driver);
+    final coverage = _Coverage();
+    when(() => coverage.isCustomer).thenReturn(false);
+    when(() => coverage.status).thenReturn(CoverageStatus.idle);
+    getIt.registerSingleton<CoverageController>(coverage);
     adapter = _Adapter();
-    client = ApiClient(tokens, storage)..dio.httpClientAdapter = adapter;
+    client = ApiClient(tokens, storage);
+    client.dio.httpClientAdapter = adapter;
+    client.sessionDio.httpClientAdapter = adapter;
     getIt.registerSingleton<ApiClient>(client);
   });
 
   tearDown(() async {
+    PackageInfoPlatform.instance = previousPackageReader;
     client.dispose();
     client.dio.close(force: true);
     await getIt.reset();
@@ -266,6 +292,10 @@ void main() {
       expect(request.queryParameters, isEmpty);
       expect(request.headers['Authorization'], isNull);
       expect(request.headers['x-app-token'], 'test-build');
+      expect(request.headers['x-app-kind'], 'mobile');
+      expect(request.headers['x-app-platform'], 'android');
+      expect(request.headers['x-app-version'], '2.3.4');
+      expect(request.headers['x-app-build'], '87');
       expect(updateRequiredNotifier.value, isFalse);
       expectNoSessionSideEffects();
     },

@@ -30,3 +30,11 @@ Color orderStatusColorForLabel(String status, {bool fallbackIsActive = false}) {
 
 Color orderStatusColor(HistoryOrder order) =>
     orderStatusColorForLabel(order.status, fallbackIsActive: order.isActive);
+
+/// Readable labels without changing the existing status fills or accents.
+Color statusLabelColor(Color accent) => switch (accent) {
+  AppColors.primary || AppColors.success => AppColors.primaryDark,
+  AppColors.warning || AppColors.busy => AppColors.textSecondary,
+  AppColors.error => AppColors.errorDark,
+  _ => accent,
+};

@@ -85,7 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 Container(
                   constraints: const BoxConstraints(minHeight: 56),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 250),
                     opacity: _currentIndex < _pages.length - 1 ? 1 : 0,
@@ -94,6 +94,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           ? _onSkip
                           : null,
                       style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
                         foregroundColor: AppColors.textSecondary,
                         backgroundColor: AppColors.surface,
                         shape: RoundedRectangleBorder(

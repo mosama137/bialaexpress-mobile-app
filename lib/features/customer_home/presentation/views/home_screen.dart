@@ -131,115 +131,105 @@ class _HomeScreenState extends State<HomeScreen>
               ),
           ],
         ),
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'الرئيسية',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: AppRefreshIndicator(
-                onRefresh: () async {
-                  await Future.wait([
-                    context.read<HomeCubit>().loadRecentActivities(),
-                    context.read<AdsCubit>().reload(),
-                  ]);
-                },
-                padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 8),
-                        const CoverageBanner(showAvailable: false),
-                        // 1. Carousel Section — hidden entirely when there are no
-                        // ads, rather than showing an empty-state placeholder.
-                        BlocBuilder<AdsCubit, List<Ad>>(
-                          builder: (context, ads) {
-                            if (ads.isEmpty) return const SizedBox.shrink();
-                            return Column(
-                              children: [
-                                _buildCarouselSection(ads),
-                                const SizedBox(height: 24),
-                              ],
-                            );
-                          },
-                        ),
-
-                        // 2. Action Cards Section
-                        _buildActionCardsSection(context),
-                        const SizedBox(height: 28),
-
-                        // 3. Recent Activity Section Header
-                        const Text(
-                          'نشاطك الأخير',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        // 5. Recent Activity List
-                        BlocBuilder<HomeCubit, HomeState>(
-                          builder: (context, state) {
-                            // HomeState has no explicit loading state — the
-                            // fetch is in flight for as long as it's still
-                            // HomeInitial — so without this check, a slow first
-                            // load showed "no recent activity" while it was
-                            // actually still loading, indistinguishable from a
-                            // genuinely empty result.
-                            if (state is HomeInitial || !minimumDelayElapsed) {
-                              return const _RecentActivitySkeleton();
-                            }
-                            if (state is! HomeLoaded ||
-                                state.activities.isEmpty) {
-                              return const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 32.0),
-                                  child: Text(
-                                    'لا توجد أنشطة مؤخراً',
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
-                            return ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: state.activities.length,
-                              separatorBuilder: (context, index) =>
-                                  const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                return _buildActivityCard(
-                                  context,
-                                  state.activities[index],
-                                );
-                              },
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 24),
-                      ],
+        child: AppRefreshIndicator(
+          onRefresh: () async {
+            await Future.wait([
+              context.read<HomeCubit>().loadRecentActivities(),
+              context.read<AdsCubit>().reload(),
+            ]);
+          },
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 16),
+                    child: Text(
+                      'الرئيسية',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  const CoverageBanner(showAvailable: false),
+                  // 1. Carousel Section — hidden entirely when there are no
+                  // ads, rather than showing an empty-state placeholder.
+                  BlocBuilder<AdsCubit, List<Ad>>(
+                    builder: (context, ads) {
+                      if (ads.isEmpty) return const SizedBox.shrink();
+                      return Column(
+                        children: [
+                          _buildCarouselSection(ads),
+                          const SizedBox(height: 24),
+                        ],
+                      );
+                    },
+                  ),
+
+                  // 2. Action Cards Section
+                  _buildActionCardsSection(context),
+                  const SizedBox(height: 28),
+
+                  // 3. Recent Activity Section Header
+                  const Text(
+                    'نشاطك الأخير',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // 5. Recent Activity List
+                  BlocBuilder<HomeCubit, HomeState>(
+                    builder: (context, state) {
+                      // HomeState has no explicit loading state — the
+                      // fetch is in flight for as long as it's still
+                      // HomeInitial — so without this check, a slow first
+                      // load showed "no recent activity" while it was
+                      // actually still loading, indistinguishable from a
+                      // genuinely empty result.
+                      if (state is HomeInitial || !minimumDelayElapsed) {
+                        return const _RecentActivitySkeleton();
+                      }
+                      if (state is! HomeLoaded || state.activities.isEmpty) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(vertical: 32.0),
+                            child: Text(
+                              'لا توجد أنشطة مؤخراً',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      return ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: state.activities.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          return _buildActivityCard(
+                            context,
+                            state.activities[index],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
@@ -268,7 +258,7 @@ class _HomeScreenState extends State<HomeScreen>
                 final adIndex = index % ads.length;
                 return CachedNetworkImage(
                   imageUrl: ads[adIndex].imgUrl,
-                  fit: BoxFit.fill,
+                  fit: BoxFit.contain,
                   width: double.infinity,
                   height: double.infinity,
                   errorWidget: (context, url, error) => const SizedBox.shrink(),
@@ -279,8 +269,9 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         const SizedBox(height: 12),
         // Dots Indicator
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          runSpacing: 8,
           children: List.generate(ads.length, (index) {
             final isActive = index == _currentCarouselIndex;
             return AnimatedContainer(
@@ -300,34 +291,37 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildActionCardsSection(BuildContext context) {
-    return Row(
-      children: [
-        // Right Action: شحن
-        Expanded(
-          child: _buildActionCard(
-            key: _shippingCardKey,
-            title: 'شحن',
-            subtitle: 'خاص بالمتاجر الالكترونية',
-            icon: Icons.local_shipping_outlined,
-            onTap: () {
-              context.push('/customer/shipping_type');
-            },
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Right Action: شحن
+          Expanded(
+            child: _buildActionCard(
+              key: _shippingCardKey,
+              title: 'شحن',
+              subtitle: 'خاص بالمتاجر الالكترونية',
+              icon: Icons.local_shipping_outlined,
+              onTap: () {
+                context.push('/customer/shipping_type');
+              },
+            ),
           ),
-        ),
-        const SizedBox(width: 16),
-        // Left Action: تسوق
-        Expanded(
-          child: _buildActionCard(
-            key: _shopCardKey,
-            title: 'تسوق',
-            subtitle: 'تقدر تتسوق من اكتر من مكان',
-            icon: Icons.storefront_outlined,
-            onTap: () {
-              context.push('/customer/shop');
-            },
+          const SizedBox(width: 16),
+          // Left Action: تسوق
+          Expanded(
+            child: _buildActionCard(
+              key: _shopCardKey,
+              title: 'تسوق',
+              subtitle: 'تقدر تتسوق من اكتر من مكان',
+              icon: Icons.storefront_outlined,
+              onTap: () {
+                context.push('/customer/shop');
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -343,7 +337,8 @@ class _HomeScreenState extends State<HomeScreen>
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        height: 165,
+        constraints: const BoxConstraints(minHeight: 165),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(20),
@@ -382,8 +377,6 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Text(
                   subtitle,
                   textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 11,
@@ -453,7 +446,6 @@ class _HomeScreenState extends State<HomeScreen>
                           children: [
                             Text(
                               '${isShipping ? 'طلب شحن' : 'طلب تسوق'} ${activity.displayLabel}',
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 15,
@@ -462,7 +454,9 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -478,12 +472,11 @@ class _HomeScreenState extends State<HomeScreen>
                                     style: TextStyle(
                                       fontFamily: 'Cairo',
                                       fontSize: 11,
-                                      color: statusColor,
+                                      color: statusLabelColor(statusColor),
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 Text(
                                   activity.date,
                                   style: const TextStyle(
@@ -494,17 +487,17 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '${activity.totalPrice.toStringAsFixed(hasShipments ? 2 : 0)} ج.م',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
                           ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${activity.totalPrice.toStringAsFixed(hasShipments ? 2 : 0)} ج.م',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryDark,
                         ),
                       ),
                     ],

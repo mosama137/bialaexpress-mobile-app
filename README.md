@@ -9,6 +9,10 @@ checked-out implementation, not a certification of a shipped binary or store
 approval. See [the existing agent guide](tawseel_client_driver_app_agents.md)
 for engineering context and review precautions.
 
+The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) adds the
+complete route/widget checklist, responsive and accessibility fixes, 604 passing
+automated tests, and explicit native-build/device-verification limits.
+
 ## Project Map
 
 | Path | Responsibility |
@@ -50,7 +54,7 @@ source change in the developer checkout, not just a different `.env`.
 | Dart | `^3.11.5` |
 | Flutter | Both release workflows select stable `3.41.9`; do not assume arbitrary latest stable |
 | Android | `com.express.biala`, Java/Kotlin target 17; min/compile/target SDK values come from Flutter's Gradle configuration |
-| iOS | `com.express.biala`, deployment target 15.0; Runner targets iPhone and portrait |
+| iOS | `com.express.biala`, deployment target 15.0; source targets iPhone (portrait) and iPad (all orientations), not yet device-verified |
 | Other platforms | No web or desktop runner projects in this checkout; plugin support is not proof of app support |
 
 Obtain the appropriate local `.env` and native Firebase configuration through an

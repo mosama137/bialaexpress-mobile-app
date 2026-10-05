@@ -8,6 +8,8 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:package_info_plus_platform_interface/package_info_data.dart';
+import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/api_client.dart';
@@ -33,6 +35,17 @@ class _DriverSession extends Fake implements DriverSessionCubit {
 class _DeleteAccount extends Mock implements DeleteAccountUseCase {}
 
 class _SecureStorage extends Mock implements FlutterSecureStorage {}
+
+class _PackageReader extends PackageInfoPlatform {
+  @override
+  Future<PackageInfoData> getAll({String? baseUrl}) async => PackageInfoData(
+    appName: 'Test',
+    packageName: 'test.mobile',
+    version: '2.3.4',
+    buildNumber: '87',
+    buildSignature: '',
+  );
+}
 
 class _NoNetwork extends HttpOverrides {
   int attempts = 0;
@@ -103,6 +116,7 @@ void main() {
   late ApiClient client;
   late _NoNetwork noNetwork;
   HttpOverrides? previousHttpOverrides;
+  late PackageInfoPlatform previousPackageReader;
 
   Future<void> seedSession({int userId = 1}) async {
     await storage.saveUserProfile(
@@ -147,6 +161,8 @@ void main() {
   }
 
   setUp(() async {
+    previousPackageReader = PackageInfoPlatform.instance;
+    PackageInfoPlatform.instance = _PackageReader();
     previousHttpOverrides = HttpOverrides.current;
     noNetwork = _NoNetwork();
     HttpOverrides.global = noNetwork;
@@ -174,6 +190,7 @@ void main() {
   });
 
   tearDown(() async {
+    PackageInfoPlatform.instance = previousPackageReader;
     await getIt.reset();
     updateRequiredNotifier.value = false;
     maintenanceNotifier.markUp();
@@ -192,7 +209,9 @@ void main() {
     );
   });
 
-  testWidgets('idle session does not refresh tokens periodically', (tester) async {
+  testWidgets('idle session does not refresh tokens periodically', (
+    tester,
+  ) async {
     tokens = TokenStorage(const FlutterSecureStorage());
     createClient();
     sessionAdapter.respond = (_) => _reply(200, _refreshed);
@@ -217,10 +236,8 @@ void main() {
   for (final errorCode in ['ACCOUNT_DISABLED', 'FORBIDDEN']) {
     test('protected 403 $errorCode only logs out disabled accounts', () async {
       createClient();
-      mainAdapter.respond = (_) => _reply(403, {
-        'error': errorCode,
-        'message': 'Permission denied',
-      });
+      mainAdapter.respond = (_) =>
+          _reply(403, {'error': errorCode, 'message': 'Permission denied'});
 
       await expectLater(
         client.dio.get<dynamic>('/client/pricing').timeout(_completionLimit),
@@ -253,11 +270,7 @@ void main() {
         final delete = _DeleteAccount();
         final profileService = UserProfileService(client, storage);
         final customer = ProfileCubit(storage, client, delete, profileService);
-        final captain = DriverProfileCubit(
-          storage,
-          client,
-          profileService,
-        );
+        final captain = DriverProfileCubit(storage, client, profileService);
         addTearDown(customer.close);
         addTearDown(captain.close);
         sessionAdapter.respond = (_) => _reply(200);
@@ -274,6 +287,10 @@ void main() {
         expect(request.queryParameters, isEmpty);
         expect(request.headers['Authorization'], 'Bearer access-1');
         expect(request.headers['x-app-token'], 'test-build');
+        expect(request.headers['x-app-kind'], 'mobile');
+        expect(request.headers['x-app-platform'], 'android');
+        expect(request.headers['x-app-version'], '2.3.4');
+        expect(request.headers['x-app-build'], '87');
         expect(
           isCaptain ? captain.state : customer.state,
           isA<ProfileInitial>(),

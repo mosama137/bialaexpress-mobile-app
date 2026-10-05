@@ -91,17 +91,15 @@ class AppTourTooltip extends StatelessWidget {
         final gap = compact ? 20.0 : _gap;
 
         final allowed = _allowedRegion(media, hostSize, hostOrigin);
+        final horizontalMargin = math.min(margin, allowed.width / 2);
         final maxCardWidth = math.min(
           380.0,
-          math.max(0.0, allowed.width - margin * 2),
+          math.max(0.0, allowed.width - horizontalMargin * 2),
         );
         final textWidth = math.max(1.0, maxCardWidth - cardPadding * 2);
         final scaler = media.textScaler;
-        final headerHeight = math.max(
-          scaler.scale(13) * 1.5 + 4,
-          scaler.scale(11) * 1.5 + 6,
-        );
-        final buttonHeight = math.max(42.0, scaler.scale(14) * 1.5 + 20);
+        final headerHeight = math.max(48.0, scaler.scale(13) * 1.5 + 16);
+        final buttonHeight = math.max(48.0, scaler.scale(14) * 1.5 + 20);
 
         double textHeight(String text, TextStyle style) {
           final painter = TextPainter(
@@ -190,8 +188,8 @@ class AppTourTooltip extends StatelessWidget {
           child: Stack(
             children: [
               Positioned(
-                left: allowed.left + margin,
-                right: hostSize.width - allowed.right + margin,
+                left: allowed.left + horizontalMargin,
+                right: hostSize.width - allowed.right + horizontalMargin,
                 // Both edges bound → the card is height-constrained to this
                 // band and cannot overflow no matter what.
                 top: bandTop,
@@ -238,7 +236,8 @@ class AppTourTooltip extends StatelessWidget {
     var bottom = hostSize.height;
 
     // Status bar / notch, expressed relative to the host.
-    final statusInset = media.viewPadding.top - hostOrigin.dy;
+    final statusInset =
+        math.max(media.viewPadding.top, media.viewInsets.top) - hostOrigin.dy;
     if (statusInset > top) top = statusInset;
 
     // Gesture bar / system navigation buttons.
@@ -270,12 +269,15 @@ class AppTourTooltip extends StatelessWidget {
 
     top = top.clamp(0.0, hostSize.height);
     bottom = bottom.clamp(top, hostSize.height);
-    final left = (media.viewPadding.left - hostOrigin.dx).clamp(
-      0.0,
-      hostSize.width,
-    );
-    final right = (media.size.width - media.viewPadding.right - hostOrigin.dx)
-        .clamp(left, hostSize.width);
+    final left =
+        (math.max(media.viewPadding.left, media.viewInsets.left) -
+                hostOrigin.dx)
+            .clamp(0.0, hostSize.width);
+    final right =
+        (media.size.width -
+                math.max(media.viewPadding.right, media.viewInsets.right) -
+                hostOrigin.dx)
+            .clamp(left, hostSize.width);
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
@@ -343,22 +345,31 @@ class AppTourTooltip extends StatelessWidget {
             // for text without making Next or Skip scroll out of reach.
             final compactActions =
                 constraints.maxHeight <
-                headerHeight + 10 + 40 + 14 + buttonHeight;
-            final skip = InkWell(
-              onTap: onSkip,
-              borderRadius: BorderRadius.circular(12),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Text(
-                  'تخطي',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                    height: 1.5,
-                  ),
+                headerHeight +
+                    10 +
+                    MediaQuery.textScalerOf(context).scale(80) +
+                    14 +
+                    buttonHeight;
+            final skip = TextButton(
+              onPressed: onSkip,
+              style: TextButton.styleFrom(
+                minimumSize: Size(48, headerHeight),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'تخطي',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.5,
                 ),
               ),
             );
@@ -369,6 +380,13 @@ class AppTourTooltip extends StatelessWidget {
                 onPressed: onNext,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  minimumSize: Size(48, buttonHeight),
+                  visualDensity: VisualDensity.standard,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -376,16 +394,53 @@ class AppTourTooltip extends StatelessWidget {
                 ),
                 child: Text(
                   isLast ? 'إنهاء' : 'التالي',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.white,
+                    color: AppColors.primaryDeep,
                     height: 1.5,
                   ),
                 ),
               ),
             );
+            final stackedActions =
+                constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(110);
+            final actions = !compactActions
+                ? next
+                : stackedActions
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [skip, const SizedBox(height: 8), next],
+                  )
+                : Row(
+                    children: [
+                      Flexible(child: skip),
+                      const SizedBox(width: 12),
+                      Expanded(child: next),
+                    ],
+                  );
+            final actionsHeight = compactActions && stackedActions
+                ? headerHeight + 8 + buttonHeight
+                : buttonHeight;
+            // A keyboard can leave less room than the controls themselves.
+            // Scroll the whole card only then, rather than clipping the exit.
+            if (constraints.maxHeight <
+                actionsHeight +
+                    10 +
+                    MediaQuery.textScalerOf(context).scale(24)) {
+              return SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [text, const SizedBox(height: 10), actions],
+                ),
+              );
+            }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -433,16 +488,7 @@ class AppTourTooltip extends StatelessWidget {
                   child: SingleChildScrollView(primary: false, child: text),
                 ),
                 SizedBox(height: compactActions ? 10 : 14),
-                if (compactActions)
-                  Row(
-                    children: [
-                      skip,
-                      const SizedBox(width: 12),
-                      Expanded(child: next),
-                    ],
-                  )
-                else
-                  next,
+                actions,
               ],
             );
           },

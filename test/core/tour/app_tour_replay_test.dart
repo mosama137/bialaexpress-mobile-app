@@ -249,11 +249,10 @@ void main() {
     await tester.pumpWidget(_app(const ShippingTypeSelectionScreen()));
     await tester.pump();
     expect(tester.getCenter(find.byType(AppTourHelpButton)).dx, lessThan(160));
-    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
-    expect(
-      tester.getCenter(find.byIcon(Icons.arrow_back_ios_new_rounded)).dx,
-      greaterThan(160),
-    );
+    final back = find.byType(BackButtonIcon);
+    expect(back.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(back).dx, greaterThan(160));
+    expect(Directionality.of(tester.element(back)), TextDirection.rtl);
     expect(tester.getSize(find.byType(AppTourHelpButton)), const Size(48, 48));
     expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
     await tester.tap(find.byType(AppTourHelpButton));

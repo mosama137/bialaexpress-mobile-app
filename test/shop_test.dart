@@ -7,6 +7,7 @@ import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
 import 'package:tawseel/features/customer_history/domain/repositories/order_repository.dart';
@@ -15,6 +16,8 @@ import 'package:tawseel/features/customer_order_details/domain/entities/shop_sta
 import 'package:tawseel/features/customer_shop/presentation/cubit/shop_cubit.dart';
 import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dart';
 import 'package:tawseel/features/customer_shop/presentation/views/shop_item_entry_screen.dart';
+import 'package:tawseel/features/customer_shop/presentation/views/shop_category_screen.dart';
+import 'package:tawseel/features/customer_shop/presentation/shop_categories.dart';
 
 /// Never actually called by the kept tests below — they only exercise cart
 /// manipulation, which doesn't hit CreateOrderUseCase.
@@ -63,9 +66,118 @@ void main() {
     _prefs = await SharedPreferences.getInstance();
     final tours = AppTourService(_prefs);
     await tours.markCompleted('shop_item_entry_screen_tour');
+    await tours.markCompleted('shop_category_screen_tour');
     getIt.registerSingleton<AppTourService>(tours);
   });
   tearDownAll(() => getIt.reset());
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(844, 390),
+    const Size(1024, 768),
+  ]) {
+    testWidgets(
+      'shop categories and long item controls at $size, RTL scale 2',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final cubit = _buildCubit();
+        addTearDown(cubit.close);
+        Widget host(Widget screen) => MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child!,
+            ),
+          ),
+          home: BlocProvider.value(value: cubit, child: screen),
+        );
+        await tester.pumpWidget(host(const ShopCategoryScreen()));
+        await tester.pumpAndSettle();
+        for (final category in kShopCategories) {
+          await tester.ensureVisible(find.text(category.title));
+          await tester.pumpAndSettle();
+          expect(find.text(category.title).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+        const existing = ShopItem(
+          name: 'خضروات طازجة من المتجر باسم طويل للغاية',
+          quantity: 999,
+          unit: 'حزمة/ربطة',
+        );
+        cubit.addOrMergePlace('خضروات', const [existing]);
+        await tester.pumpWidget(
+          host(
+            const ShopItemEntryScreen(
+              category: 'خضروات',
+              existingItems: [existing],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final product = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == 'أدخل اسم المنتج',
+        );
+        await tester.ensureVisible(product);
+        await tester.enterText(product, 'منتج إضافي باسم طويل للمراجعة');
+        final units = find.byType(DropdownButtonFormField<String>);
+        await tester.ensureVisible(units);
+        await tester.tap(units);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('حزمة/ربطة').last);
+        await tester.tap(find.text('حزمة/ربطة').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byIcon(Icons.add));
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        for (final label in ['زيادة الكمية', 'تقليل الكمية', 'حذف المنتج']) {
+          final controls = find.widgetWithIcon(IconButton, switch (label) {
+            'زيادة الكمية' => Icons.add_rounded,
+            'تقليل الكمية' => Icons.remove_rounded,
+            _ => Icons.close_rounded,
+          });
+          expect(controls, findsNWidgets(2));
+          for (var i = 0; i < 2; i++) {
+            await tester.ensureVisible(controls.at(i));
+            await tester.pumpAndSettle();
+            expect(controls.at(i).hitTestable(), findsOneWidget);
+            expect(
+              tester.getSize(controls.at(i)).width,
+              greaterThanOrEqualTo(48),
+            );
+            expect(
+              tester.getSize(controls.at(i)).height,
+              greaterThanOrEqualTo(48),
+            );
+          }
+        }
+        final footer = find.widgetWithText(ElevatedButton, 'أضف للسلة');
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(footer.hitTestable(), findsOneWidget);
+        expect(tester.widget<ElevatedButton>(footer).enabled, isTrue);
+        expect(tester.takeException(), isNull);
+        final controller = tester.widget<TextField>(product).controller;
+        addTearDown(tester.view.resetViewInsets);
+        tester.view.physicalSize = const Size(844, 390);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(footer.hitTestable(), findsOneWidget);
+        expect(tester.widget<TextField>(product).controller, same(controller));
+        expect(find.text('منتج إضافي باسم طويل للمراجعة'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   group('ShopCubit Tests', () {
     test('initial state has empty cart', () {

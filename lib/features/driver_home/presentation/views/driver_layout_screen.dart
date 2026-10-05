@@ -21,14 +21,16 @@ class DriverLayoutScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: BrandedAppBar(
+        toolbarHeight: BrandedAppBar.heightFor(context),
         trailingActions: [
           StatefulBuilder(
             builder: (context, setState) {
               final unread = getIt<NotificationStore>().unreadCount;
               return IconButton(
+                tooltip: 'الإشعارات',
                 onPressed: () async {
                   await context.push('/notifications');
-                  setState(() {});
+                  if (context.mounted) setState(() {});
                 },
                 icon: Badge(
                   isLabelVisible: unread > 0,
@@ -76,8 +78,8 @@ class DriverLayoutScreen extends StatelessWidget {
             );
           },
           type: BottomNavigationBarType.fixed,
-          selectedItemColor: AppColors.primary,
-          unselectedItemColor: AppColors.textSecondary.withAlpha(120),
+          selectedItemColor: AppColors.primaryDark,
+          unselectedItemColor: AppColors.textSecondary,
           selectedLabelStyle: const TextStyle(
             fontFamily: 'Cairo',
             fontWeight: FontWeight.bold,

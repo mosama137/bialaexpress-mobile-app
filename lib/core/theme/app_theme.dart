@@ -22,10 +22,10 @@ class AppTheme {
       brightness: Brightness.light,
       primaryColor: primaryColor,
       scaffoldBackgroundColor: scaffoldBackgroundColor,
-      fontFamily:
-          'Cairo', // Arabic-friendly font via google_fonts pubspec override
+      fontFamily: 'Cairo',
       colorScheme: const ColorScheme.light(
         primary: primaryColor,
+        onPrimary: AppColors.primaryDeep,
         secondary: AppColors.secondary,
         error: AppColors.error,
         surface: scaffoldBackgroundColor,
@@ -45,8 +45,8 @@ class AppTheme {
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: scaffoldBackgroundColor,
-        selectedItemColor: primaryColor,
-        unselectedItemColor: AppColors.secondary,
+        selectedItemColor: AppColors.primaryDark,
+        unselectedItemColor: AppColors.textSecondary,
         elevation: 0,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -62,6 +62,18 @@ class AppTheme {
             fontWeight: FontWeight.w600,
             fontSize: 16,
           ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryDark,
+          minimumSize: const Size(48, 48),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          foregroundColor: AppColors.primaryDeep,
+          minimumSize: const Size(48, 48),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -80,7 +92,7 @@ class AppTheme {
         ),
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: AppColors.primary,
+        color: AppColors.primaryDark,
         linearTrackColor: AppColors.primaryLightTint,
         circularTrackColor: AppColors.primaryLightTint,
         linearMinHeight: 4,

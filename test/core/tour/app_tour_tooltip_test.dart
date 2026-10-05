@@ -322,6 +322,71 @@ void main() {
     _expectReadable(tester, const Rect.fromLTRB(0, 80, 667, 295));
   });
 
+  testWidgets('tour actions retain 48dp touch targets', (tester) async {
+    await _showTour(tester, size: const Size(320, 568));
+    for (final type in [TextButton, ElevatedButton]) {
+      final size = tester.getSize(find.byType(type));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
+  });
+
+  testWidgets('tablet keeps the card bounded with doubled text', (
+    tester,
+  ) async {
+    await _showTour(
+      tester,
+      size: const Size(1024, 768),
+      textScale: 2,
+      target: const Rect.fromLTWH(80, 160, 864, 450),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(_card).width, lessThanOrEqualTo(380));
+    expect(find.text('تخطي').hitTestable(), findsOneWidget);
+    expect(find.text('التالي').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('side keyboard inset is excluded from tour placement', (
+    tester,
+  ) async {
+    await _showTour(
+      tester,
+      size: const Size(667, 375),
+      keyboard: const EdgeInsets.only(left: 180),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(_card).left, greaterThanOrEqualTo(180));
+    expect(find.text('تخطي').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('very short keyboard window can scroll to both actions at 2x', (
+    tester,
+  ) async {
+    var skipped = false;
+    var advanced = false;
+    await _showTour(
+      tester,
+      size: const Size(320, 320),
+      textScale: 2,
+      insets: const EdgeInsets.symmetric(horizontal: 44),
+      keyboard: const EdgeInsets.only(bottom: 190),
+      description: List.filled(10, _description).join('\n'),
+      onSkip: () => skipped = true,
+      onNext: () => advanced = true,
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(_card).bottom, lessThanOrEqualTo(130));
+    for (final label in ['تخطي', 'التالي']) {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.text(label).hitTestable(), findsOneWidget);
+      await tester.tap(find.text(label));
+    }
+    expect(skipped, isTrue);
+    expect(advanced, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'startTourOnce shows readable copy and finishes on a small screen',
     (tester) async {

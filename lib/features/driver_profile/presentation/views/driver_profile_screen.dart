@@ -22,25 +22,25 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'الحساب الشخصي',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'الحساب الشخصي',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: BlocListener<DriverProfileCubit, ProfileState>(
+            BlocListener<DriverProfileCubit, ProfileState>(
               listener: (context, state) {
                 if (state is ProfileNameUpdateError) {
                   AppSnackbar.error(context, state.message);
@@ -62,7 +62,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                     final profile = state is ProfileLoaded
                         ? state.profile
                         : (state as ProfileNameUpdateError).profile;
-                    return SingleChildScrollView(
+                    return Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24.0,
                         vertical: 20.0,
@@ -98,6 +98,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                             label: 'رقم الهاتف',
                             value: profile.phone,
                             icon: Icons.phone_android_rounded,
+                            isLtr: true,
                           ),
 
                           const SizedBox(height: 24),
@@ -132,9 +133,11 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
 
                           const SizedBox(height: 16),
 
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: double.infinity,
+                              minHeight: 52,
+                            ),
                             child: OutlinedButton.icon(
                               onPressed: _isLoggingOut
                                   ? null
@@ -214,8 +217,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 },
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -243,6 +246,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     required String label,
     required String value,
     required IconData icon,
+    bool isLtr = false,
   }) {
     return Container(
       width: double.infinity,
@@ -278,6 +282,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 const SizedBox(height: 3),
                 Text(
                   value,
+                  textDirection: isLtr ? TextDirection.ltr : null,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 14,

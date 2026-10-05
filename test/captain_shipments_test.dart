@@ -13,6 +13,7 @@ import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/features/driver_dashboard/presentation/views/driver_dashboard_screen.dart';
 import 'package:tawseel/features/driver_home/data/active_order_store.dart';
 import 'package:tawseel/features/driver_home/data/collected_shops_store.dart';
@@ -32,6 +33,7 @@ import 'package:tawseel/features/driver_home/domain/usecases/update_status_useca
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_state.dart';
 import 'package:tawseel/features/driver_order_details/presentation/views/active_order_details_screen.dart';
+import 'package:tawseel/features/driver_order_details/presentation/views/order_completion_screen.dart';
 import 'package:tawseel/features/driver_order_details/presentation/widgets/captain_shipments_card.dart';
 
 class _Repository extends Mock implements CaptainOrderRepository {}
@@ -721,4 +723,76 @@ void main() {
       }
     },
   );
+
+  for (final size in [
+    const Size(320, 640),
+    const Size(640, 320),
+    const Size(1280, 800),
+  ]) {
+    testWidgets('six numbered shipments remain reachable at $size, scale 2', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final json = _json(count: 6);
+      for (final child in json['shipments'] as List) {
+        child['receiverName'] = 'مستلم الشحنة بعنوان طويل للاختبار';
+        child['receiverAddress'] = List.filled(
+          8,
+          'عنوان طويل مع تفاصيل الوصول',
+        ).join(' ');
+        child['notes'] = List.filled(12, 'تعليمات الشحنة Parcel 123').join(' ');
+      }
+      remote = CaptainOrderModel.fromJson(json).toEntity();
+      final cubit = buildCubit();
+      await tester.pump();
+      getIt.registerSingleton<CollectedShopsStore>(CollectedShopsStore(prefs));
+      getIt.registerSingleton<ConfirmShopCollectedUseCase>(
+        ConfirmShopCollectedUseCase(repository),
+      );
+      getIt.registerSingleton<MarkOrderOnTheWayUseCase>(
+        MarkOrderOnTheWayUseCase(repository),
+      );
+      for (final screen in const [
+        Scaffold(body: DriverDashboardScreen()),
+        ActiveOrderDetailsScreen(orderId: '41'),
+        OrderCompletionScreen(orderId: '41'),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                viewPadding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+              ),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: child!,
+              ),
+            ),
+            home: BlocProvider.value(value: cubit, child: screen),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final last = find.text('تأكيد تسليم الشحنة ٦');
+        await tester.scrollUntilVisible(last, 200, maxScrolls: 150);
+        await tester.pumpAndSettle();
+        expect(last.hitTestable(), findsOneWidget);
+        await tester.tap(last);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('تراجع').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('تراجع'));
+        await tester.pumpAndSettle();
+        verifyNever(() => repository.deliverShipment(any(), any()));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      await cubit.close();
+    });
+  }
 }

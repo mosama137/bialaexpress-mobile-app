@@ -262,6 +262,9 @@ void main() {
         ? find.byType(DropdownButtonFormField<String>)
         : find.text(text).last;
     await tester.ensureVisible(target);
+    // Scrolling invalidates the painted hit-test positions until the next frame.
+    await tester.pumpAndSettle();
+    expect(target.hitTestable(), findsOneWidget);
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
@@ -860,6 +863,69 @@ void main() {
   );
 
   testWidgets(
+    'six large-text drafts survive IME resize and long validation errors wrap',
+    (tester) async {
+      await pumpForm(tester, size: const Size(320, 568), scale: 2);
+      addTearDown(tester.view.resetViewInsets);
+      for (var i = 1; i < 6; i++) {
+        await tapText(tester, 'إضافة شحنة');
+      }
+      await fill(tester, count: 6);
+      await enter(
+        tester,
+        'عنوان المستلم',
+        'عنوان طويل للمستلم مع تفاصيل المبنى والشارع ومكان التسليم',
+        index: 5,
+      );
+      await enter(tester, 'مبلغ التحصيل', '1.234', index: 5);
+      await tapText(tester, 'تأكيد الشحن');
+      final error = find.text('أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين');
+      await tester.ensureVisible(error);
+      await tester.pumpAndSettle();
+      expect(error, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(remote.creates, 0);
+      // Settling frames does not expire the earlier validation snackbar's timer.
+      // Test checkout reachability after that transient overlay has gone away.
+      final snackbar = find.byType(SnackBar);
+      expect(snackbar, findsOneWidget);
+      await tester.pump(tester.widget<SnackBar>(snackbar).duration);
+      await tester.pumpAndSettle();
+      expect(snackbar, findsNothing);
+      await enter(tester, 'مبلغ التحصيل', '12.30', index: 5);
+      final controller = tester
+          .widget<TextField>(field('مبلغ التحصيل').last)
+          .controller;
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 140);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(field('مبلغ التحصيل').last).controller,
+        same(controller),
+      );
+      expect(controller!.text, '12.30');
+      final submit = find.widgetWithText(FilledButton, 'تأكيد الشحن');
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
+      expect(tester.getRect(submit).bottom, lessThanOrEqualTo(390 - 140));
+      expect(tester.takeException(), isNull);
+      tester.view.viewInsets = const FakeViewPadding();
+      tester.view.physicalSize = const Size(320, 568);
+      await tester.pumpAndSettle();
+      await tapText(tester, 'تأكيد الشحن');
+      expect(find.byType(InternalShipmentCard), findsNWidgets(6));
+      await tester.ensureVisible(find.byType(InternalShipmentCard).last);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final history = find.widgetWithText(FilledButton, 'سجل الطلبات');
+      await tester.ensureVisible(history);
+      await tester.pumpAndSettle();
+      expect(history.hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'three children price and promo once; authoritative confirmation cached with fixed numbers',
     (tester) async {
       await pumpForm(tester);
@@ -974,7 +1040,7 @@ void main() {
     testWidgets('responsive RTL form and reminder at $size with large text', (
       tester,
     ) async {
-      await pumpForm(tester, size: size, scale: 1.6);
+      await pumpForm(tester, size: size, scale: 2);
       await fill(tester);
       await tapText(tester, 'تأكيد الشحن');
       expect(find.text(shipmentReminderTitle), findsOneWidget);

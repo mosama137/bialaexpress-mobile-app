@@ -5,6 +5,13 @@ first. It is the authoritative detailed guide for this customer/captain Flutter
 repository; [README.md](README.md) covers setup and contracts. The guide's focused
 September 30, 2026 handoff is separate from its older full source review.
 
+The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) records
+the full route/widget checklist, local fixes and 604 passing mocked tests.
+Native iPad support is now declared in source; iPhone remains portrait-only.
+No app build/publication or physical-device verification accompanied this audit.
+The checkout lacks its private `.env` asset; tests used an isolated manifest
+without that asset declaration, not copied server credentials.
+
 Numbered internal shipments for customer and captain flows are committed/pushed
 app source; Git publication is not evidence of installed binaries. The API and
 required schema were deployed on 2026-10-05 at approximately 13:01 UTC, initially

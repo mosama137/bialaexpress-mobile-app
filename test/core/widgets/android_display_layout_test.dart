@@ -298,7 +298,9 @@ void main() {
           );
 
           await tester.scrollUntilVisible(
-            find.text(scenario.status),
+            // Reveal the whole wrapping group, including controls that can be
+            // taller than the heading, rather than aligning a single text row.
+            find.ancestor(of: find.text('الحالة'), matching: find.byType(Wrap)),
             -100,
             scrollable: scrollable,
           );
@@ -306,6 +308,23 @@ void main() {
           expect(find.text('الحالة').hitTestable(), findsOneWidget);
           expect(find.text(scenario.status).hitTestable(), findsOneWidget);
           expect(find.byType(Switch).hitTestable(), findsOneWidget);
+          for (final target in [
+            find.text('الحالة'),
+            find.text(scenario.status),
+            find.byType(Switch),
+          ]) {
+            final rect = tester.getRect(target);
+            expect(rect.left, greaterThanOrEqualTo(_insets.left));
+            expect(rect.right, lessThanOrEqualTo(size.width - _insets.right));
+            expect(
+              rect.top,
+              greaterThanOrEqualTo(_insets.top + kToolbarHeight),
+            );
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(size.height - _insets.bottom),
+            );
+          }
           final toggle = tester.widget<Switch>(find.byType(Switch));
           expect(toggle.value, isTrue);
           expect(

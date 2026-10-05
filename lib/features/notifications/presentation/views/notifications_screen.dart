@@ -32,8 +32,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _deleteNotification(AppNotification notification) async {
     final store = getIt<NotificationStore>();
-    final index = await store.remove(notification);
     setState(() => _notifications.remove(notification));
+    final index = await store.remove(notification);
     if (!mounted || index == -1) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -50,7 +50,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             onPressed: () async {
               await store.insertAt(index, notification);
               if (!mounted) return;
-              setState(() => _notifications.insert(index, notification));
+              setState(
+                () => _notifications.insert(
+                  index.clamp(0, _notifications.length),
+                  notification,
+                ),
+              );
             },
           ),
         ),
@@ -68,6 +73,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
     if (confirmed != true || !mounted) return;
     await getIt<NotificationStore>().clearAll();
+    if (!mounted) return;
     setState(() => _notifications = []);
   }
 
@@ -78,6 +84,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       child: Scaffold(
         backgroundColor: AppColors.white,
         appBar: AppBar(
+          toolbarHeight:
+              56.0 +
+              (MediaQuery.textScalerOf(context).scale(18) - 18)
+                      .clamp(0, double.infinity)
+                      .toDouble() *
+                  2,
           backgroundColor: AppColors.white,
           elevation: 0,
           title: const Text(
@@ -89,7 +101,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           ),
           actions: [
-            if (_notifications.isNotEmpty)
+            if (_notifications.isNotEmpty &&
+                (MediaQuery.sizeOf(context).width < 400 ||
+                    MediaQuery.textScalerOf(context).scale(13) > 18))
+              IconButton(
+                tooltip: 'مسح الكل',
+                onPressed: _clearAll,
+                icon: const Icon(
+                  Icons.delete_sweep_outlined,
+                  color: AppColors.error,
+                ),
+              )
+            else if (_notifications.isNotEmpty)
               TextButton(
                 onPressed: _clearAll,
                 child: const Text(
@@ -108,6 +131,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: _notifications.isEmpty
               ? Center(
                   child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -119,6 +143,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         const SizedBox(height: 12),
                         const Text(
                           'لا توجد إشعارات بعد',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 15,
@@ -130,7 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ),
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.all(16),
                   itemCount: _notifications.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
@@ -139,7 +164,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       key: ValueKey(n.receivedAt.toIso8601String()),
                       direction: DismissDirection.endToStart,
                       background: Container(
-                        alignment: Alignment.centerLeft,
+                        alignment: AlignmentDirectional.centerEnd,
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         decoration: BoxDecoration(
                           color: AppColors.error,
@@ -168,8 +193,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               children: [
                                 Text(
                                   n.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
                                     fontWeight: FontWeight.bold,

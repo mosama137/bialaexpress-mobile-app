@@ -19,10 +19,12 @@ import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/section_card.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
-import '../../../customer_pricing/domain/entities/client_pricing.dart' show ShippingRoute;
+import '../../../customer_pricing/domain/entities/client_pricing.dart'
+    show ShippingRoute;
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
-import '../../../customer_shop/presentation/views/shop_cart_screen.dart' show UpperCaseTextFormatter;
+import '../../../customer_shop/presentation/views/shop_cart_screen.dart'
+    show UpperCaseTextFormatter;
 import '../cubit/shipping_cubit.dart';
 import '../cubit/shipping_state.dart';
 import 'internal_shipping_screen.dart';
@@ -34,8 +36,9 @@ class ShippingRequestScreen extends StatelessWidget {
   const ShippingRequestScreen({super.key, required this.isOutsideType});
 
   @override
-  Widget build(BuildContext context) =>
-      isOutsideType ? const _LegacyShippingRequestScreen(isOutsideType: true) : const InternalShippingScreen();
+  Widget build(BuildContext context) => isOutsideType
+      ? const _LegacyShippingRequestScreen(isOutsideType: true)
+      : const InternalShippingScreen();
 }
 
 class _LegacyShippingRequestScreen extends StatefulWidget {
@@ -43,10 +46,12 @@ class _LegacyShippingRequestScreen extends StatefulWidget {
   const _LegacyShippingRequestScreen({required this.isOutsideType});
 
   @override
-  State<_LegacyShippingRequestScreen> createState() => _ShippingRequestScreenState();
+  State<_LegacyShippingRequestScreen> createState() =>
+      _ShippingRequestScreenState();
 }
 
-class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> with AppTourMixin {
+class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
+    with AppTourMixin {
   final _routeCardKey = GlobalKey();
   final _pickupLocationKey = GlobalKey();
   final _dropoffLocationKey = GlobalKey();
@@ -69,8 +74,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
   String? _selectedShipmentType;
   ShippingRoute? _selectedRoute;
   bool _routeReversed = false;
-  String? get _pickupLocation => _routeReversed ? _selectedRoute?.to : _selectedRoute?.from;
-  String? get _dropoffLocation => _routeReversed ? _selectedRoute?.from : _selectedRoute?.to;
+  String? get _pickupLocation =>
+      _routeReversed ? _selectedRoute?.to : _selectedRoute?.from;
+  String? get _dropoffLocation =>
+      _routeReversed ? _selectedRoute?.from : _selectedRoute?.to;
   _PromoStatus _promoStatus = _PromoStatus.none;
   int? _promoDiscount;
   String? _appliedPromoCode;
@@ -108,7 +115,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
     final generation = _storageService.sessionGeneration;
     _senderAddressController.addListener(() => _senderAddressEdited = true);
     getIt<UserProfileService>().refresh().then((updated) {
-      if (updated && mounted && generation == _storageService.sessionGeneration && !_senderAddressEdited) {
+      if (updated &&
+          mounted &&
+          generation == _storageService.sessionGeneration &&
+          !_senderAddressEdited) {
         _senderAddressController.text = _storageService.getAddress() ?? '';
       }
     });
@@ -139,7 +149,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
           AppTourStep(
             targetKey: _pickupLocationKey,
             title: 'مكان الراسل',
-            description: 'اختار مكان استلام الشحنة من الراسل. المكان التاني بيتحدد للمستلم تلقائيًا، بنفس سعر المسار.',
+            description:
+                'اختار مكان استلام الشحنة من الراسل. المكان التاني بيتحدد للمستلم تلقائيًا، بنفس سعر المسار.',
           ),
           AppTourStep(
             targetKey: _dropoffLocationKey,
@@ -232,8 +243,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
     });
   }
 
-  // Light red — a soft notice border, not the full-saturation error color.
-  static const _errorBorderColor = AppColors.errorBorder;
+  static const _errorBorderColor = AppColors.error;
 
   InputDecoration _buildInputDecoration({
     required String hintText,
@@ -247,9 +257,17 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
     );
     return InputDecoration(
       hintText: hintText,
-      hintStyle: const TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
+      hintStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: AppColors.textSecondary,
+        fontSize: 14,
+      ),
       suffixText: suffixText,
-      suffixStyle: const TextStyle(fontFamily: 'Cairo', color: AppColors.textSecondary, fontWeight: FontWeight.bold),
+      suffixStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.bold,
+      ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       filled: true,
       fillColor: readOnly ? AppColors.surface : AppColors.white,
@@ -257,13 +275,16 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primaryMuted, width: 1),
+              borderSide: const BorderSide(color: AppColors.olive, width: 1),
             ),
       focusedBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: const BorderSide(
+                color: AppColors.primaryDark,
+                width: 1.5,
+              ),
             ),
     );
   }
@@ -281,10 +302,13 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
 
     final nameError = name.isEmpty || !AppRegex.lettersOnly.hasMatch(name);
     final phoneError = !AppRegex.phone.hasMatch(phone);
-    final senderNameError = senderName.isEmpty || !AppRegex.lettersOnly.hasMatch(senderName);
+    final senderNameError =
+        senderName.isEmpty || !AppRegex.lettersOnly.hasMatch(senderName);
     final senderPhoneError = !AppRegex.phone.hasMatch(senderPhone);
     final addressError = !isOutside && address.isEmpty;
-    final collectedPriceError = collectedPriceText.isNotEmpty && double.tryParse(collectedPriceText) == null;
+    final collectedPriceError =
+        collectedPriceText.isNotEmpty &&
+        double.tryParse(collectedPriceText) == null;
     final samePersonError =
         !senderNameError &&
         !nameError &&
@@ -306,8 +330,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
       _ when nameError => 'اسم المستلم يجب أن يحتوي على حروف فقط',
       _ when phoneError => 'رقم المستلم يجب أن يبدأ بـ 01 ويتكون من 11 رقم',
       _ when senderNameError => 'اسم الراسل يجب أن يحتوي على حروف فقط',
-      _ when senderPhoneError => 'رقم الراسل يجب أن يبدأ بـ 01 ويتكون من 11 رقم',
-      _ when samePersonError => 'برجاء التأكد من بيانات الراسل والمستلم، لا يمكن أن يكونا نفس الشخص',
+      _ when senderPhoneError =>
+        'رقم الراسل يجب أن يبدأ بـ 01 ويتكون من 11 رقم',
+      _ when samePersonError =>
+        'برجاء التأكد من بيانات الراسل والمستلم، لا يمكن أن يكونا نفس الشخص',
       _ when addressError => 'الرجاء إدخال العنوان',
       _ when collectedPriceError => 'سعر التحصيل يجب أن يكون أرقامًا فقط',
       _ when _selectedShipmentType == null => 'الرجاء اختيار نوع الشحنة',
@@ -318,7 +344,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                   _dropoffLocation!.trim().isEmpty ||
                   _pickupLocation!.trim() == _dropoffLocation!.trim()) =>
         'المسار يجب أن يحتوي على مكانين مختلفين',
-      _ when _descriptionController.text.trim().isEmpty => 'الرجاء إدخال وصف الشحنة',
+      _ when _descriptionController.text.trim().isEmpty =>
+        'الرجاء إدخال وصف الشحنة',
       _ when resolvedDeliveryCost == null => 'سعر التوصيل غير متاح حاليًا',
       _ => null,
     };
@@ -329,7 +356,11 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
     return true;
   }
 
-  void _submit(bool isOutside, double? resolvedDeliveryCost, double? effectiveDeliveryCost) {
+  void _submit(
+    bool isOutside,
+    double? resolvedDeliveryCost,
+    double? effectiveDeliveryCost,
+  ) {
     if (!_validateAndHighlight(isOutside, resolvedDeliveryCost)) return;
     context.read<ShippingCubit>().submitShippingRequest(
       receiverName: _nameController.text.trim(),
@@ -343,7 +374,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
       shipmentType: _selectedShipmentType!,
       notes: _descriptionController.text.trim(),
       deliveryCost: effectiveDeliveryCost!,
-      collectedPrice: double.tryParse(_collectedPriceController.text.trim()) ?? 0.0,
+      collectedPrice:
+          double.tryParse(_collectedPriceController.text.trim()) ?? 0.0,
       promoCode: _appliedPromoCode,
     );
   }
@@ -377,11 +409,20 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
           key: ValueKey((label, value)),
           initialValue: value,
           isExpanded: true,
+          isDense: false,
+          itemHeight: null,
           hint: const Text(
             'اختر المسار أولًا',
-            style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: AppColors.textSecondary,
+              fontSize: 14,
+            ),
           ),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+          icon: const Icon(
+            Icons.keyboard_arrow_down_rounded,
+            color: AppColors.textSecondary,
+          ),
           decoration: _buildInputDecoration(hintText: ''),
           items: (route == null ? <String>{} : {route.from, route.to})
               .map(
@@ -389,7 +430,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                   value: location,
                   child: Text(
                     location,
-                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
                   ),
                 ),
@@ -404,7 +444,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
   /// One titled section of the form (sender / receiver / shipping data) —
   /// splitting the single long form into smaller cards so each group of
   /// related fields reads as its own step instead of one long scroll.
-  Widget _sectionCard({Key? key, required String title, required IconData icon, required List<Widget> children}) {
+  Widget _sectionCard({
+    Key? key,
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
     return SectionCard(key: key, title: title, icon: icon, children: children);
   }
 
@@ -412,25 +457,27 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
   Widget build(BuildContext context) {
     return GradientScaffold(
       appBar: AppBar(
+        toolbarHeight:
+            kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
         backgroundColor: AppColors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
+          icon: const BackButtonIcon(),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => context.pop(),
         ),
         actions: [AppTourHelpButton(controller: tourController)],
-        title: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'تفاصيل الشحنة',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
+        title: const Text(
+          'تفاصيل الشحنة',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
           ),
         ),
       ),
@@ -450,12 +497,17 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
             final pricingState = context.watch<PricingCubit>().state;
             final resolvedDeliveryCost = isOutside
                 ? _selectedRoute?.deliveryCost
-                : (pricingState is PricingLoaded ? pricingState.pricing.internal?.deliveryCost : null);
+                : (pricingState is PricingLoaded
+                      ? pricingState.pricing.internal?.deliveryCost
+                      : null);
             // Backend validates/consumes the promo but doesn't discount the
             // stored order cost itself — zero it here once a code has passed
             // check-promo, so both the client and the captain see 0 to pay.
-            final double effectiveDeliveryCost = (_appliedPromoCode != null && _promoDiscount != null)
-                ? ((resolvedDeliveryCost ?? 0.0) * (1 - (_promoDiscount! / 100))).roundToDouble()
+            final double effectiveDeliveryCost =
+                (_appliedPromoCode != null && _promoDiscount != null)
+                ? ((resolvedDeliveryCost ?? 0.0) *
+                          (1 - (_promoDiscount! / 100)))
+                      .roundToDouble()
                 : (resolvedDeliveryCost ?? 0.0).roundToDouble();
             final isLoading = state is ShippingLoading;
 
@@ -475,22 +527,35 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         DropdownButtonFormField<ShippingRoute>(
                           initialValue: _selectedRoute,
                           isExpanded: true,
+                          isDense: false,
+                          itemHeight: null,
                           hint: const Text(
                             'اختر المسار',
-                            style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              color: AppColors.textSecondary,
+                              fontSize: 14,
+                            ),
                           ),
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: AppColors.textSecondary,
+                          ),
                           decoration: _buildInputDecoration(hintText: ''),
                           items:
-                              (pricingState is PricingLoaded ? pricingState.pricing.external : const <ShippingRoute>[])
+                              (pricingState is PricingLoaded
+                                      ? pricingState.pricing.external
+                                      : const <ShippingRoute>[])
                                   .toSet()
                                   .map(
                                     (route) => DropdownMenuItem(
                                       value: route,
                                       child: Text(
                                         '${route.from} - ${route.to}',
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 15,
+                                        ),
                                       ),
                                     ),
                                   )
@@ -498,7 +563,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                           onChanged: isLoading
                               ? null
                               : (route) {
-                                  if (route == null || route == _selectedRoute) {
+                                  if (route == null ||
+                                      route == _selectedRoute) {
                                     return;
                                   }
                                   setState(() {
@@ -523,7 +589,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                           isLoading: isLoading,
                           onChanged: (location) {
                             if (location == null) return;
-                            setState(() => _routeReversed = location != _selectedRoute!.from);
+                            setState(
+                              () => _routeReversed =
+                                  location != _selectedRoute!.from,
+                            );
                           },
                         ),
                         const SizedBox(height: 16),
@@ -534,7 +603,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                           isLoading: isLoading,
                           onChanged: (location) {
                             if (location == null) return;
-                            setState(() => _routeReversed = location != _selectedRoute!.to);
+                            setState(
+                              () => _routeReversed =
+                                  location != _selectedRoute!.to,
+                            );
                           },
                         ),
                       ],
@@ -554,7 +626,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         enabled: !isLoading,
                         textDirection: TextDirection.rtl,
                         textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => _senderPhoneFocusNode.requestFocus(),
+                        onSubmitted: (_) =>
+                            _senderPhoneFocusNode.requestFocus(),
                         inputFormatters: [
                           FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
                           FilteringTextInputFormatter.deny(AppRegex.emoji),
@@ -564,8 +637,14 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                             setState(() => _senderNameError = false);
                           }
                         },
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: 'أدخل اسم الراسل', hasError: _senderNameError),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: 'أدخل اسم الراسل',
+                          hasError: _senderNameError,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -579,15 +658,25 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => _senderAddressFocusNode.requestFocus(),
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+                        onSubmitted: (_) =>
+                            _senderAddressFocusNode.requestFocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(11),
+                        ],
                         onChanged: (_) {
                           if (_senderPhoneError) {
                             setState(() => _senderPhoneError = false);
                           }
                         },
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _senderPhoneError),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: '01xxxxxxxxx',
+                          hasError: _senderPhoneError,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -600,9 +689,17 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         textDirection: TextDirection.rtl,
                         textInputAction: TextInputAction.next,
                         onSubmitted: (_) => _nameFocusNode.requestFocus(),
-                        inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: 'أدخل عنوان الراسل', hasError: _senderAddressError),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                        ],
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: 'أدخل عنوان الراسل',
+                          hasError: _senderAddressError,
+                        ),
                       ),
                     ],
                   ),
@@ -630,8 +727,14 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                             setState(() => _nameError = false);
                           }
                         },
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: 'أدخل اسم المستلم', hasError: _nameError),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: 'أدخل اسم المستلم',
+                          hasError: _nameError,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -645,15 +748,28 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => (isOutside ? _descriptionFocusNode : _addressFocusNode).requestFocus(),
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
+                        onSubmitted: (_) =>
+                            (isOutside
+                                    ? _descriptionFocusNode
+                                    : _addressFocusNode)
+                                .requestFocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(11),
+                        ],
                         onChanged: (_) {
                           if (_phoneError) {
                             setState(() => _phoneError = false);
                           }
                         },
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: '01xxxxxxxxx', hasError: _phoneError),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: '01xxxxxxxxx',
+                          hasError: _phoneError,
+                        ),
                       ),
                       const SizedBox(height: 16),
 
@@ -673,14 +789,22 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                                     enabled: !isLoading,
                                     textDirection: TextDirection.rtl,
                                     textInputAction: TextInputAction.next,
-                                    onSubmitted: (_) => _descriptionFocusNode.requestFocus(),
-                                    inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+                                    onSubmitted: (_) =>
+                                        _descriptionFocusNode.requestFocus(),
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.deny(
+                                        AppRegex.emoji,
+                                      ),
+                                    ],
                                     onChanged: (_) {
                                       if (_addressError) {
                                         setState(() => _addressError = false);
                                       }
                                     },
-                                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 15,
+                                    ),
                                     decoration: _buildInputDecoration(
                                       hintText: 'أدخل العنوان',
                                       hasError: _addressError,
@@ -702,19 +826,38 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
                         initialValue: _selectedShipmentType,
+                        isExpanded: true,
+                        isDense: false,
+                        itemHeight: null,
                         hint: const Text(
                           'اختر نوع الشحنة',
-                          style: TextStyle(fontFamily: 'Cairo', color: AppColors.primaryMuted, fontSize: 14),
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            color: AppColors.textSecondary,
+                            fontSize: 14,
+                          ),
                         ),
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.textSecondary,
+                        ),
                         decoration: _buildInputDecoration(hintText: ''),
                         items: ['كيس', 'طرد', 'شوال'].map((val) {
                           return DropdownMenuItem<String>(
                             value: val,
-                            child: Text(val, style: const TextStyle(fontFamily: 'Cairo', fontSize: 15)),
+                            child: Text(
+                              val,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 15,
+                              ),
+                            ),
                           );
                         }).toList(),
-                        onChanged: isLoading ? null : (val) => setState(() => _selectedShipmentType = val),
+                        onChanged: isLoading
+                            ? null
+                            : (val) =>
+                                  setState(() => _selectedShipmentType = val),
                       ),
                       const SizedBox(height: 16),
 
@@ -726,82 +869,146 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         enabled: !isLoading,
                         textDirection: TextDirection.rtl,
                         textInputAction: TextInputAction.next,
-                        onSubmitted: (_) => _collectedPriceFocusNode.requestFocus(),
-                        inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+                        onSubmitted: (_) =>
+                            _collectedPriceFocusNode.requestFocus(),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                        ],
                         maxLines: 2,
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                        decoration: _buildInputDecoration(hintText: 'صف محتوى الشحنة'),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
+                        decoration: _buildInputDecoration(
+                          hintText: 'صف محتوى الشحنة',
+                        ),
                       ),
                       const SizedBox(height: 16),
 
                       _fieldLabel('كود الخصم (اختياري)'),
                       const SizedBox(height: 6),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _promoController,
-                              enabled: _appliedPromoCode == null && !isLoading,
-                              textCapitalization: TextCapitalization.characters,
-                              inputFormatters: [UpperCaseTextFormatter()],
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                              decoration: _buildInputDecoration(hintText: 'أدخل كود الخصم').copyWith(
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: switch (_promoStatus) {
-                                      _PromoStatus.valid => AppColors.primary,
-                                      _PromoStatus.invalid => AppColors.error,
-                                      _ => AppColors.primaryMuted,
-                                    },
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final stacked =
+                              constraints.maxWidth < 360 ||
+                              MediaQuery.textScalerOf(context).scale(15) > 20;
+                          return Flex(
+                            direction: stacked
+                                ? Axis.vertical
+                                : Axis.horizontal,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                flex: stacked ? 0 : 1,
+                                child: TextField(
+                                  controller: _promoController,
+                                  textDirection: TextDirection.ltr,
+                                  textAlign: TextAlign.right,
+                                  enabled:
+                                      _appliedPromoCode == null && !isLoading,
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  inputFormatters: [UpperCaseTextFormatter()],
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 15,
                                   ),
+                                  decoration:
+                                      _buildInputDecoration(
+                                        hintText: 'أدخل كود الخصم',
+                                        hasError:
+                                            _promoStatus ==
+                                            _PromoStatus.invalid,
+                                      ).copyWith(
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          borderSide: BorderSide(
+                                            color: switch (_promoStatus) {
+                                              _PromoStatus.valid =>
+                                                AppColors.primaryDark,
+                                              _PromoStatus.invalid =>
+                                                AppColors.error,
+                                              _ => AppColors.olive,
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                  onChanged: (_) {
+                                    if (_promoStatus != _PromoStatus.none) {
+                                      setState(
+                                        () => _promoStatus = _PromoStatus.none,
+                                      );
+                                    }
+                                  },
                                 ),
                               ),
-                              onChanged: (_) {
-                                if (_promoStatus != _PromoStatus.none) {
-                                  setState(() => _promoStatus = _PromoStatus.none);
-                                }
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _appliedPromoCode != null
-                              ? OutlinedButton(
-                                  onPressed: _clearPromo,
-                                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                                  child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
-                                )
-                              : ElevatedButton(
-                                  onPressed: _promoStatus == _PromoStatus.checking || isLoading ? null : _applyPromo,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    minimumSize: const Size(0, 48),
-                                  ),
-                                  child: _promoStatus == _PromoStatus.checking
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: AppLoadingIndicator(color: AppColors.white, size: 18, strokeWidth: 2),
-                                        )
-                                      : const Text(
-                                          'تطبيق',
-                                          style: TextStyle(fontFamily: 'Cairo', color: AppColors.white),
-                                        ),
-                                ),
-                        ],
+                              const SizedBox(width: 8, height: 8),
+                              _appliedPromoCode != null
+                                  ? OutlinedButton(
+                                      onPressed: _clearPromo,
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 48),
+                                      ),
+                                      child: const Text(
+                                        'إلغاء',
+                                        style: TextStyle(fontFamily: 'Cairo'),
+                                      ),
+                                    )
+                                  : ElevatedButton(
+                                      onPressed:
+                                          _promoStatus ==
+                                                  _PromoStatus.checking ||
+                                              isLoading
+                                          ? null
+                                          : _applyPromo,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        minimumSize: const Size(0, 48),
+                                      ),
+                                      child:
+                                          _promoStatus == _PromoStatus.checking
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: AppLoadingIndicator(
+                                                color: AppColors.primaryDeep,
+                                                size: 18,
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Text(
+                                              'تطبيق',
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                color: AppColors.primaryDeep,
+                                              ),
+                                            ),
+                                    ),
+                            ],
+                          );
+                        },
                       ),
                       if (_promoStatus == _PromoStatus.valid) ...[
                         const SizedBox(height: 6),
                         const Text(
                           'تم تطبيق كود الخصم بنجاح',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.primaryDark),
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: AppColors.primaryDark,
+                          ),
                         ),
                       ] else if (_promoStatus == _PromoStatus.invalid) ...[
                         const SizedBox(height: 6),
                         const Text(
                           'كود الخصم غير صالح',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: AppColors.error,
+                          ),
                         ),
                       ],
                       const SizedBox(height: 16),
@@ -812,18 +1019,29 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                         controller: _collectedPriceController,
                         focusNode: _collectedPriceFocusNode,
                         enabled: !isLoading,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.right,
                         textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                        onSubmitted: (_) => _submit(
+                          isOutside,
+                          resolvedDeliveryCost,
+                          effectiveDeliveryCost,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
                         onChanged: (_) {
                           if (_collectedPriceError) {
                             setState(() => _collectedPriceError = false);
                           }
                         },
-                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                        ),
                         decoration: _buildInputDecoration(
                           hintText: '0.00',
                           suffixText: 'ج.م',
@@ -849,8 +1067,11 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 4,
                       children: [
                         const Text(
                           'سعر التوصيل',
@@ -873,20 +1094,30 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                       ],
                     ),
                     if (resolvedDeliveryCost == null &&
-                        (pricingState is PricingLoading || pricingState is PricingInitial)) ...[
+                        (pricingState is PricingLoading ||
+                            pricingState is PricingInitial)) ...[
                       const SizedBox(height: 6),
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      const Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
                         children: [
                           Text(
                             'جاري تحميل الأسعار...',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.textSecondary),
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
-                          SizedBox(width: 8),
                           SizedBox(
                             width: 14,
                             height: 14,
-                            child: AppLoadingIndicator(color: AppColors.primaryDark, size: 14, strokeWidth: 2),
+                            child: AppLoadingIndicator(
+                              color: AppColors.primaryDark,
+                              size: 14,
+                              strokeWidth: 2,
+                            ),
                           ),
                         ],
                       ),
@@ -898,39 +1129,57 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                           onPressed: () => context.read<PricingCubit>().load(),
                           style: TextButton.styleFrom(
                             padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: Size(48, 48),
                           ),
                           child: const Text(
                             'فشل تحميل الأسعار، أعد المحاولة',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.error),
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 12,
+                              color: AppColors.error,
+                            ),
                           ),
                         ),
                       ),
                     ],
                     const SizedBox(height: 12),
-                    SizedBox(
+                    ConstrainedBox(
                       key: _submitButtonKey,
-                      width: double.infinity,
-                      height: 56,
+                      constraints: const BoxConstraints(
+                        minWidth: double.infinity,
+                        minHeight: 56,
+                      ),
                       child: ElevatedButton(
                         onPressed: isLoading
                             ? null
-                            : () => _submit(isOutside, resolvedDeliveryCost, effectiveDeliveryCost),
+                            : () => _submit(
+                                isOutside,
+                                resolvedDeliveryCost,
+                                effectiveDeliveryCost,
+                              ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
-                          disabledBackgroundColor: AppColors.primaryMuted.withValues(alpha: 0.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          disabledBackgroundColor: AppColors.primaryMuted
+                              .withValues(alpha: 0.5),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           elevation: 0,
                         ),
                         child: isLoading
                             ? const SizedBox(
                                 width: 24,
                                 height: 24,
-                                child: AppLoadingIndicator(color: AppColors.white, size: 24, strokeWidth: 2.5),
+                                child: AppLoadingIndicator(
+                                  color: AppColors.primaryDeep,
+                                  size: 24,
+                                  strokeWidth: 2.5,
+                                ),
                               )
-                            : const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                            : const Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
                                 children: [
                                   Text(
                                     'تأكيد الشحن',
@@ -938,11 +1187,13 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen> wi
                                       fontFamily: 'Cairo',
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
-                                      color: AppColors.white,
+                                      color: AppColors.primaryDeep,
                                     ),
                                   ),
-                                  SizedBox(width: 8),
-                                  Icon(Icons.local_shipping, color: AppColors.white),
+                                  Icon(
+                                    Icons.local_shipping,
+                                    color: AppColors.primaryDeep,
+                                  ),
                                 ],
                               ),
                       ),

@@ -46,6 +46,92 @@ void main() {
 
   tearDown(() => getIt.reset());
 
+  for (final size in [
+    const Size(320, 568),
+    const Size(640, 320),
+    const Size(1024, 768),
+  ]) {
+    testWidgets('history states remain scrollable at $size and text scale 2', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final cubit = MockHistoryCubit();
+      final states = StreamController<HistoryState>();
+      addTearDown(cubit.close);
+      addTearDown(states.close);
+      whenListen(cubit, states.stream, initialState: HistoryLoading());
+      when(() => cubit.loadMore()).thenAnswer((_) async {});
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 840,
+                height: 160,
+                child: BlocProvider<HistoryCubit>.value(
+                  value: cubit,
+                  child: const HistoryScreen(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+      for (final state in <HistoryState>[
+        const HistorySuccess([]),
+        const HistoryError(
+          'تعذر تحميل الطلبات يرجى إعادة المحاولة عند توفر الاتصال',
+        ),
+        HistorySuccess([
+          HistoryOrder(
+            orderId: '12345678901234567890',
+            type: OrderType.shipping,
+            status: 'حالة طلب طويلة للاختبار على شاشة صغيرة',
+            date: '2026-10-05 12:34',
+            totalPrice: 99999999.99,
+            isActive: true,
+            canCancel: true,
+            details: const ShippingOrderDetails(
+              receiverName: 'مستلم تجريبي',
+              receiverPhone: '00000000000',
+              captainName: 'اسم كابتن طويل لاختبار التفاف النص دون اقتطاع',
+              captainPhone: '00000000000',
+            ),
+          ),
+        ]),
+      ]) {
+        states.add(state);
+        await tester.pump();
+        final controller = tester
+            .widget<AppRefreshIndicator>(find.byType(AppRefreshIndicator))
+            .controller!;
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        if (state is HistorySuccess && state.orders.isNotEmpty) {
+          expect(
+            tester.getSize(find.byTooltip('اتصال بالكابتن')).shortestSide,
+            greaterThanOrEqualTo(48),
+          );
+        }
+        controller.jumpTo(0);
+        await tester.pump();
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('replaying scrolled history remounts the first order', (
     tester,
   ) async {
@@ -135,7 +221,11 @@ void main() {
         );
         final scrollFinder = find.descendant(
           of: find.byType(AppRefreshIndicator),
-          matching: find.byType(Scrollable),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
         );
         final control = tester.state(refreshFinder);
         final scroll = tester.state<ScrollableState>(scrollFinder);

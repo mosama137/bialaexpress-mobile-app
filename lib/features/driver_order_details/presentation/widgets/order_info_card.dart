@@ -38,18 +38,30 @@ class OrderInfoCard extends StatelessWidget {
             order.type == CaptainOrderType.shopping ? 'طلبات الكشك' : 'شحنة',
           ),
           const Divider(height: 24, color: AppColors.inactive),
-          _buildInfoRow('حالة الطلب', order.isInProgress ? 'قيد التوصيل' : 'قيد الانتظار'),
+          _buildInfoRow(
+            'حالة الطلب',
+            order.isInProgress ? 'قيد التوصيل' : 'قيد الانتظار',
+          ),
           if (_hasValue(order.senderName)) ...[
             const Divider(height: 24, color: AppColors.inactive),
             _buildInfoRow('اسم الراسل', order.senderName!),
           ],
           if (_hasValue(order.senderPhone)) ...[
             const Divider(height: 24, color: AppColors.inactive),
-            _buildInfoRow('رقم هاتف الراسل', order.senderPhone!, isLtr: true, callPhoneNumber: order.senderPhone!),
+            _buildInfoRow(
+              'رقم هاتف الراسل',
+              order.senderPhone!,
+              isLtr: true,
+              callPhoneNumber: order.senderPhone!,
+            ),
           ],
           if (_hasValue(order.senderAddress)) ...[
             const Divider(height: 24, color: AppColors.inactive),
-            _buildInfoRow('عنوان الراسل', order.senderAddress!, fullWidth: true),
+            _buildInfoRow(
+              'عنوان الراسل',
+              order.senderAddress!,
+              fullWidth: true,
+            ),
           ],
           if (_hasValue(order.receiverName)) ...[
             const Divider(height: 24, color: AppColors.inactive),
@@ -57,7 +69,12 @@ class OrderInfoCard extends StatelessWidget {
           ],
           if (_hasValue(order.receiverPhone)) ...[
             const Divider(height: 24, color: AppColors.inactive),
-            _buildInfoRow('رقم هاتف المستلم', order.receiverPhone, isLtr: true, callPhoneNumber: order.receiverPhone),
+            _buildInfoRow(
+              'رقم هاتف المستلم',
+              order.receiverPhone,
+              isLtr: true,
+              callPhoneNumber: order.receiverPhone,
+            ),
           ],
           if (_hasValue(order.address)) ...[
             const Divider(height: 24, color: AppColors.inactive),
@@ -86,85 +103,74 @@ class OrderInfoCard extends StatelessWidget {
     String? callPhoneNumber,
     bool fullWidth = false,
   }) {
-    // Long free-text (notes) squeezed next to its label wraps into a narrow
-    // one-word-per-line column — stack label above value across the full
-    // card width instead.
-    if (fullWidth) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              title,
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 14, color: AppColors.textSecondary),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            fullWidth ||
+            constraints.maxWidth < 420 ||
+            MediaQuery.textScalerOf(context).scale(14) > 20;
+        final label = Text(
+          title,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 14,
+            color: AppColors.textSecondary,
           ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            textDirection: _looksArabic(value) ? TextDirection.rtl : TextDirection.ltr,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      );
-    }
-    // Minimum height so short rows line up the same, but long values (notes)
-    // can still wrap and grow the row instead of overflowing.
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 32),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontFamily: 'Cairo', fontSize: 14, color: AppColors.textSecondary),
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Flexible(
-                  child: Text(
-                    value,
-                    textAlign: TextAlign.left,
-                    textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: isHighlight ? 18 : 14,
-                      fontWeight: FontWeight.bold,
-                      color: isHighlight ? AppColors.primary : AppColors.textPrimary,
-                    ),
-                  ),
+        );
+        final content = Row(
+          children: [
+            Expanded(
+              child: Text(
+                value,
+                textAlign: stacked ? TextAlign.start : TextAlign.left,
+                textDirection: isLtr || (fullWidth && !_looksArabic(value))
+                    ? TextDirection.ltr
+                    : TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: isHighlight ? 18 : 14,
+                  fontWeight: FontWeight.bold,
+                  color: isHighlight
+                      ? AppColors.primaryDark
+                      : AppColors.textPrimary,
                 ),
-                if (callPhoneNumber != null) ...[
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: () => _call(callPhoneNumber),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryGlow,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.call_rounded, color: AppColors.primaryDark, size: 14),
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
+            if (callPhoneNumber != null) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'اتصال',
+                onPressed: () => _call(callPhoneNumber),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.primaryGlow,
+                ),
+                icon: const Icon(
+                  Icons.call_rounded,
+                  color: AppColors.primaryDark,
+                  size: 20,
+                ),
+              ),
+            ],
+          ],
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [label, const SizedBox(height: 6), content],
+          );
+        }
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Row(
+            children: [
+              Flexible(child: label),
+              const SizedBox(width: 12),
+              Expanded(child: content),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

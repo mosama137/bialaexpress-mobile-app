@@ -100,6 +100,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               Checkbox(
                 value: _consent,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+                semanticLabel: 'أوافق على سياسة الخصوصية',
                 onChanged: busy
                     ? null
                     : (value) => setState(() => _consent = value ?? false),
@@ -113,6 +116,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       style: TextStyle(fontFamily: 'Cairo', fontSize: 13),
                     ),
                     TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
                       onPressed: busy
                           ? null
                           : () => Navigator.of(context).push(
@@ -125,6 +131,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                       child: const Text(
                         'سياسة الخصوصية',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 13,

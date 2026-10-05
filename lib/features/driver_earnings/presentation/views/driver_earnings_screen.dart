@@ -103,7 +103,7 @@ class DriverEarningsScreen extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: isPrimary
             ? const LinearGradient(
-                colors: [AppColors.primary, AppColors.primaryDark],
+                colors: [AppColors.primaryDark, AppColors.primaryDeep],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               )
@@ -123,51 +123,59 @@ class DriverEarningsScreen extends StatelessWidget {
               ]
             : null,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: isPrimary
-                  ? AppColors.white.withValues(alpha: 0.18)
-                  : AppColors.primaryFaintTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.monetization_on_rounded,
-              color: isPrimary ? AppColors.white : AppColors.primary,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  period.label,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isPrimary ? AppColors.white : AppColors.textPrimary,
-                  ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isPrimary
+                      ? AppColors.white.withValues(alpha: 0.08)
+                      : AppColors.primaryFaintTint,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${period.totalOrders} طلب',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isPrimary
-                        ? AppColors.white70
-                        : AppColors.textSecondary,
-                  ),
+                child: Icon(
+                  Icons.monetization_on_rounded,
+                  color: isPrimary ? AppColors.white : AppColors.primaryDark,
+                  size: 26,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      period.label,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: isPrimary
+                            ? AppColors.white
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${period.totalOrders} طلب',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: isPrimary
+                            ? AppColors.white
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 12),
           Text(
             '${period.totalDeliveryCost.toStringAsFixed(0)} ج.م',
             style: TextStyle(

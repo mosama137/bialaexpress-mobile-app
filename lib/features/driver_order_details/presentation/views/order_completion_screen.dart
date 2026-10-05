@@ -37,15 +37,20 @@ class OrderCompletionScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.white,
       appBar: AppBar(
+        toolbarHeight: 56 * MediaQuery.textScalerOf(context).scale(20) / 20,
         backgroundColor: AppColors.white,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => context.pop(),
         ),
         title: const Text(
           'إتمام التسليم',
+          maxLines: 2,
+          softWrap: true,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: 'Cairo',
             color: AppColors.textPrimary,
@@ -62,9 +67,11 @@ class OrderCompletionScreen extends StatelessWidget {
                 orderId,
               );
               if (order == null) {
-                return const Center(
+                return const SingleChildScrollView(
+                  padding: EdgeInsets.all(16),
                   child: Text(
                     'الطلب غير موجود',
+                    textAlign: TextAlign.center,
                     style: TextStyle(fontFamily: 'Cairo'),
                   ),
                 );
@@ -77,49 +84,48 @@ class OrderCompletionScreen extends StatelessWidget {
                 );
               }
 
-              return Column(
-                children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: OrderInfoCard(order: order),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.black.withValues(alpha: 0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, -4),
-                        ),
-                      ],
-                    ),
-                    child: SafeArea(
-                      child: ElevatedButton(
-                        onPressed: () => _confirmDeliver(context),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          minimumSize: const Size(double.infinity, 50),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+              return SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  children: [
+                    OrderInfoCard(order: order),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.black.withValues(alpha: 0.05),
+                            blurRadius: 10,
+                            offset: const Offset(0, -4),
                           ),
-                        ),
-                        child: const Text(
-                          'توصيل الطلب',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.white,
+                        ],
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: ElevatedButton(
+                          onPressed: () => _confirmDeliver(context),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            minimumSize: const Size(double.infinity, 50),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'توصيل الطلب',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryDeep,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               );
             },
           ),

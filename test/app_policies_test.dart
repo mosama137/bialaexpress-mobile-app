@@ -1459,7 +1459,10 @@ void main() {
       );
       expect(find.text('إعدادات الموقع'), findsNothing);
       expect(find.text('إعادة المحاولة'), findsOneWidget);
-      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('إعادة المحاولة'));
+        await controller.check();
+      });
       await settleCoverage(tester);
       verifyNever(() => location.openLocationSettings());
       verify(() => location.openAppSettings()).called(1);
@@ -1504,7 +1507,10 @@ void main() {
       );
       expect(find.text('إعادة المحاولة'), findsOneWidget);
       expect(find.text('إعدادات الموقع'), findsNothing);
-      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('إعادة المحاولة'));
+        await controller.check();
+      });
       await settleCoverage(tester);
       verify(() => location.openAppSettings()).called(1);
       await tester.tap(find.text('طلباتي'));

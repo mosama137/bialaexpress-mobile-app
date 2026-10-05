@@ -31,7 +31,8 @@ class OtpVerifyScreen extends StatelessWidget {
               appBar: AppBar(
                 leading: IconButton(
                   onPressed: isBusy ? null : cubit.restart,
-                  icon: const Icon(Icons.arrow_back),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: const BackButtonIcon(),
                 ),
                 backgroundColor: AppColors.white,
                 elevation: 0,

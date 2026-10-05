@@ -77,51 +77,78 @@ class _EditNameDialogState extends State<_EditNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      constraints: const BoxConstraints(maxWidth: 480),
-      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-      title: Text(
-        widget.isAddress ? 'تعديل العنوان' : 'تعديل الاسم الكامل',
-        style: const TextStyle(fontFamily: 'Cairo'),
+    final actions = <Widget>[
+      TextButton(
+        onPressed: _submitting ? null : () => _cancel(context),
+        child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
       ),
-      content: SizedBox(
-        // Fill the available dialog width instead of sizing to its text.
-        width: double.maxFinite,
-        child: TextField(
-          controller: _controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          // Validate address length on save so legacy values are never truncated
-          // by the first keystroke, paste, or IME composition update.
-          inputFormatters: widget.isAddress
-              ? [AppRegex.denyEmoji]
-              : AppRegex.freeTextFormatters(maxLength: 50),
-          minLines: 1,
-          maxLines: widget.isAddress ? 4 : 1,
-          maxLength: widget.isAddress ? 50 : null,
-          maxLengthEnforcement: MaxLengthEnforcement.none,
-          onSubmitted: (_) => _submit(context),
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-          decoration: appInputDecoration(
-            widget.isAddress ? 'العنوان' : 'الاسم الكامل',
-          ).copyWith(errorText: _errorText, errorMaxLines: 3),
-        ),
+      ElevatedButton(
+        style: ElevatedButton.styleFrom(minimumSize: const Size(64, 48)),
+        onPressed: _submitting ? null : () => _submit(context),
+        child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo')),
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => _cancel(context),
-          child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(64, 48)),
-          onPressed: _submitting ? null : () => _submit(context),
-          child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo')),
-        ),
-      ],
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Below 120px the fixed action row and dialog padding crowd out the field.
+        final scrollActions =
+            constraints.maxHeight - MediaQuery.viewInsetsOf(context).bottom <
+            120;
+        return AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
+          constraints: const BoxConstraints(maxWidth: 480),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          title: Text(
+            widget.isAddress ? 'تعديل العنوان' : 'تعديل الاسم الكامل',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                // Fill the available dialog width instead of sizing to its text.
+                width: double.maxFinite,
+                child: TextField(
+                  controller: _controller,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  // Validate address length on save so legacy values are never truncated
+                  // by the first keystroke, paste, or IME composition update.
+                  inputFormatters: widget.isAddress
+                      ? [AppRegex.denyEmoji]
+                      : AppRegex.freeTextFormatters(maxLength: 50),
+                  minLines: 1,
+                  maxLines: widget.isAddress ? 4 : 1,
+                  maxLength: widget.isAddress ? 50 : null,
+                  maxLengthEnforcement: MaxLengthEnforcement.none,
+                  onSubmitted: (_) => _submit(context),
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                  decoration: appInputDecoration(
+                    widget.isAddress ? 'العنوان' : 'الاسم الكامل',
+                  ).copyWith(errorText: _errorText, errorMaxLines: 3),
+                ),
+              ),
+              if (scrollActions)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.end,
+                    overflowAlignment: OverflowBarAlignment.end,
+                    children: actions,
+                  ),
+                ),
+            ],
+          ),
+          actions: scrollActions ? null : actions,
+        );
+      },
     );
   }
 }

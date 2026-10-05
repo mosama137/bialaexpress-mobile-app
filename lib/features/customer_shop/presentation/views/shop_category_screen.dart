@@ -65,28 +65,27 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen>
       },
       child: GradientScaffold(
         appBar: AppBar(
+          toolbarHeight:
+              kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
           backgroundColor: AppColors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary,
-            ),
+            icon: const BackButtonIcon(),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: () => _goBack(context),
           ),
           actions: [AppTourHelpButton(controller: tourController)],
-          title: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              'تسوق',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
+          title: const Text(
+            'تسوق',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
             ),
           ),
         ),
@@ -177,8 +176,12 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen>
           onTap: () => _openCategory(context, category.title),
           borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Row(
+            padding: const EdgeInsets.all(16),
+            child: Flex(
+              direction: MediaQuery.textScalerOf(context).scale(16) > 24
+                  ? Axis.vertical
+                  : Axis.horizontal,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
                   width: 56,
@@ -205,8 +208,9 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen>
                           ),
                   ),
                 ),
-                const SizedBox(width: 20),
-                Expanded(
+                const SizedBox(width: 12, height: 12),
+                Flexible(
+                  flex: MediaQuery.textScalerOf(context).scale(16) > 24 ? 0 : 1,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -232,9 +236,9 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen>
                   ),
                 ),
                 const Icon(
-                  Icons.arrow_forward_ios_rounded,
+                  Icons.arrow_forward,
                   size: 16,
-                  color: AppColors.primaryMuted,
+                  color: AppColors.textSecondary,
                 ),
               ],
             ),

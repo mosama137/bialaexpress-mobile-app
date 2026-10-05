@@ -14,47 +14,78 @@ class NetworkStateView extends StatelessWidget {
   final String? message;
   final VoidCallback? onRetry;
 
-  const NetworkStateView({super.key, required this.kind, this.message, this.onRetry});
+  const NetworkStateView({
+    super.key,
+    required this.kind,
+    this.message,
+    this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (kind == NetworkViewKind.loading) {
-      return const Center(
-        child: AppLoadingIndicator(),
-      );
-    }
-
     final icon = switch (kind) {
       NetworkViewKind.error => Icons.error_outline_rounded,
       NetworkViewKind.empty => Icons.inbox_outlined,
-      NetworkViewKind.loading => Icons.hourglass_empty_rounded, // unreachable, handled above
+      NetworkViewKind.loading => Icons.hourglass_empty_rounded,
     };
-    final color = kind == NetworkViewKind.error ? AppColors.error : AppColors.textSecondary;
+    final color = kind == NetworkViewKind.error
+        ? AppColors.error
+        : AppColors.textSecondary;
 
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: color),
-            const SizedBox(height: 12),
-            Text(
-              message ?? (kind == NetworkViewKind.error ? 'حدث خطأ غير متوقع' : 'لا توجد بيانات'),
-              textAlign: TextAlign.center,
-              style: TextStyle(fontFamily: 'Cairo', fontSize: 15, color: color),
+    final content = kind == NetworkViewKind.loading
+        ? const AppLoadingIndicator()
+        : Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 48, color: color),
+                const SizedBox(height: 12),
+                Text(
+                  message ??
+                      (kind == NetworkViewKind.error
+                          ? 'حدث خطأ غير متوقع'
+                          : 'لا توجد بيانات'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
+                    color: color,
+                  ),
+                ),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: onRetry,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                    ),
+                    child: const Text(
+                      'إعادة المحاولة',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.primaryDeep,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: onRetry,
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-                child: const Text('إعادة المحاولة', style: TextStyle(fontFamily: 'Cairo', color: AppColors.white)),
-              ),
-            ],
-          ],
-        ),
-      ),
+          );
+    // SliverFillRemaining asks for intrinsic height. Leave both sizing and
+    // scrolling to an existing viewport instead of introducing a LayoutBuilder.
+    if (Scrollable.maybeOf(context) != null) return Center(child: content);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) return Center(child: content);
+        return SingleChildScrollView(
+          primary: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(child: content),
+          ),
+        );
+      },
     );
   }
 }

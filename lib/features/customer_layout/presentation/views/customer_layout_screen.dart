@@ -85,11 +85,13 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
         child: Scaffold(
           backgroundColor: AppColors.white,
           appBar: BrandedAppBar(
+            toolbarHeight: BrandedAppBar.heightFor(context),
             trailingActions: [
               StatefulBuilder(
                 builder: (context, setState) {
                   final unread = getIt<NotificationStore>().unreadCount;
                   return IconButton(
+                    tooltip: 'الإشعارات',
                     onPressed: () async {
                       _tours.cancelAll();
                       await context.push('/notifications');
@@ -114,12 +116,13 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
                     (sum, place) => sum + place.items.length,
                   );
                   return IconButton(
+                    tooltip: 'سلة التسوق',
                     onPressed: () {
                       _tours.cancelAll();
                       context.push('/customer/shop/cart');
                     },
                     icon: Badge(
-                      label: Text('$itemCount'),
+                      label: Text(itemCount > 99 ? '99+' : '$itemCount'),
                       isLabelVisible: itemCount > 0,
                       backgroundColor: AppColors.primary,
                       child: const Icon(
@@ -167,8 +170,8 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
                 fontWeight: FontWeight.bold,
               ),
               unselectedLabelStyle: const TextStyle(fontFamily: 'Cairo'),
-              selectedItemColor: AppColors.primary,
-              unselectedItemColor: AppColors.textSecondary.withAlpha(120),
+              selectedItemColor: AppColors.primaryDark,
+              unselectedItemColor: AppColors.textSecondary,
               backgroundColor: AppColors.white,
               elevation: 8,
               items: const [

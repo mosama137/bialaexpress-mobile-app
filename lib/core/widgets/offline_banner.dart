@@ -25,9 +25,17 @@ class OfflineBanner extends StatelessWidget {
             children: [
               Icon(Icons.wifi_off_rounded, color: AppColors.white, size: 16),
               SizedBox(width: 8),
-              Text(
-                'لا يوجد اتصال بالإنترنت',
-                style: TextStyle(fontFamily: 'Cairo', color: AppColors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              Flexible(
+                child: Text(
+                  'لا يوجد اتصال بالإنترنت',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: AppColors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),

@@ -44,15 +44,22 @@ void main() {
   HttpOverrides? previousHttpOverrides;
   final button = find.byWidgetPredicate((widget) => widget is OutlinedButton);
 
-  Future<void> showProfile(WidgetTester tester) async {
+  Future<void> showProfile(
+    WidgetTester tester, {
+    Size size = const Size(390, 844),
+    double textScale = 1,
+    double keyboardInset = 0,
+    String name = 'Customer fixture',
+    String address = 'Fixture address',
+  }) async {
     previousHttpOverrides = HttpOverrides.current;
     HttpOverrides.global = _NoNetwork();
     SharedPreferences.setMockInitialValues({
       'user_role': 'customer',
       'user_id': 1,
-      'user_full_name': 'Customer fixture',
+      'user_full_name': name,
       'user_phone_number': 'fixture-phone',
-      'user_address': 'Fixture address',
+      'user_address': address,
     });
     final prefs = await SharedPreferences.getInstance();
     final storage = StorageService(prefs);
@@ -95,10 +102,22 @@ void main() {
       ],
     );
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            viewInsets: EdgeInsets.only(bottom: keyboardInset),
+          ),
+          child: child!,
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     await tester.ensureVisible(button);
@@ -111,6 +130,37 @@ void main() {
     await getIt.reset();
     HttpOverrides.global = previousHttpOverrides;
   });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(640, 320),
+    const Size(1024, 768),
+  ]) {
+    testWidgets(
+      'profile loading, long content and logout fit $size at scale 2',
+      (tester) async {
+        await showProfile(
+          tester,
+          size: size,
+          textScale: 2,
+          name: 'اسم عميل طويل لاختبار عرض جميع الكلمات دون اقتطاع',
+          address:
+              'عنوان طويل للاختبار في شارع رئيسي بجوار مبنى كبير وله مدخل جانبي',
+        );
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(52));
+        await tester.tap(button);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+        await tester.ensureVisible(find.text('حذف الحساب'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        logout.complete();
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 
   testWidgets(
     'logout keeps the profile visible with a disabled spinner button',
@@ -139,6 +189,28 @@ void main() {
 
       expect(router.routeInformationProvider.value.uri.path, '/login');
       expect(find.text('Login fixture'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'profile name editor remains reachable above the keyboard at scale 2',
+    (tester) async {
+      await showProfile(
+        tester,
+        size: const Size(320, 568),
+        textScale: 2,
+        keyboardInset: 260,
+      );
+      await tester.ensureVisible(find.byTooltip('تعديل الاسم'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('تعديل الاسم'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('إلغاء'));
+      await tester.tap(find.text('إلغاء'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -13,11 +14,16 @@ import '../../../driver_order_details/presentation/widgets/captain_shipments_car
 class DriverDashboardScreen extends StatelessWidget {
   const DriverDashboardScreen({super.key});
 
-  static Future<void> _confirmDeliver(BuildContext context) async {
+  static Future<void> _confirmDeliver(
+    BuildContext context, {
+    required bool isExternalShipping,
+  }) async {
     final confirmed = await AppDialog.confirm(
       context,
       title: 'تأكيد تسليم الطلب',
-      message: 'هل أنت متأكد من إتمام تسليم هذا الطلب للعميل؟',
+      message: isExternalShipping
+          ? 'هل أنت متأكد من إتمام تسليم هذا الطلب للمكتب؟'
+          : 'هل أنت متأكد من إتمام تسليم هذا الطلب للعميل؟',
       primaryLabel: 'تم التسليم',
       secondaryLabel: 'تراجع',
     );
@@ -229,77 +235,79 @@ class DriverDashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.power_settings_new_rounded,
-                color: statusColor,
+                color: statusLabelColor(statusColor),
                 size: 24,
               ),
               const SizedBox(width: 8),
-              const Text(
-                'الحالة',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+              const Flexible(
+                child: Text(
+                  'الحالة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: statusColor,
-                    ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: statusLabelColor(statusColor),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Switch(
-                  value: isBusy || (confirmed && state.isAvailable),
-                  onChanged:
-                      isBusy ||
-                          !confirmed ||
-                          (state is DriverSessionReady && state.isAccepting)
-                      ? null
-                      : (val) {
-                          context
-                              .read<DriverSessionCubit>()
-                              .toggleAvailability();
-                        },
-                  activeThumbColor: AppColors.white,
-                  activeTrackColor: isBusy ? statusColor : AppColors.primary,
-                  inactiveThumbColor: AppColors.white,
-                  inactiveTrackColor: AppColors.textSecondary.withValues(
-                    alpha: 0.5,
-                  ),
-                  // Visually greyed out or colored orange if busy
-                  trackColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.disabled)) {
-                      return isBusy
-                          ? statusColor.withValues(alpha: 0.5)
-                          : AppColors.textSecondary.withValues(alpha: 0.3);
-                    }
-                    if (states.contains(WidgetState.selected)) {
-                      return AppColors.primary;
-                    }
-                    return AppColors.textSecondary.withValues(alpha: 0.5);
-                  }),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                value: isBusy || (confirmed && state.isAvailable),
+                onChanged:
+                    isBusy ||
+                        !confirmed ||
+                        (state is DriverSessionReady && state.isAccepting)
+                    ? null
+                    : (val) {
+                        context.read<DriverSessionCubit>().toggleAvailability();
+                      },
+                activeThumbColor: AppColors.white,
+                activeTrackColor: isBusy ? statusColor : AppColors.primary,
+                inactiveThumbColor: AppColors.white,
+                inactiveTrackColor: AppColors.textSecondary.withValues(
+                  alpha: 0.5,
                 ),
-              ],
-            ),
+                // Visually greyed out or colored orange if busy
+                trackColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.disabled)) {
+                    return isBusy
+                        ? statusColor.withValues(alpha: 0.5)
+                        : AppColors.textSecondary.withValues(alpha: 0.3);
+                  }
+                  if (states.contains(WidgetState.selected)) {
+                    return AppColors.primary;
+                  }
+                  return AppColors.textSecondary.withValues(alpha: 0.5);
+                }),
+              ),
+            ],
           ),
         ],
       ),
@@ -320,6 +328,7 @@ class DriverDashboardScreen extends StatelessWidget {
       );
     }
     final isShopping = order.type == CaptainOrderType.shopping;
+    final isExternalShipping = order.shippingType == 'EXTERNAL';
     final badgeBgColor = isShopping
         ? AppColors.primaryLightTint
         : AppColors.border;
@@ -368,7 +377,7 @@ class DriverDashboardScreen extends StatelessWidget {
                         fontFamily: 'Cairo',
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
+                        color: AppColors.primaryDark,
                       ),
                     ),
                     const Text(
@@ -518,13 +527,16 @@ class DriverDashboardScreen extends StatelessWidget {
                     fontFamily: 'Cairo',
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+                    color: AppColors.primaryDark,
                   ),
                 ),
               )
             else
               ElevatedButton(
-                onPressed: () => _confirmDeliver(context),
+                onPressed: () => _confirmDeliver(
+                  context,
+                  isExternalShipping: isExternalShipping,
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   minimumSize: const Size(double.infinity, 50),
@@ -532,13 +544,15 @@ class DriverDashboardScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: const Text(
-                  'تم التسليم للمكتب',
-                  style: TextStyle(
+                child: Text(
+                  isExternalShipping
+                      ? 'تم التسليم للمكتب'
+                      : 'تم التسليم للعميل',
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.white,
+                    color: AppColors.primaryDeep,
                   ),
                 ),
               ),
@@ -739,7 +753,7 @@ class DriverDashboardScreen extends StatelessWidget {
                       'رفض',
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        color: AppColors.olive,
+                        color: AppColors.textSecondary,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -772,14 +786,14 @@ class DriverDashboardScreen extends StatelessWidget {
                             width: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppColors.white,
+                              color: AppColors.primaryDeep,
                             ),
                           )
                         : const Text(
                             'قبول',
                             style: TextStyle(
                               fontFamily: 'Cairo',
-                              color: AppColors.white,
+                              color: AppColors.primaryDeep,
                               fontWeight: FontWeight.bold,
                             ),
                           ),

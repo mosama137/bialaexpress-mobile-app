@@ -307,16 +307,17 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppColors.primaryMuted),
+      borderSide: const BorderSide(color: AppColors.olive),
     );
     final errorBorder = border.copyWith(
-      borderSide: const BorderSide(color: AppColors.errorBorder, width: 1.5),
+      borderSide: const BorderSide(color: AppColors.error, width: 1.5),
     );
     return InputDecoration(
       hintText: hintText,
+      errorMaxLines: 4,
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
-        color: AppColors.primaryMuted,
+        color: AppColors.textSecondary,
         fontSize: 14,
       ),
       suffixText: suffixText,
@@ -332,7 +333,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
       enabledBorder: border,
       disabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+        borderSide: const BorderSide(color: AppColors.primaryDark, width: 1.5),
       ),
       errorBorder: errorBorder,
       focusedErrorBorder: errorBorder,
@@ -435,8 +436,12 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
       canPop: !_busy,
       child: GradientScaffold(
         appBar: AppBar(
+          toolbarHeight:
+              kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
           title: Text(
             confirmed == null ? 'الشحن الداخلي' : 'تم تأكيد الطلب',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
           automaticallyImplyLeading: !_busy,
@@ -564,6 +569,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                 )),
                                 initialValue: _vehicle,
                                 isExpanded: true,
+                                isDense: false,
+                                itemHeight: null,
                                 decoration: _inputDecoration(hintText: ''),
                                 style: const TextStyle(
                                   fontFamily: 'Cairo',
@@ -578,7 +585,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                   'اختر المركبة',
                                   style: TextStyle(
                                     fontFamily: 'Cairo',
-                                    color: AppColors.primaryMuted,
+                                    color: AppColors.textSecondary,
                                     fontSize: 14,
                                   ),
                                 ),
@@ -610,6 +617,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                             TextField(
                               key: const ValueKey('كود الخصم'),
                               controller: _promo,
+                              textDirection: TextDirection.ltr,
+                              textAlign: TextAlign.right,
                               enabled: !_busy && !_checkingPromo,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
@@ -726,9 +735,13 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
+          Text('الراسل: ${details.senderName}'),
           Text(
-            'الراسل: ${details.senderName}\n${details.senderPhone}\n${details.senderAddress}',
+            details.senderPhone ?? '',
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.right,
           ),
+          Text(details.senderAddress ?? ''),
           Text('المركبة: ${shippingVehicleLabel(details.vehicleType!)}'),
           Text('إجمالي التوصيل: ${order.totalPrice.toStringAsFixed(2)} ج.م'),
           Text(

@@ -32,6 +32,7 @@ class AppColors {
   static const Color inactive = Color(0xFFE3E2E2); // Inactive dot indicators
   static const Color border = Color(0xFFEFEDED);
   static const Color error = Color(0xFFD32F2F);
+  static const Color errorDark = Color(0xFFB71C1C); // Red labels on tinted error surfaces
   static const Color errorBorder = Color(0xFFEF9A9A); // Light red field border on validation error
   static const Color secondary = Color(0xFF757575);
   static const Color warning = Color(0xFFFFA000); // Pending status

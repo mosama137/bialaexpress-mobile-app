@@ -7,6 +7,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/result.dart';
+import 'package:tawseel/core/models/internal_shipment.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/services/user_profile_service.dart';
@@ -19,6 +21,7 @@ import 'package:tawseel/core/widgets/checkout_layout.dart';
 import 'package:tawseel/core/widgets/gradient_scaffold.dart';
 import 'package:tawseel/core/widgets/section_card.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
+import 'package:tawseel/features/customer_history/data/datasources/order_remote_datasource.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/check_promo_usecase.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/create_order_usecase.dart';
 import 'package:tawseel/features/customer_pricing/domain/entities/client_pricing.dart';
@@ -37,6 +40,10 @@ class MockCreate extends Mock implements CreateOrderUseCase {}
 class MockPromo extends Mock implements CheckPromoUseCase {}
 
 class MockPricing extends MockCubit<PricingState> implements PricingCubit {}
+
+class MockInternalRemote extends Mock implements OrderRemoteDataSource {}
+
+class MockCoverage extends Mock implements CoverageController {}
 
 void main() {
   late StorageService storage;
@@ -65,6 +72,7 @@ void main() {
     create = MockCreate();
     pricing = MockPricing();
     when(() => profile.refresh()).thenAnswer((_) async => false);
+    when(() => pricing.load(force: true)).thenAnswer((_) async {});
     when(
       () => create.call(any()),
     ).thenAnswer((_) async => const Failure('Test submission'));
@@ -72,7 +80,7 @@ void main() {
       const PricingLoaded(
         ClientPricing(
           shopping: [ShopPricingTier(shopCount: 1, deliveryCost: 10)],
-          internal: ShippingPrice(deliveryCost: 10),
+          internal: ShippingPrice(deliveryCost: 10, deliveryCostCents: 1000),
           external: [route],
         ),
       ),
@@ -81,6 +89,23 @@ void main() {
     getIt.registerSingleton<UserProfileService>(profile);
     getIt.registerSingleton<CheckPromoUseCase>(MockPromo());
     getIt.registerSingleton<AppTourService>(AppTourService(prefs));
+    final coverage = MockCoverage();
+    when(() => coverage.isCustomer).thenReturn(false);
+    getIt.registerSingleton<CoverageController>(coverage);
+    final remote = MockInternalRemote();
+    when(() => remote.shippingVehicles()).thenAnswer(
+      (_) async =>
+          const ShippingVehicleCatalog(enabled: true, vehicleTypes: ['CAR']),
+    );
+    // Retain the submission spy while exercising the numbered-shipment endpoint.
+    when(() => remote.createOrderData(any())).thenAnswer((invocation) async {
+      await create(
+        invocation.positionalArguments.single as Map<String, dynamic>,
+      );
+      throw StateError('Test submission');
+    });
+    getIt.registerSingleton<OrderRemoteDataSource>(remote);
+    getIt.registerSingleton<OrdersHistoryStore>(OrdersHistoryStore(prefs));
     shop = ShopCubit(OrdersHistoryStore(prefs), create, storage);
     shop.addOrMergePlace('Store', const [ShopItem(name: 'Item', quantity: 1)]);
     shipping = ShippingCubit(OrdersHistoryStore(prefs), create);
@@ -101,11 +126,22 @@ void main() {
     WidgetTester tester,
     Widget screen, {
     Size size = const Size(430, 2400),
+    double scale = 1,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.lightTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child!,
+          ),
+        ),
         home: MultiBlocProvider(
           providers: [
             BlocProvider.value(value: shop),
@@ -132,6 +168,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(option).last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text(option).last);
     await tester.pumpAndSettle();
   }
@@ -139,11 +177,136 @@ void main() {
   String? selection(WidgetTester tester, int index) =>
       tester.state<FormFieldState<String>>(stringDropdowns.at(index)).value;
 
+  for (final size in [
+    const Size(320, 568),
+    const Size(844, 390),
+    const Size(1024, 768),
+  ]) {
+    testWidgets(
+      'external long route and promo/footer fit RTL scale 2 at $size',
+      (tester) async {
+        const longRoute = ShippingRoute(
+          from: 'مدينة بيلا ومركز الاستلام الرئيسي',
+          to: 'مدينة المنصورة ومركز التسليم الرئيسي',
+          deliveryCost: 99999,
+        );
+        when(() => pricing.state).thenReturn(
+          const PricingLoaded(
+            ClientPricing(shopping: [], internal: null, external: [longRoute]),
+          ),
+        );
+        when(
+          () => getIt<CheckPromoUseCase>().call('SAVE'),
+        ).thenAnswer((_) async => const Success(25));
+        await mount(
+          tester,
+          const ShippingRequestScreen(isOutsideType: true),
+          size: size,
+          scale: 2,
+        );
+        await select(
+          tester,
+          routeDropdown,
+          '${longRoute.from} - ${longRoute.to}',
+        );
+        await select(tester, stringDropdowns.first, longRoute.to);
+        expect(selection(tester, 0), longRoute.to);
+        await select(tester, stringDropdowns.last, 'طرد');
+        await tester.ensureVisible(field('أدخل كود الخصم'));
+        await tester.enterText(field('أدخل كود الخصم'), 'SAVE');
+        await tester.ensureVisible(find.text('تطبيق'));
+        await tester.tap(find.text('تطبيق'));
+        await tester.pumpAndSettle();
+        expect(find.text('تم تطبيق كود الخصم بنجاح'), findsOneWidget);
+        final footer = find.widgetWithText(ElevatedButton, 'تأكيد الشحن');
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(footer.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        verifyNever(() => create.call(any()));
+      },
+    );
+
+    testWidgets(
+      'cart empty, long items and discounted footer fit RTL scale 2 at $size',
+      (tester) async {
+        shop.removePlace(0);
+        await mount(tester, const ShopCartScreen(), size: size, scale: 2);
+        final emptyAction = find.widgetWithText(ElevatedButton, 'تسوق الآن');
+        await tester.ensureVisible(emptyAction);
+        await tester.pumpAndSettle();
+        expect(emptyAction.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        shop.addOrMergePlace(
+          'اسم متجر طويل لاختبار عرض جميع تفاصيل المكان',
+          const [
+            ShopItem(
+              name: 'منتج طويل الاسم مع تفاصيل إضافية للمشتريات',
+              quantity: 999,
+              unit: 'حزمة/ربطة',
+            ),
+          ],
+        );
+        await tester.pumpAndSettle();
+        final increment = find.widgetWithIcon(IconButton, Icons.add_rounded);
+        await tester.ensureVisible(increment);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(increment).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(increment).height, greaterThanOrEqualTo(48));
+        await tester.tap(increment);
+        await tester.pumpAndSettle();
+        expect(shop.state.cart.single.items.single.quantity, 1000);
+        when(
+          () => getIt<CheckPromoUseCase>().call('SAVE'),
+        ).thenAnswer((_) async => const Success(25));
+        await tester.ensureVisible(field('أدخل كود الخصم'));
+        await tester.enterText(field('أدخل كود الخصم'), 'SAVE');
+        await tester.ensureVisible(find.text('تطبيق'));
+        await tester.tap(find.text('تطبيق'));
+        await tester.pumpAndSettle();
+        final footer = find.widgetWithText(ElevatedButton, 'تأكيد الطلب');
+        await tester.ensureVisible(footer);
+        await tester.pumpAndSettle();
+        expect(footer.hitTestable(), findsOneWidget);
+        expect(find.text('10.00 ج.م'), findsOneWidget);
+        expect(find.text('8.00 ج.م'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        verifyNever(() => create.call(any()));
+      },
+    );
+  }
+
+  for (final screen in [
+    const ShopCartScreen(),
+    const ShippingRequestScreen(isOutsideType: true),
+  ]) {
+    testWidgets(
+      '${screen.runtimeType} large-text pricing retry stays reachable',
+      (tester) async {
+        when(
+          () => pricing.state,
+        ).thenReturn(const PricingError('Test pricing error'));
+        await mount(tester, screen, size: const Size(320, 568), scale: 2);
+        final retry = find.widgetWithText(
+          TextButton,
+          screen is ShopCartScreen
+              ? 'فشل التحميل، أعد المحاولة'
+              : 'فشل تحميل الأسعار، أعد المحاولة',
+        );
+        await tester.ensureVisible(retry);
+        await tester.pumpAndSettle();
+        expect(retry.hitTestable(), findsOneWidget);
+        expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (name, screen, addressHint, submitLabel) in [
     (
       'internal shipping',
       const ShippingRequestScreen(isOutsideType: false),
-      'أدخل عنوان الراسل',
+      'أدخل عنوان الاستلام',
       'تأكيد الشحن',
     ),
     (
@@ -197,7 +360,7 @@ void main() {
         await tester.ensureVisible(address);
         await tester.enterText(address, 'Resize draft address');
         await tester.pumpAndSettle();
-        final screenState = tester.state(find.byType(screen.runtimeType));
+        final checkoutState = tester.state(find.byType(CheckoutLayout));
         final fieldState = tester.state(address);
         final editable = find.descendant(
           of: address,
@@ -206,7 +369,10 @@ void main() {
         final editableState = tester.state<EditableTextState>(editable);
         final controller = tester.widget<TextField>(address).controller!;
         final checkout = find.byType(CheckoutLayout);
-        final submit = find.widgetWithText(ElevatedButton, submitLabel);
+        final submit = find.widgetWithText(
+          name == 'internal shipping' ? FilledButton : ElevatedButton,
+          submitLabel,
+        );
 
         for (final (size, keyboardHeight) in [
           (const Size(390, 844), 0.0),
@@ -224,10 +390,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(
-            tester.state(find.byType(screen.runtimeType)),
-            same(screenState),
-          );
+          expect(tester.state(checkout), same(checkoutState));
           expect(tester.state(address), same(fieldState));
           expect(
             tester.state<EditableTextState>(editable),
@@ -403,7 +566,10 @@ void main() {
       '${outside ? 'external' : 'internal'} shipping fills sender only and submits edited address',
       (tester) async {
         await mount(tester, ShippingRequestScreen(isOutsideType: outside));
-        expect(text(tester, field('أدخل عنوان الراسل')), 'Saved address');
+        final senderHint = outside
+            ? 'أدخل عنوان الراسل'
+            : 'أدخل عنوان الاستلام';
+        expect(text(tester, field(senderHint)), 'Saved address');
         expect(text(tester, field('أدخل اسم المستلم')), '');
         if (outside) {
           expect(find.text('اختر المسار'), findsOneWidget);
@@ -413,10 +579,13 @@ void main() {
               )
               .onChanged!(route);
         } else {
-          expect(text(tester, field('أدخل العنوان')), '');
-          await tester.enterText(field('أدخل العنوان'), 'Receiver address');
+          expect(text(tester, field('أدخل عنوان المستلم')), '');
+          await tester.enterText(
+            field('أدخل عنوان المستلم'),
+            'Receiver address',
+          );
         }
-        await tester.enterText(field('أدخل عنوان الراسل'), 'Edited sender');
+        await tester.enterText(field(senderHint), 'Edited sender');
         await tester.enterText(field('أدخل اسم المستلم'), 'Receiver');
         await tester.enterText(field('01xxxxxxxxx').last, '01100000000');
         await tester.enterText(field('صف محتوى الشحنة'), 'Package');
@@ -424,16 +593,26 @@ void main() {
             .widget<DropdownButtonFormField<String>>(
               find.byType(DropdownButtonFormField<String>).last,
             )
-            .onChanged!('طرد');
+            .onChanged!(outside ? 'طرد' : 'CAR');
         await tester.pump();
         await tester.ensureVisible(find.text('تأكيد الشحن'));
+        await tester.pumpAndSettle();
+        expect(find.text('تأكيد الشحن').hitTestable(), findsOneWidget);
         await tester.tap(find.text('تأكيد الشحن'));
         await tester.pumpAndSettle();
         final body =
             verify(() => create.call(captureAny())).captured.single as Map;
         expect(body['senderAddress'], 'Edited sender');
         expect(body['ShippingType'], outside ? 'EXTERNAL' : 'INTERNAL');
-        expect(body['receiverAddress'], outside ? isNull : 'Receiver address');
+        if (outside) {
+          expect(body['receiverAddress'], isNull);
+        } else {
+          expect(
+            (body['shipments'] as List).single['receiverAddress'],
+            'Receiver address',
+          );
+          expect(body['vehicleType'], 'CAR');
+        }
         expect(body['from'], outside ? 'City A' : isNull);
         expect(body['to'], outside ? 'City B' : isNull);
         expect(storage.getAddress(), 'Saved address');
@@ -446,7 +625,10 @@ void main() {
         final pending = Completer<bool>();
         when(() => profile.refresh()).thenAnswer((_) => pending.future);
         await mount(tester, ShippingRequestScreen(isOutsideType: outside));
-        await tester.enterText(field('أدخل عنوان الراسل'), 'Edited sender');
+        final senderHint = outside
+            ? 'أدخل عنوان الراسل'
+            : 'أدخل عنوان الاستلام';
+        await tester.enterText(field(senderHint), 'Edited sender');
         await storage.saveUserProfile(
           userId: 1,
           fullName: 'Sender',
@@ -455,7 +637,7 @@ void main() {
         );
         pending.complete(true);
         await tester.pumpAndSettle();
-        expect(text(tester, field('أدخل عنوان الراسل')), 'Edited sender');
+        expect(text(tester, field(senderHint)), 'Edited sender');
       },
     );
   }
@@ -614,16 +796,16 @@ void main() {
           .enabledBorder!
           .borderSide
           .color;
-      expect(border(field('أدخل اسم المستلم')), AppColors.errorBorder);
-      expect(border(field('01xxxxxxxxx').last), AppColors.errorBorder);
-      expect(border(field('أدخل اسم الراسل')), AppColors.errorBorder);
+      expect(border(field('أدخل اسم المستلم')), AppColors.error);
+      expect(border(field('01xxxxxxxxx').last), AppColors.error);
+      expect(border(field('أدخل اسم الراسل')), AppColors.error);
 
       await select(tester, stringDropdowns.at(0), 'City B');
       await select(tester, routeDropdown, 'City A - City B');
       expect(text(tester, field('أدخل اسم المستلم')), '!');
       expect(text(tester, field('01xxxxxxxxx').last), '012');
-      expect(border(field('أدخل اسم المستلم')), AppColors.errorBorder);
-      expect(border(field('01xxxxxxxxx').last), AppColors.errorBorder);
+      expect(border(field('أدخل اسم المستلم')), AppColors.error);
+      expect(border(field('01xxxxxxxxx').last), AppColors.error);
       expect(selection(tester, 0), 'City B');
 
       await select(tester, routeDropdown, 'City C - City D');
@@ -631,10 +813,10 @@ void main() {
       expect(selection(tester, 1), 'City D');
       expect(text(tester, field('أدخل اسم المستلم')), '');
       expect(text(tester, field('01xxxxxxxxx').last), '');
-      expect(border(field('أدخل اسم المستلم')), AppColors.primaryMuted);
-      expect(border(field('01xxxxxxxxx').last), AppColors.primaryMuted);
+      expect(border(field('أدخل اسم المستلم')), AppColors.olive);
+      expect(border(field('01xxxxxxxxx').last), AppColors.olive);
       expect(text(tester, field('أدخل اسم الراسل')), '!');
-      expect(border(field('أدخل اسم الراسل')), AppColors.errorBorder);
+      expect(border(field('أدخل اسم الراسل')), AppColors.error);
       expect(text(tester, field('01xxxxxxxxx').first), '01000000000');
       expect(text(tester, field('أدخل عنوان الراسل')), 'Edited sender');
       expect(text(tester, field('صف محتوى الشحنة')), 'Package');
@@ -696,6 +878,13 @@ void main() {
         expect(find.text('بيانات المسار'), findsNothing);
         expect(find.text('مكان الراسل'), findsNothing);
         expect(find.text('مكان المستلم'), findsNothing);
+        // The numbered form replaced the legacy internal tour, not its fields.
+        expect(find.byType(AppTourHelpButton), findsNothing);
+        expect(find.text('بيانات الراسل المشتركة'), findsOneWidget);
+        expect(find.text('الشحنة ١'), findsOneWidget);
+        expect(find.text('إضافة شحنة'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        return;
       }
       final titles = [
         if (outside) ...['بيانات المسار', 'مكان الراسل', 'مكان المستلم'],

@@ -150,13 +150,19 @@ class _OtpInputFieldState extends State<OtpInputField> {
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
-                              color: AppColors.primaryMuted,
+                              color: AppColors.olive,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: AppColors.olive,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
-                              color: AppColors.primary,
+                              color: AppColors.primaryDark,
                               width: 1.5,
                             ),
                           ),

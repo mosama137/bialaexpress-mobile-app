@@ -42,7 +42,7 @@ class InternalShipmentCard extends StatelessWidget {
         style: TextStyle(
           fontFamily: 'Cairo',
           color: shipment.isCompleted
-              ? AppColors.success
+              ? AppColors.primaryDark
               : AppColors.textSecondary,
         ),
       ),

@@ -10,17 +10,26 @@ import '../theme/app_colors.dart';
 class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> trailingActions;
   final Widget? leading;
+  final double toolbarHeight;
 
   const BrandedAppBar({
     super.key,
     this.trailingActions = const [],
     this.leading,
-  });
+    this.toolbarHeight = 116,
+  }) : assert(toolbarHeight >= 116);
 
-  static const double _height = 116;
+  /// Shells must pass this height so Scaffold reserves room for enlarged text.
+  /// Bound growth in short windows to preserve space for screen content.
+  static double heightFor(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final maxHeight = ((media.size.height - media.viewPadding.vertical) / 2)
+        .clamp(116.0, double.infinity);
+    return (116 * media.textScaler.scale(18) / 18).clamp(116.0, maxHeight);
+  }
 
   @override
-  Size get preferredSize => const Size.fromHeight(_height);
+  Size get preferredSize => Size.fromHeight(toolbarHeight);
 
   static String _firstTwoWords(String name) =>
       name.trim().split(RegExp(r'\s+')).take(2).join(' ');
@@ -31,10 +40,8 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: AppColors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      toolbarHeight: _height,
+      toolbarHeight: toolbarHeight,
       automaticallyImplyLeading: false,
-      leading: leading,
-      leadingWidth: leading == null ? null : 48,
       flexibleSpace: Stack(
         children: [
           Container(
@@ -60,55 +67,108 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ],
       ),
-      titleSpacing: leading == null ? 16 : 8,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Image.asset(
-                    'assets/images/logo.png',
-                    width: 34,
-                    height: 34,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  'ع السريع بيلا',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.brand,
-                  ),
-                ),
-              ],
+      titleSpacing: 16,
+      // AppBar otherwise clamps title scaling independently of the user's setting.
+      title: IconButtonTheme(
+        data: IconButtonThemeData(
+          style: (IconButtonTheme.of(context).style ?? const ButtonStyle())
+              .copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size.square(48)),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+        ),
+        child: MediaQuery(
+          data: MediaQuery.of(context),
+          child: SizedBox(
+            height: toolbarHeight,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact =
+                    constraints.maxWidth <
+                    200 * MediaQuery.textScalerOf(context).scale(18) / 18 +
+                        trailingActions.length * 48 +
+                        (leading == null ? 0 : 48);
+                final identity = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            width: 34,
+                            height: 34,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Flexible(
+                          child: Text(
+                            'ع السريع بيلا',
+                            softWrap: true,
+                            maxLines: null,
+                            overflow: TextOverflow.visible,
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.brand,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'مرحباً، ${_firstTwoWords(getIt<StorageService>().getFullName() ?? '')}',
+                      overflow: TextOverflow.visible,
+                      softWrap: true,
+                      maxLines: null,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                );
+                final actions = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: trailingActions,
+                );
+                // Keep unusually long names reachable when the shell caps height.
+                final text = Center(
+                  child: SingleChildScrollView(primary: false, child: identity),
+                );
+                // Change direction without remounting actions awaiting navigation.
+                return Row(
+                  children: [
+                    ?leading,
+                    Expanded(
+                      child: Flex(
+                        direction: compact ? Axis.vertical : Axis.horizontal,
+                        verticalDirection: VerticalDirection.up,
+                        crossAxisAlignment: compact
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.center,
+                        children: [
+                          Expanded(child: text),
+                          actions,
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'مرحباً، ${_firstTwoWords(getIt<StorageService>().getFullName() ?? '')}',
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
+        ),
       ),
       centerTitle: false,
-      actions: [...trailingActions, const SizedBox(width: 8)],
     );
   }
 }

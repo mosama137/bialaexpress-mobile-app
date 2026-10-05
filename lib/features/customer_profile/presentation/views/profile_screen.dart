@@ -38,25 +38,25 @@ class _ProfileScreenState extends State<ProfileScreen>
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'الحساب الشخصي',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'الحساب الشخصي',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: BlocListener<ProfileCubit, ProfileState>(
+            BlocListener<ProfileCubit, ProfileState>(
               listener: (context, state) {
                 if (state is ProfileNameUpdateError) {
                   AppSnackbar.error(context, state.message);
@@ -116,7 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       );
                     }
 
-                    return SingleChildScrollView(
+                    return Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24.0,
                         vertical: 20.0,
@@ -152,6 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                             label: 'رقم الهاتف',
                             value: profile.phone,
                             icon: Icons.phone_android_rounded,
+                            textDirection: TextDirection.ltr,
                           ),
                           const SizedBox(height: 14),
                           KeyedSubtree(
@@ -193,7 +194,6 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                           SizedBox(
                             width: double.infinity,
-                            height: 52,
                             child: OutlinedButton.icon(
                               onPressed: _isLoggingOut
                                   ? null
@@ -213,6 +213,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                                       }
                                     },
                               style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
                                 foregroundColor: AppColors.error,
                                 side: const BorderSide(
                                   color: AppColors.error,
@@ -250,10 +255,14 @@ class _ProfileScreenState extends State<ProfileScreen>
 
                           SizedBox(
                             width: double.infinity,
-                            height: 52,
                             child: ElevatedButton.icon(
                               onPressed: () => _confirmDeleteAccount(context),
                               style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
                                 backgroundColor: AppColors.error,
                                 foregroundColor: AppColors.white,
                                 shape: RoundedRectangleBorder(
@@ -280,9 +289,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                   }
 
                   if (state is ProfileError) {
-                    return Center(
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
                       child: Text(
                         state.message,
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontFamily: 'Cairo',
                           color: AppColors.error,
@@ -295,8 +306,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                 },
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -349,6 +360,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     required String label,
     required String value,
     required IconData icon,
+    TextDirection? textDirection,
   }) {
     return Container(
       width: double.infinity,
@@ -384,6 +396,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 const SizedBox(height: 3),
                 Text(
                   value,
+                  textDirection: textDirection,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 14,

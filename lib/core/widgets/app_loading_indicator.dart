@@ -6,9 +6,8 @@ import '../theme/app_colors.dart';
 /// Adaptive loading spinner — Cupertino tick spinner on iOS/macOS,
 /// Material circular ring elsewhere.
 ///
-/// Defaults to [AppColors.primary] so callers don't need to repeat the
-/// brand color. Pass `white` explicitly for spinners on a primary-green
-/// background (e.g. in-button loading states).
+/// Defaults to [AppColors.primaryDark] for contrast on light surfaces.
+/// Use [AppColors.primaryDeep] on primary-green button backgrounds.
 ///
 /// Uses [Theme.of(context).platform] (not `dart:io` Platform) so widget
 /// tests and previews can override the platform.
@@ -17,7 +16,7 @@ class AppLoadingIndicator extends StatelessWidget {
   final double size;
   final double strokeWidth;
 
-  const AppLoadingIndicator({super.key, this.color = AppColors.primary, this.size = 36, this.strokeWidth = 4});
+  const AppLoadingIndicator({super.key, this.color = AppColors.primaryDark, this.size = 36, this.strokeWidth = 4});
 
   @override
   Widget build(BuildContext context) {

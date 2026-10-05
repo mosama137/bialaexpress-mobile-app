@@ -65,14 +65,14 @@ void main() {
     );
   }
 
-  testWidgets('Android web fallback respects the configured Play Store URL', (
+  testWidgets('Android web fallback ignores configured Play Store URL', (
     tester,
   ) async {
     const configured = '$play&hl=ar';
     dotenv.testLoad(fileInput: 'PLAY_STORE_URL=$configured');
     results = [false, true];
     await tapUpdate(tester);
-    expect(launches.map((call) => call.arguments['url']), [market, configured]);
+    expect(launches.map((call) => call.arguments['url']), [market, play]);
   });
 
   testWidgets(

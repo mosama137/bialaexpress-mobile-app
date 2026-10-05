@@ -275,8 +275,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     }
   }
 
-  // Light red — a soft notice border, not the full-saturation error color.
-  static const _errorBorderColor = AppColors.errorBorder;
+  static const _errorBorderColor = AppColors.error;
 
   InputDecoration _decoration({
     required String hintText,
@@ -290,7 +289,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       hintText: hintText,
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
-        color: AppColors.primaryMuted,
+        color: AppColors.textSecondary,
         fontSize: 14,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -300,17 +299,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: AppColors.primaryMuted,
-                width: 1,
-              ),
+              borderSide: const BorderSide(color: AppColors.olive, width: 1),
             ),
       focusedBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(
-                color: AppColors.primary,
+                color: AppColors.primaryDark,
                 width: 1.5,
               ),
             ),
@@ -332,27 +328,26 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       },
       child: GradientScaffold(
         appBar: AppBar(
+          toolbarHeight:
+              kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
           backgroundColor: AppColors.transparent,
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary,
-            ),
+            icon: const BackButtonIcon(),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: () => _backToShopList(context),
           ),
           actions: [AppTourHelpButton(controller: tourController)],
-          title: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              widget.category,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
+          title: Text(
+            widget.category,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
             ),
           ),
         ),
@@ -432,75 +427,95 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   ),
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  key: _quantityRowKey,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _quantityController,
-                        focusNode: _quantityFocusNode,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final stacked =
+                        constraints.maxWidth < 360 ||
+                        MediaQuery.textScalerOf(context).scale(15) > 20;
+                    return Flex(
+                      key: _quantityRowKey,
+                      direction: stacked ? Axis.vertical : Axis.horizontal,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          flex: stacked ? 0 : 1,
+                          child: TextField(
+                            controller: _quantityController,
+                            focusNode: _quantityFocusNode,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
+                              ),
+                            ],
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) => _addItem(),
+                            textAlign: TextAlign.center,
+                            textDirection: TextDirection.ltr,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 15,
+                            ),
+                            decoration: _decoration(hintText: 'الكمية'),
                           ),
-                        ],
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _addItem(),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 15,
                         ),
-                        decoration: _decoration(hintText: 'الكمية'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _selectedUnit,
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: AppColors.textSecondary,
+                        const SizedBox(width: 8, height: 8),
+                        Flexible(
+                          flex: stacked ? 0 : 2,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _selectedUnit,
+                            isExpanded: true,
+                            isDense: false,
+                            itemHeight: null,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.textSecondary,
+                            ),
+                            decoration: _decoration(hintText: ''),
+                            items: _units.map((unit) {
+                              return DropdownMenuItem<String>(
+                                value: unit,
+                                child: Text(
+                                  unit,
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (unit) => setState(
+                              () => _selectedUnit = unit ?? _selectedUnit,
+                            ),
+                          ),
                         ),
-                        decoration: _decoration(hintText: ''),
-                        items: _units.map((unit) {
-                          return DropdownMenuItem<String>(
-                            value: unit,
-                            child: Text(
-                              unit,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 15,
+                        const SizedBox(width: 8, height: 8),
+                        Tooltip(
+                          message: 'إضافة المنتج',
+                          child: SizedBox(
+                            width: 52,
+                            height: 52,
+                            child: ElevatedButton(
+                              onPressed: _addItem,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.add,
+                                color: AppColors.primaryDeep,
                               ),
                             ),
-                          );
-                        }).toList(),
-                        onChanged: (unit) => setState(
-                          () => _selectedUnit = unit ?? _selectedUnit,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 52,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _addItem,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Icon(Icons.add, color: AppColors.white),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 24),
 
@@ -547,10 +562,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   ),
                 ],
               ),
-              child: SizedBox(
+              child: ConstrainedBox(
                 key: _addToCartButtonKey,
-                width: double.infinity,
-                height: 56,
+                constraints: const BoxConstraints(
+                  minWidth: double.infinity,
+                  minHeight: 56,
+                ),
                 child: ElevatedButton(
                   onPressed: _isAddToCartEnabled
                       ? () => _addToCart(context)
@@ -571,7 +588,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                       fontFamily: 'Cairo',
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.white,
+                      color: AppColors.primaryDeep,
                     ),
                   ),
                 ),
@@ -603,70 +620,104 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         ),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              item.name,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 15,
-                color: AppColors.textPrimary,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 440 ||
+              MediaQuery.textScalerOf(context).scale(15) > 20;
+          return Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                flex: stacked ? 0 : 1,
+                child: Text(
+                  item.name,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(
-                    Icons.remove_rounded,
-                    size: 18,
-                    color: AppColors.primaryDark,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onDecrement,
-                ),
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    '${item.formattedQuantity} ${item.unit}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+              const SizedBox(width: 8, height: 8),
+              SizedBox(
+                width: stacked ? constraints.maxWidth : 220,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'تقليل الكمية',
+                              icon: const Icon(
+                                Icons.remove_rounded,
+                                size: 18,
+                                color: AppColors.primaryDark,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              visualDensity: VisualDensity.standard,
+                              onPressed: onDecrement,
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${item.formattedQuantity} ${item.unit}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'زيادة الكمية',
+                              icon: const Icon(
+                                Icons.add_rounded,
+                                size: 18,
+                                color: AppColors.primaryDark,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              visualDensity: VisualDensity.standard,
+                              onPressed: onIncrement,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    IconButton(
+                      tooltip: 'حذف المنتج',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: AppColors.error,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      onPressed: onDelete,
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: const Icon(
-                    Icons.add_rounded,
-                    size: 18,
-                    color: AppColors.primaryDark,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onIncrement,
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: AppColors.error,
-            ),
-            visualDensity: VisualDensity.compact,
-            onPressed: onDelete,
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       ),
     );
   }

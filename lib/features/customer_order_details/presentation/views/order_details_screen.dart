@@ -50,6 +50,12 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
+        toolbarHeight:
+            56.0 +
+            (MediaQuery.textScalerOf(context).scale(18) - 18)
+                    .clamp(0, double.infinity)
+                    .toDouble() *
+                4,
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back_rounded,
@@ -57,43 +63,19 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
           ),
           onPressed: () => context.pop(),
         ),
-        title: const FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            'تفاصيل الطلب',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
+        title: const Text(
+          'تفاصيل الطلب',
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 18,
+            height: 1.4,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
           ),
         ),
-        actions: [
-          BlocBuilder<OrderDetailsCubit, OrderDetailsState>(
-            builder: (context, state) {
-              // Kept in step with the body's skeleton below — otherwise the
-              // real status chip pops into the app bar while the body is
-              // still showing its loading skeleton underneath it.
-              if (state is! OrderDetailsSuccess || !minimumDelayElapsed) {
-                return const SizedBox.shrink();
-              }
-              return Padding(
-                padding: const EdgeInsets.only(left: 16.0),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.sizeOf(context).width * 0.35,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _buildStatusChip(state),
-                  ),
-                ),
-              );
-            },
-          ),
-          AppTourHelpButton(controller: tourController),
-        ],
+        actions: [AppTourHelpButton(controller: tourController)],
       ),
       body: Directionality(
         textDirection: TextDirection.rtl,
@@ -206,6 +188,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                               color: AppColors.primaryDark,
                             ),
                           ),
+                          const SizedBox(height: 12),
+                          _buildStatusChip(state),
                         ],
                       ),
                     ),
@@ -242,12 +226,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 ),
               );
             } else if (state is OrderDetailsError) {
-              return NetworkStateView(
-                kind: NetworkViewKind.error,
-                message: state.message,
-                onRetry: () => context
-                    .read<OrderDetailsCubit>()
-                    .loadOrderDetails(widget.orderId),
+              return SingleChildScrollView(
+                child: NetworkStateView(
+                  kind: NetworkViewKind.error,
+                  message: state.message,
+                  onRetry: () => context
+                      .read<OrderDetailsCubit>()
+                      .loadOrderDetails(widget.orderId),
+                ),
               );
             }
             return const SizedBox.shrink();
@@ -276,13 +262,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(
-            state.order.status,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: color,
+          Flexible(
+            child: Text(
+              state.order.status,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: statusLabelColor(color),
+              ),
             ),
           ),
         ],
@@ -487,22 +475,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        place.name,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
+                    Text(
+                      place.name,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    if (place.status != null)
+                    if (place.status != null) ...[
+                      const SizedBox(height: 8),
                       _buildShopStatusChip(place.status!),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -541,7 +529,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
           fontFamily: 'Cairo',
           fontSize: 11,
           fontWeight: FontWeight.bold,
-          color: color,
+          color: statusLabelColor(color),
         ),
       ),
     );
@@ -641,6 +629,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                   const SizedBox(height: 4),
                   Text(
                     row.value,
+                    textDirection: row.phone != null ? TextDirection.ltr : null,
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 14,
@@ -652,11 +641,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               ),
             ),
             if (row.phone != null)
-              InkWell(
+              IconButton(
                 key: callButtonKey,
-                onTap: () => _call(row.phone!),
-                borderRadius: BorderRadius.circular(18),
-                child: Container(
+                tooltip: 'اتصال',
+                onPressed: () => _call(row.phone!),
+                icon: Container(
                   width: 36,
                   height: 36,
                   decoration: const BoxDecoration(
@@ -749,10 +738,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
             ),
           if (callPhoneNumber != null) ...[
             const SizedBox(width: 8),
-            InkWell(
-              onTap: () => _call(callPhoneNumber),
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
+            IconButton(
+              tooltip: 'اتصال',
+              onPressed: () => _call(callPhoneNumber),
+              icon: Container(
                 width: 44,
                 height: 44,
                 decoration: const BoxDecoration(

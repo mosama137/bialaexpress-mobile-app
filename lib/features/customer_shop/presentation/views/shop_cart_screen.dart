@@ -176,8 +176,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     });
   }
 
-  // Light red — a soft notice border, not the full-saturation error color.
-  static const _errorBorderColor = AppColors.errorBorder;
+  static const _errorBorderColor = AppColors.error;
 
   InputDecoration _decoration({
     required String hintText,
@@ -191,7 +190,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
       hintText: hintText,
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
-        color: AppColors.primaryMuted,
+        color: AppColors.textSecondary,
         fontSize: 14,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -201,17 +200,14 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(
-                color: AppColors.primaryMuted,
-                width: 1,
-              ),
+              borderSide: const BorderSide(color: AppColors.olive, width: 1),
             ),
       focusedBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(
-                color: AppColors.primary,
+                color: AppColors.primaryDark,
                 width: 1.5,
               ),
             ),
@@ -307,27 +303,26 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
       },
       child: GradientScaffold(
         appBar: AppBar(
+          toolbarHeight:
+              kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
           backgroundColor: AppColors.transparent,
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary,
-            ),
+            icon: const BackButtonIcon(),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: () => _backToHome(context),
           ),
           actions: [AppTourHelpButton(controller: tourController)],
-          title: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              'السلة',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
+          title: const Text(
+            'السلة',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
             ),
           ),
         ),
@@ -382,6 +377,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                           const SizedBox(height: 16),
                           const Text(
                             'لم تقم بإضافة أي طلبات بعد',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Cairo',
                               fontSize: 16,
@@ -392,6 +388,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                           const SizedBox(height: 8),
                           const Text(
                             'تصفح المتاجر وأضف ما تريد شراءه',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: 'Cairo',
                               fontSize: 13,
@@ -399,9 +396,11 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                             ),
                           ),
                           const SizedBox(height: 24),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 52,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: double.infinity,
+                              minHeight: 52,
+                            ),
                             child: ElevatedButton(
                               onPressed: () => context.push('/customer/shop'),
                               style: ElevatedButton.styleFrom(
@@ -417,7 +416,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                   fontFamily: 'Cairo',
                                   fontSize: 16,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.white,
+                                  color: AppColors.primaryDeep,
                                 ),
                               ),
                             ),
@@ -504,7 +503,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                         children: [
                           Icon(
                             Icons.info_outline_rounded,
-                            color: AppColors.warning,
+                            color: AppColors.textSecondary,
                             size: 20,
                           ),
                           SizedBox(width: 8),
@@ -670,8 +669,11 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
                         children: [
                           const Text(
                             'سعر التوصيل',
@@ -706,7 +708,10 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                               ),
                             )
                           else
-                            Row(
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              runSpacing: 4,
                               children: [
                                 if (_appliedPromoCode != null &&
                                     deliveryCost != null) ...[
@@ -719,7 +724,6 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                       decoration: TextDecoration.lineThrough,
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
                                 ],
                                 Text(
                                   '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
@@ -735,10 +739,12 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      SizedBox(
+                      ConstrainedBox(
                         key: _submitButtonKey,
-                        width: double.infinity,
-                        height: 56,
+                        constraints: const BoxConstraints(
+                          minWidth: double.infinity,
+                          minHeight: 56,
+                        ),
                         child: ElevatedButton(
                           onPressed: canSubmit
                               ? () =>
@@ -758,7 +764,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                   width: 24,
                                   height: 24,
                                   child: AppLoadingIndicator(
-                                    color: AppColors.white,
+                                    color: AppColors.primaryDeep,
                                     size: 24,
                                     strokeWidth: 2.5,
                                   ),
@@ -769,7 +775,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                     fontFamily: 'Cairo',
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.white,
+                                    color: AppColors.primaryDeep,
                                   ),
                                 ),
                         ),
@@ -787,89 +793,106 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
 
   Widget _buildPromoField() {
     final borderColor = switch (_promoStatus) {
-      _PromoStatus.valid => AppColors.primary,
+      _PromoStatus.valid => AppColors.primaryDark,
       _PromoStatus.invalid => AppColors.error,
-      _ => AppColors.primaryMuted,
+      _ => AppColors.olive,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _promoController,
-                enabled: _appliedPromoCode == null,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.right,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [UpperCaseTextFormatter()],
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                onChanged: (_) {
-                  if (_promoStatus != _PromoStatus.none) {
-                    setState(() => _promoStatus = _PromoStatus.none);
-                  }
-                },
-                decoration: _decoration(hintText: 'أدخل كود الخصم').copyWith(
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: borderColor, width: 1),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            _appliedPromoCode != null
-                ? OutlinedButton(
-                    onPressed: _clearPromo,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
-                      side: const BorderSide(color: AppColors.error),
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'إزالة',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  )
-                : ElevatedButton(
-                    onPressed: _promoStatus == _PromoStatus.checking
-                        ? null
-                        : _applyPromo,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      minimumSize: const Size(0, 48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: _promoStatus == _PromoStatus.checking
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: AppLoadingIndicator(
-                              color: AppColors.white,
-                              size: 18,
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Text(
-                            'تطبيق',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.white,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                constraints.maxWidth < 360 ||
+                MediaQuery.textScalerOf(context).scale(15) > 20;
+            return Flex(
+              direction: stacked ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  flex: stacked ? 0 : 1,
+                  child: TextField(
+                    controller: _promoController,
+                    enabled: _appliedPromoCode == null,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.right,
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [UpperCaseTextFormatter()],
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                    onChanged: (_) {
+                      if (_promoStatus != _PromoStatus.none) {
+                        setState(() => _promoStatus = _PromoStatus.none);
+                      }
+                    },
+                    decoration:
+                        _decoration(
+                          hintText: 'أدخل كود الخصم',
+                          hasError: _promoStatus == _PromoStatus.invalid,
+                        ).copyWith(
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: borderColor,
+                              width: 1,
                             ),
                           ),
+                        ),
                   ),
-          ],
+                ),
+                const SizedBox(width: 8, height: 8),
+                _appliedPromoCode != null
+                    ? OutlinedButton(
+                        onPressed: _clearPromo,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          side: const BorderSide(color: AppColors.error),
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'إزالة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      )
+                    : ElevatedButton(
+                        onPressed: _promoStatus == _PromoStatus.checking
+                            ? null
+                            : _applyPromo,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: _promoStatus == _PromoStatus.checking
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: AppLoadingIndicator(
+                                  color: AppColors.primaryDeep,
+                                  size: 18,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                'تطبيق',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primaryDeep,
+                                ),
+                              ),
+                      ),
+              ],
+            );
+          },
         ),
         if (_promoStatus == _PromoStatus.valid) ...[
           const SizedBox(height: 6),
@@ -967,6 +990,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                     color: AppColors.textSecondary,
                   ),
                   IconButton(
+                    tooltip: 'حذف المكان',
                     icon: const Icon(
                       Icons.delete_outline_rounded,
                       color: AppColors.error,
@@ -1005,86 +1029,122 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                       ),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            place.items[itemIndex].name,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              color: AppColors.textPrimary,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final stacked =
+                            constraints.maxWidth < 440 ||
+                            MediaQuery.textScalerOf(context).scale(14) > 20;
+                        return Flex(
+                          direction: stacked ? Axis.vertical : Axis.horizontal,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Flexible(
+                              flex: stacked ? 0 : 1,
+                              child: Text(
+                                place.items[itemIndex].name,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 14,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.white,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.remove_rounded,
-                                  size: 18,
-                                  color: AppColors.primaryDark,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => context
-                                    .read<ShopCubit>()
-                                    .updateItemQuantity(
-                                      placeIndex,
-                                      itemIndex,
-                                      -1,
+                            const SizedBox(width: 8, height: 8),
+                            SizedBox(
+                              width: stacked ? constraints.maxWidth : 220,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: AppColors.white,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'تقليل الكمية',
+                                            icon: const Icon(
+                                              Icons.remove_rounded,
+                                              size: 18,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            onPressed: () => context
+                                                .read<ShopCubit>()
+                                                .updateItemQuantity(
+                                                  placeIndex,
+                                                  itemIndex,
+                                                  -1,
+                                                ),
+                                          ),
+                                          Expanded(
+                                            child: Text(
+                                              '${place.items[itemIndex].formattedQuantity} ${place.items[itemIndex].unit}',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'زيادة الكمية',
+                                            icon: const Icon(
+                                              Icons.add_rounded,
+                                              size: 18,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                            visualDensity:
+                                                VisualDensity.standard,
+                                            onPressed: () => context
+                                                .read<ShopCubit>()
+                                                .updateItemQuantity(
+                                                  placeIndex,
+                                                  itemIndex,
+                                                  1,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                              ),
-                              SizedBox(
-                                width: 56,
-                                child: Text(
-                                  '${place.items[itemIndex].formattedQuantity} ${place.items[itemIndex].unit}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
                                   ),
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.add_rounded,
-                                  size: 18,
-                                  color: AppColors.primaryDark,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: () => context
-                                    .read<ShopCubit>()
-                                    .updateItemQuantity(
+                                  IconButton(
+                                    tooltip: 'حذف المنتج',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: AppColors.error,
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 48,
+                                      minHeight: 48,
+                                    ),
+                                    visualDensity: VisualDensity.standard,
+                                    onPressed: () => _confirmRemoveItem(
+                                      context,
                                       placeIndex,
                                       itemIndex,
-                                      1,
                                     ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: AppColors.error,
-                          ),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => _confirmRemoveItem(
-                            context,
-                            placeIndex,
-                            itemIndex,
-                          ),
-                        ),
-                      ],
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
               ],

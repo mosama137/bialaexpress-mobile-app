@@ -11,6 +11,7 @@ import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/network/result.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/driver_dashboard/presentation/views/driver_dashboard_screen.dart';
@@ -58,6 +59,8 @@ class MockDriverSessionCubit extends MockCubit<DriverSessionState>
 class MockApiClient extends Mock implements ApiClient {}
 
 class MockOrdersHistoryStore extends Mock implements OrdersHistoryStore {}
+
+class MockCoverageController extends Mock implements CoverageController {}
 
 CaptainOrderEntity order(int id, {String status = 'IN_PROGRESS'}) =>
     CaptainOrderEntity(
@@ -1283,12 +1286,14 @@ void main() {
     () async {
       final api = MockApiClient();
       final history = MockOrdersHistoryStore();
+      final coverage = MockCoverageController();
       final driver = MockDriverSessionCubit();
       when(() => api.checkAppCompatibility()).thenAnswer((_) async {});
       when(() => driver.refreshNow()).thenAnswer((_) async {});
       await getIt.reset();
       getIt.registerSingleton<ApiClient>(api);
       getIt.registerSingleton<OrdersHistoryStore>(history);
+      getIt.registerSingleton<CoverageController>(coverage);
       getIt.registerSingleton<StorageService>(storage);
       getIt.registerSingleton<DriverSessionCubit>(driver);
       addTearDown(() async {
@@ -1297,6 +1302,9 @@ void main() {
       });
       final observer = const App().createState() as WidgetsBindingObserver;
       observer.didChangeAppLifecycleState(AppLifecycleState.paused);
+      verify(
+        () => coverage.onLifecycleState(AppLifecycleState.paused),
+      ).called(1);
       verifyNever(() => driver.refreshNow());
       observer.didChangeAppLifecycleState(AppLifecycleState.resumed);
       verify(() => driver.refreshNow()).called(1);
@@ -1306,6 +1314,9 @@ void main() {
       storage.beginLogout();
       observer.didChangeAppLifecycleState(AppLifecycleState.resumed);
       verifyNever(() => driver.refreshNow());
+      verify(
+        () => coverage.onLifecycleState(AppLifecycleState.resumed),
+      ).called(3);
     },
   );
 

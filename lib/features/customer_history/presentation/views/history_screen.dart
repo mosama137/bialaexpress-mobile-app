@@ -89,472 +89,436 @@ class _HistoryScreenState extends State<HistoryScreen>
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'سجل الطلبات',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+      child: BlocConsumer<HistoryCubit, HistoryState>(
+        listenWhen: (previous, current) =>
+            current is HistorySuccess && current.snackbarMessage != null,
+        listener: (context, state) {
+          final message = (state as HistorySuccess).snackbarMessage;
+          if (message != null) AppSnackbar.error(context, message);
+        },
+        builder: (context, state) {
+          setTourAvailable(
+            minimumDelayElapsed &&
+                state is HistorySuccess &&
+                state.orders.any(
+                  (order) =>
+                      _selectedStatus == null ||
+                      order.status == _selectedStatus,
                 ),
-              ),
-            ),
-          ),
-          _buildFilterChips(),
-          Expanded(
-            child: BlocConsumer<HistoryCubit, HistoryState>(
-              listenWhen: (previous, current) =>
-                  current is HistorySuccess && current.snackbarMessage != null,
-              listener: (context, state) {
-                final message = (state as HistorySuccess).snackbarMessage;
-                if (message != null) AppSnackbar.error(context, message);
-              },
-              builder: (context, state) {
-                setTourAvailable(
-                  minimumDelayElapsed &&
-                      state is HistorySuccess &&
-                      state.orders.any(
-                        (order) =>
-                            _selectedStatus == null ||
-                            order.status == _selectedStatus,
+          );
+          final Widget sliver;
+          if (state is HistoryLoading || !minimumDelayElapsed) {
+            sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
+          } else if (state is HistorySuccess) {
+            final orders = _selectedStatus == null
+                ? state.orders
+                : state.orders
+                      .where((o) => o.status == _selectedStatus)
+                      .toList();
+            if (orders.isEmpty) {
+              sliver = SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(
+                    child: Text(
+                      _selectedStatus == null
+                          ? 'لا توجد طلبات سابقة في السجل'
+                          : 'لا توجد طلبات بحالة $_selectedStatus',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 16,
+                        color: AppColors.textSecondary,
                       ),
-                );
-                final Widget sliver;
-                if (state is HistoryLoading || !minimumDelayElapsed) {
-                  sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
-                } else if (state is HistorySuccess) {
-                  final orders = _selectedStatus == null
-                      ? state.orders
-                      : state.orders
-                            .where((o) => o.status == _selectedStatus)
-                            .toList();
-                  if (orders.isEmpty) {
-                    sliver = SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          const SizedBox(height: 200),
-                          Center(
-                            child: Text(
-                              _selectedStatus == null
-                                  ? 'لا توجد طلبات سابقة في السجل'
-                                  : 'لا توجد طلبات بحالة $_selectedStatus',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 16,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  } else {
-                    // Deferred until there's an order card to spotlight — a
-                    // first-ever visit can land on the empty state above.
-                    if (!_tourStarted) {
-                      _tourStarted = true;
-                      startTourOnce(
-                        tourId: 'history_screen_tour',
-                        prepare: () async {
-                          if (!mounted || !_scrollController.hasClients) return;
-                          // Replay may start with the first lazy card unmounted.
-                          if (_scrollController.offset != 0) {
-                            await _scrollController.animateTo(
-                              0,
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOut,
-                            );
-                          }
-                          if (!mounted) return;
-                          await WidgetsBinding.instance.endOfFrame;
-                        },
-                        steps: () => [
-                          AppTourStep(
-                            targetKey: _allChipKey,
-                            title: 'فلترة الطلبات',
-                            description:
-                                'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
-                          ),
-                          AppTourStep(
-                            targetKey: _firstOrderCardKey,
-                            title: 'تفاصيل الطلب',
-                            description:
-                                'اضغط على أي طلب عشان تشوف تفاصيله، أو ألغِه لو لسه ممكن.',
-                          ),
-                        ],
+                    ),
+                  ),
+                ),
+              );
+            } else {
+              // Deferred until there's an order card to spotlight — a
+              // first-ever visit can land on the empty state above.
+              if (!_tourStarted) {
+                _tourStarted = true;
+                startTourOnce(
+                  tourId: 'history_screen_tour',
+                  prepare: () async {
+                    if (!mounted || !_scrollController.hasClients) return;
+                    // Replay may start with the first lazy card unmounted.
+                    if (_scrollController.offset != 0) {
+                      await _scrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOut,
                       );
                     }
+                    if (!mounted) return;
+                    await WidgetsBinding.instance.endOfFrame;
+                  },
+                  steps: () => [
+                    AppTourStep(
+                      targetKey: _allChipKey,
+                      title: 'فلترة الطلبات',
+                      description:
+                          'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
+                    ),
+                    AppTourStep(
+                      targetKey: _firstOrderCardKey,
+                      title: 'تفاصيل الطلب',
+                      description:
+                          'اضغط على أي طلب عشان تشوف تفاصيله، أو ألغِه لو لسه ممكن.',
+                    ),
+                  ],
+                );
+              }
 
-                    sliver = SliverPadding(
-                      padding: const EdgeInsets.all(16.0),
-                      sliver: SliverList.builder(
-                        itemCount:
-                            orders.length + (state.isLoadingMore ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == orders.length) {
-                            return const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 20),
-                              child: Center(
-                                child: AppLoadingIndicator(
-                                  size: 24,
-                                  strokeWidth: 2.5,
+              sliver = SliverPadding(
+                padding: const EdgeInsets.all(16.0),
+                sliver: SliverList.builder(
+                  itemCount: orders.length + (state.isLoadingMore ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    if (index == orders.length) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            size: 24,
+                            strokeWidth: 2.5,
+                          ),
+                        ),
+                      );
+                    }
+                    final order = orders[index];
+                    final statusColor = orderStatusColor(order);
+                    return Card(
+                      key: index == 0 ? _firstOrderCardKey : null,
+                      margin: const EdgeInsets.only(bottom: 14.0),
+                      color: AppColors.white,
+                      surfaceTintColor: AppColors.white,
+                      elevation: 2,
+                      shadowColor: AppColors.black.withAlpha(20),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: AppColors.border.withAlpha(80),
+                          width: 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Status accent bar — quick visual scan without reading the chip.
+                            Container(width: 5, color: statusColor),
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => context.push(
+                                  '/customer/order_details/${order.orderId}',
                                 ),
-                              ),
-                            );
-                          }
-                          final order = orders[index];
-                          final statusColor = orderStatusColor(order);
-                          return Card(
-                            key: index == 0 ? _firstOrderCardKey : null,
-                            margin: const EdgeInsets.only(bottom: 14.0),
-                            color: AppColors.white,
-                            surfaceTintColor: AppColors.white,
-                            elevation: 2,
-                            shadowColor: AppColors.black.withAlpha(20),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(
-                                color: AppColors.border.withAlpha(80),
-                                width: 1,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // Status accent bar — quick visual scan without reading the chip.
-                                  Container(width: 5, color: statusColor),
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => context.push(
-                                        '/customer/order_details/${order.orderId}',
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(16.0),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    order.displayLabel,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontFamily: 'Cairo',
-                                                      fontSize: 16,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color:
-                                                          AppColors.textPrimary,
-                                                    ),
-                                                  ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16.0),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            order.displayLabel,
+                                            style: const TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: statusColor.withAlpha(30),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: statusColor.withAlpha(
+                                                  80,
                                                 ),
-                                                const SizedBox(width: 8),
+                                                width: 1,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
                                                 Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 4,
-                                                      ),
+                                                  width: 8,
+                                                  height: 8,
                                                   decoration: BoxDecoration(
-                                                    color: statusColor
-                                                        .withAlpha(30),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: statusColor
-                                                          .withAlpha(80),
-                                                      width: 1,
-                                                    ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Container(
-                                                        width: 8,
-                                                        height: 8,
-                                                        decoration:
-                                                            BoxDecoration(
-                                                              color:
-                                                                  statusColor,
-                                                              shape: BoxShape
-                                                                  .circle,
-                                                            ),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        order.status,
-                                                        style: TextStyle(
-                                                          fontFamily: 'Cairo',
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color: statusColor,
-                                                        ),
-                                                      ),
-                                                    ],
+                                                    color: statusColor,
+                                                    shape: BoxShape.circle,
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 12),
-                                            const Divider(
-                                              color: AppColors.border,
-                                              height: 1,
-                                            ),
-                                            const SizedBox(height: 12),
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    const Icon(
-                                                      Icons
-                                                          .calendar_today_rounded,
-                                                      size: 16,
-                                                      color: AppColors
-                                                          .textSecondary,
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Text(
-                                                      order.date,
-                                                      style: const TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontSize: 13,
-                                                        color: AppColors
-                                                            .textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                Text(
-                                                  '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
-                                                  style: const TextStyle(
-                                                    fontFamily: 'Cairo',
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.bold,
-                                                    color:
-                                                        AppColors.primaryDark,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            if (order.details
-                                                case ShippingOrderDetails(
-                                                  :final shipments,
-                                                  :final vehicleType,
-                                                  :final senderName,
-                                                  :final senderAddress,
-                                                )
-                                                when shipments.isNotEmpty) ...[
-                                              const SizedBox(height: 12),
-                                              Text(
-                                                'الراسل: ${senderName ?? ''}\n${senderAddress ?? ''}',
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                ),
-                                              ),
-                                              Text(
-                                                'المركبة: ${shippingVehicleLabel(vehicleType ?? '')}',
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                ),
-                                              ),
-                                              Text(
-                                                'إجمالي التحصيل: ${centsMoney(shipments.fold<int>(0, (sum, child) => sum + child.collectionCents))} ج.م',
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                ),
-                                              ),
-                                              Text(
-                                                'تم توصيل ${shipments.where((s) => s.isCompleted).length} من ${shipments.length}',
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                ),
-                                              ),
-                                              for (final child in shipments)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                        top: 8,
-                                                      ),
-                                                  child: InternalShipmentCard(
-                                                    shipment: child,
-                                                    compact: true,
-                                                  ),
-                                                ),
-                                            ],
-                                            if (_captainOf(order) case (
-                                              final captainName,
-                                              final captainPhone,
-                                            )) ...[
-                                              const SizedBox(height: 12),
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      captainName,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontFamily: 'Cairo',
-                                                        fontSize: 13,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: AppColors
-                                                            .textPrimary,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (captainPhone != null)
-                                                    InkWell(
-                                                      onTap: () =>
-                                                          _call(captainPhone),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            16,
-                                                          ),
-                                                      child: Container(
-                                                        width: 32,
-                                                        height: 32,
-                                                        decoration:
-                                                            const BoxDecoration(
-                                                              color: AppColors
-                                                                  .primaryLightTint,
-                                                              shape: BoxShape
-                                                                  .circle,
-                                                            ),
-                                                        child: const Icon(
-                                                          Icons.call_rounded,
-                                                          color: AppColors
-                                                              .primaryDark,
-                                                          size: 16,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ],
-                                            if (order.canCancel) ...[
-                                              const SizedBox(height: 12),
-                                              SizedBox(
-                                                width: double.infinity,
-                                                child: OutlinedButton(
-                                                  onPressed: () async {
-                                                    final confirmed =
-                                                        await AppDialog.confirm(
-                                                          context,
-                                                          title: 'إلغاء الطلب',
-                                                          message:
-                                                              'هل أنت متأكد من إلغاء هذا الطلب؟',
-                                                          secondaryLabel:
-                                                              'تراجع',
-                                                          primaryLabel:
-                                                              'نعم، إلغاء',
-                                                          isDestructive: true,
-                                                        );
-                                                    if (confirmed == true &&
-                                                        context.mounted) {
-                                                      context
-                                                          .read<HistoryCubit>()
-                                                          .cancelOrder(
-                                                            order.orderId,
-                                                          );
-                                                    }
-                                                  },
-                                                  style: OutlinedButton.styleFrom(
-                                                    foregroundColor:
-                                                        AppColors.error,
-                                                    side: const BorderSide(
-                                                      color: AppColors.error,
-                                                    ),
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            10,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  child: const Text(
-                                                    'إلغاء الطلب',
+                                                const SizedBox(width: 6),
+                                                Flexible(
+                                                  child: Text(
+                                                    order.status,
                                                     style: TextStyle(
                                                       fontFamily: 'Cairo',
-                                                      fontSize: 13,
+                                                      fontSize: 12,
                                                       fontWeight:
                                                           FontWeight.bold,
+                                                      color: statusLabelColor(
+                                                        statusColor,
+                                                      ),
                                                     ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const Divider(
+                                        color: AppColors.border,
+                                        height: 1,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.calendar_today_rounded,
+                                                size: 16,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Expanded(
+                                                child: Text(
+                                                  order.date,
+                                                  style: const TextStyle(
+                                                    fontFamily: 'Cairo',
+                                                    fontSize: 13,
+                                                    color:
+                                                        AppColors.textSecondary,
                                                   ),
                                                 ),
                                               ),
                                             ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
+                                            style: const TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (order.details
+                                          case ShippingOrderDetails(
+                                            :final shipments,
+                                            :final vehicleType,
+                                            :final senderName,
+                                            :final senderAddress,
+                                          ) when shipments.isNotEmpty) ...[
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          'الراسل: ${senderName ?? ''}\n${senderAddress ?? ''}',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                        Text(
+                                          'المركبة: ${shippingVehicleLabel(vehicleType ?? '')}',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                        Text(
+                                          'إجمالي التحصيل: ${centsMoney(shipments.fold<int>(0, (sum, child) => sum + child.collectionCents))} ج.م',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                        Text(
+                                          'تم توصيل ${shipments.where((s) => s.isCompleted).length} من ${shipments.length}',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                        for (final child in shipments)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 8,
+                                            ),
+                                            child: InternalShipmentCard(
+                                              shipment: child,
+                                              compact: true,
+                                            ),
+                                          ),
+                                      ],
+                                      if (_captainOf(order) case (
+                                        final captainName,
+                                        final captainPhone,
+                                      )) ...[
+                                        const SizedBox(height: 12),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                captainName,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                            if (captainPhone != null)
+                                              IconButton(
+                                                tooltip: 'اتصال بالكابتن',
+                                                onPressed: () =>
+                                                    _call(captainPhone),
+                                                icon: Container(
+                                                  width: 32,
+                                                  height: 32,
+                                                  decoration:
+                                                      const BoxDecoration(
+                                                        color: AppColors
+                                                            .primaryLightTint,
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                  child: const Icon(
+                                                    Icons.call_rounded,
+                                                    color:
+                                                        AppColors.primaryDark,
+                                                    size: 16,
+                                                  ),
+                                                ),
+                                              ),
                                           ],
                                         ),
-                                      ),
-                                    ),
+                                      ],
+                                      if (order.canCancel) ...[
+                                        const SizedBox(height: 12),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: OutlinedButton(
+                                            onPressed: () async {
+                                              final confirmed =
+                                                  await AppDialog.confirm(
+                                                    context,
+                                                    title: 'إلغاء الطلب',
+                                                    message:
+                                                        'هل أنت متأكد من إلغاء هذا الطلب؟',
+                                                    secondaryLabel: 'تراجع',
+                                                    primaryLabel: 'نعم، إلغاء',
+                                                    isDestructive: true,
+                                                  );
+                                              if (confirmed == true &&
+                                                  context.mounted) {
+                                                context
+                                                    .read<HistoryCubit>()
+                                                    .cancelOrder(order.orderId);
+                                              }
+                                            },
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: AppColors.error,
+                                              side: const BorderSide(
+                                                color: AppColors.error,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                            ),
+                                            child: const Text(
+                                              'إلغاء الطلب',
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
                     );
-                  }
-                } else if (state is HistoryError) {
-                  sliver = SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: NetworkStateView(
-                      kind: NetworkViewKind.error,
-                      message: state.message,
-                      onRetry: () => context.read<HistoryCubit>().loadHistory(),
-                    ),
-                  );
-                } else {
-                  sliver = const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
-                return Column(
+                  },
+                ),
+              );
+            }
+          } else if (state is HistoryError) {
+            sliver = SliverFillRemaining(
+              hasScrollBody: false,
+              child: NetworkStateView(
+                kind: NetworkViewKind.error,
+                message: state.message,
+                onRetry: () => context.read<HistoryCubit>().loadHistory(),
+              ),
+            );
+          } else {
+            sliver = const SliverToBoxAdapter(child: SizedBox.shrink());
+          }
+          return AppRefreshIndicator(
+            controller: _scrollController,
+            onRefresh: () =>
+                context.read<HistoryCubit>().loadHistory(refresh: true),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (state is HistorySuccess && state.cachedAt != null)
-                      CachedDataBanner(
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        'سجل الطلبات',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    _buildFilterChips(),
+                  ],
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: state is HistorySuccess && state.cachedAt != null
+                    ? CachedDataBanner(
                         cachedAt: state.cachedAt!,
                         onRetry: () =>
                             context.read<HistoryCubit>().loadHistory(),
                       )
-                    else
-                      const SizedBox.shrink(),
-                    Expanded(
-                      child: AppRefreshIndicator(
-                        controller: _scrollController,
-                        onRefresh: () => context
-                            .read<HistoryCubit>()
-                            .loadHistory(refresh: true),
-                        slivers: [sliver],
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
+                    : const SizedBox.shrink(),
+              ),
+              sliver,
+            ],
+          );
+        },
       ),
     );
   }
@@ -562,11 +526,10 @@ class _HistoryScreenState extends State<HistoryScreen>
   Widget _buildFilterChips() {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0),
-      child: SizedBox(
-        height: 48,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        child: Row(
           children: [
             _buildFilterChip(key: _allChipKey, label: 'الكل', status: null),
             for (final status in kOrderStatusLabels) ...[
@@ -597,7 +560,7 @@ class _HistoryScreenState extends State<HistoryScreen>
           fontFamily: 'Cairo',
           fontSize: 13,
           fontWeight: FontWeight.bold,
-          color: isSelected ? color : AppColors.textSecondary,
+          color: isSelected ? AppColors.primaryDark : AppColors.textSecondary,
         ),
       ),
       selected: isSelected,
