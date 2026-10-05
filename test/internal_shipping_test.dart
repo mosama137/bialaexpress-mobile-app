@@ -239,8 +239,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder field(String label) => find.byWidgetPredicate(
-    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  Finder field(String label) => find.descendant(
+    of: find.byKey(ValueKey(label)),
+    matching: find.byType(TextField),
+    matchRoot: true,
   );
 
   Future<void> enter(

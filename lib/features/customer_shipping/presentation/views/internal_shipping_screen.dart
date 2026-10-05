@@ -276,6 +276,54 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
     }
   }
 
+  InputDecoration _inputDecoration({
+    required String hintText,
+    String? suffixText,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: AppColors.primaryMuted),
+    );
+    final errorBorder = border.copyWith(
+      borderSide: const BorderSide(color: AppColors.errorBorder, width: 1.5),
+    );
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: AppColors.primaryMuted,
+        fontSize: 14,
+      ),
+      suffixText: suffixText,
+      suffixStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: AppColors.textSecondary,
+        fontWeight: FontWeight.bold,
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      filled: true,
+      fillColor: AppColors.white,
+      border: border,
+      enabledBorder: border,
+      disabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      errorBorder: errorBorder,
+      focusedErrorBorder: errorBorder,
+    );
+  }
+
+  Widget _fieldLabel(String label) => Text(
+    label,
+    style: const TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textSecondary,
+    ),
+  );
+
   Widget _field(
     String label,
     TextEditingController controller, {
@@ -283,43 +331,58 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
     bool phone = false,
     bool money = false,
     int lines = 1,
+    String? hintText,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 12),
-    child: TextFormField(
-      controller: controller,
-      enabled: !_busy,
-      textDirection: phone || money ? TextDirection.ltr : TextDirection.rtl,
-      keyboardType: phone
-          ? TextInputType.phone
-          : money
-          ? const TextInputType.numberWithOptions(decimal: true)
-          : TextInputType.text,
-      maxLines: lines,
-      onChanged: money ? (_) => setState(() {}) : null,
-      style: const TextStyle(fontFamily: 'Cairo'),
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-        suffixText: money ? 'ج.م' : null,
-      ),
-      validator: (raw) {
-        final value = raw?.trim() ?? '';
-        if (value.isEmpty) return 'هذا الحقل مطلوب';
-        if ((phone ? raw!.length : value.length) > limit) {
-          return 'النص أطول من المسموح';
-        }
-        if (phone && !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(value)) {
-          return 'أدخل رقم هاتف صحيح';
-        }
-        if (money) {
-          try {
-            moneyCents(value);
-          } catch (_) {
-            return 'أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين';
-          }
-        }
-        return null;
-      },
+    padding: const EdgeInsets.only(top: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _fieldLabel(label),
+        const SizedBox(height: 6),
+        TextFormField(
+          key: ValueKey(label),
+          controller: controller,
+          enabled: !_busy,
+          textDirection: phone || money ? TextDirection.ltr : TextDirection.rtl,
+          textAlign: TextAlign.right,
+          keyboardType: phone
+              ? TextInputType.phone
+              : money
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+          maxLines: lines,
+          onChanged: money ? (_) => setState(() {}) : null,
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+          decoration: _inputDecoration(
+            hintText:
+                hintText ??
+                (phone
+                    ? '01xxxxxxxxx'
+                    : money
+                    ? '0.00'
+                    : 'أدخل $label'),
+            suffixText: money ? 'ج.م' : null,
+          ),
+          validator: (raw) {
+            final value = raw?.trim() ?? '';
+            if (value.isEmpty) return 'هذا الحقل مطلوب';
+            if ((phone ? raw!.length : value.length) > limit) {
+              return 'النص أطول من المسموح';
+            }
+            if (phone && !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(value)) {
+              return 'أدخل رقم هاتف صحيح';
+            }
+            if (money) {
+              try {
+                moneyCents(value);
+              } catch (_) {
+                return 'أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين';
+              }
+            }
+            return null;
+          },
+        ),
+      ],
     ),
   );
 
@@ -431,6 +494,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                   entry.$2.notes,
                                   limit: 300,
                                   lines: 2,
+                                  hintText: 'صف محتوى الشحنة',
                                 ),
                                 _field(
                                   'مبلغ التحصيل',
@@ -452,11 +516,18 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                           title: 'كود الخصم (اختياري)',
                           icon: Icons.discount_outlined,
                           children: [
+                            _fieldLabel('كود الخصم'),
+                            const SizedBox(height: 6),
                             TextField(
+                              key: const ValueKey('كود الخصم'),
                               controller: _promo,
                               enabled: !_busy && !_checkingPromo,
-                              decoration: const InputDecoration(
-                                labelText: 'كود الخصم',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 15,
+                              ),
+                              decoration: _inputDecoration(
+                                hintText: 'أدخل كود الخصم',
                               ),
                               textCapitalization: TextCapitalization.characters,
                               onChanged: (_) => setState(() {
@@ -503,7 +574,24 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                 )),
                                 initialValue: _vehicle,
                                 isExpanded: true,
-                                hint: const Text('اختر المركبة'),
+                                decoration: _inputDecoration(hintText: ''),
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 15,
+                                  color: AppColors.textPrimary,
+                                ),
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  color: AppColors.textSecondary,
+                                ),
+                                hint: const Text(
+                                  'اختر المركبة',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    color: AppColors.primaryMuted,
+                                    fontSize: 14,
+                                  ),
+                                ),
                                 items: _catalog!.vehicleTypes
                                     .map(
                                       (type) => DropdownMenuItem(
