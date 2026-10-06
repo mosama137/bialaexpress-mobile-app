@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -70,6 +71,72 @@ void main() {
     getIt.registerSingleton<AppTourService>(tours);
   });
   tearDownAll(() => getIt.reset());
+
+  testWidgets(
+    'category inputs fit their text without full-width quantity rows',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 667);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.runAsync(() async {
+        final font = FontLoader('Cairo')
+          ..addFont(rootBundle.load('assets/fonts/Cairo-Variable.ttf'));
+        await font.load();
+      });
+      final cubit = _buildCubit();
+      addTearDown(cubit.close);
+      for (final category in kShopCategories) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: BlocProvider.value(
+              value: cubit,
+              child: ShopItemEntryScreen(
+                key: ValueKey(category.title),
+                category: category.title,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final quantity = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == 'الكمية',
+        );
+        final units = find.byType(DropdownButtonFormField<String>);
+        final add = find.widgetWithIcon(ElevatedButton, Icons.add);
+        for (final field in [find.byType(TextField), units]) {
+          for (var i = 0; i < field.evaluate().length; i++) {
+            expect(
+              tester.getSize(field.at(i)).height,
+              inInclusiveRange(48, 60),
+            );
+          }
+        }
+        expect(tester.getSize(quantity).width, lessThan(100));
+        expect(tester.getSize(units).width, lessThan(150));
+        expect(
+          tester.getCenter(quantity).dy,
+          closeTo(tester.getCenter(units).dy, 1),
+        );
+        expect(
+          tester.getCenter(quantity).dy,
+          closeTo(tester.getCenter(add).dy, 1),
+        );
+        final originalWidth = tester.getSize(units).width;
+        await tester.tap(units);
+        await tester.pumpAndSettle();
+        final options =
+            kCategoryUnits[category.title] ?? kCategoryUnits['اخرى']!;
+        await tester.ensureVisible(find.text(options.last).last);
+        await tester.tap(find.text(options.last).last);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(units).width, originalWidth);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   for (final size in [
     const Size(320, 568),

@@ -292,7 +292,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         color: AppColors.textSecondary,
         fontSize: 14,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      isDense: true,
+      constraints: const BoxConstraints(minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       filled: true,
       fillColor: AppColors.white,
       enabledBorder: hasError
@@ -429,16 +431,43 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final stacked =
-                        constraints.maxWidth < 360 ||
-                        MediaQuery.textScalerOf(context).scale(15) > 20;
-                    return Flex(
+                    const fieldStyle = TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15,
+                    );
+                    final textScaler = MediaQuery.textScalerOf(context);
+                    final measure = TextPainter(
+                      textDirection: TextDirection.rtl,
+                      textScaler: textScaler,
+                    );
+                    var unitWidth = 0.0;
+                    // Size for every option, so selecting a longer unit does
+                    // not resize the row or truncate its Arabic label.
+                    for (final unit in _units) {
+                      measure.text = TextSpan(text: unit, style: fieldStyle);
+                      measure.layout();
+                      if (measure.width > unitWidth) unitWidth = measure.width;
+                    }
+                    unitWidth = (unitWidth.ceilToDouble() + 56).clamp(
+                      96.0,
+                      constraints.maxWidth,
+                    );
+                    measure.text = const TextSpan(
+                      text: '999.99',
+                      style: fieldStyle,
+                    );
+                    measure.layout();
+                    final quantityWidth = (measure.width.ceilToDouble() + 24)
+                        .clamp(72.0, constraints.maxWidth);
+                    measure.dispose();
+                    return Wrap(
                       key: _quantityRowKey,
-                      direction: stacked ? Axis.vertical : Axis.horizontal,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          flex: stacked ? 0 : 1,
+                        SizedBox(
+                          width: quantityWidth,
                           child: TextField(
                             controller: _quantityController,
                             focusNode: _quantityFocusNode,
@@ -454,20 +483,16 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                             onSubmitted: (_) => _addItem(),
                             textAlign: TextAlign.center,
                             textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 15,
-                            ),
+                            style: fieldStyle,
                             decoration: _decoration(hintText: 'الكمية'),
                           ),
                         ),
-                        const SizedBox(width: 8, height: 8),
-                        Flexible(
-                          flex: stacked ? 0 : 2,
+                        SizedBox(
+                          width: unitWidth,
                           child: DropdownButtonFormField<String>(
                             initialValue: _selectedUnit,
                             isExpanded: true,
-                            isDense: false,
+                            isDense: textScaler.scale(15) <= 20,
                             itemHeight: null,
                             icon: const Icon(
                               Icons.keyboard_arrow_down_rounded,
@@ -477,13 +502,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                             items: _units.map((unit) {
                               return DropdownMenuItem<String>(
                                 value: unit,
-                                child: Text(
-                                  unit,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 15,
-                                  ),
-                                ),
+                                child: Text(unit, style: fieldStyle),
                               );
                             }).toList(),
                             onChanged: (unit) => setState(
@@ -491,7 +510,6 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8, height: 8),
                         Tooltip(
                           message: 'إضافة المنتج',
                           child: SizedBox(
