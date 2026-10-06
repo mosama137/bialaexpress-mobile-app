@@ -20,12 +20,56 @@ class ShopCategoryGrid extends StatelessWidget {
         builder: (context, constraints) {
           const spacing = 12.0;
           // Keep two columns on small phones; only add columns when cards
-          // can be at least 180 logical pixels wide. Text sets its own height.
+          // can be at least 180 logical pixels wide.
           final columns = ((constraints.maxWidth + spacing) / (180 + spacing))
               .floor()
               .clamp(2, 4);
           final itemWidth =
               (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          final titleStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
+            fontFamily: 'Cairo',
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: AppColors.primaryDark,
+          );
+          final subtitleStyle = Theme.of(context).textTheme.bodyMedium!
+              .copyWith(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: MediaQuery.boldTextOf(context)
+                    ? FontWeight.bold
+                    : null,
+                color: AppColors.textSecondary,
+              );
+          final measure = TextPainter(
+            textDirection: TextDirection.rtl,
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          );
+          var textHeight = 0.0;
+          // Use the tallest complete caption for every card, not just its row.
+          // Re-measure when width or accessibility text settings change.
+          for (final category in kShopCategories) {
+            measure.text = TextSpan(text: category.title, style: titleStyle);
+            measure.layout(
+              maxWidth: (itemWidth - 24).clamp(0, double.infinity),
+            );
+            var height = measure.height;
+            if (category.subtitle.isNotEmpty) {
+              measure.text = TextSpan(
+                text: category.subtitle,
+                style: subtitleStyle,
+              );
+              measure.layout(
+                maxWidth: (itemWidth - 24).clamp(0, double.infinity),
+              );
+              height += 4 + measure.height;
+            }
+            if (height > textHeight) textHeight = height;
+          }
+          measure.dispose();
+          final itemHeight =
+              itemWidth / (3 / 2) + 24 + textHeight.ceilToDouble();
 
           return Wrap(
             spacing: spacing,
@@ -34,9 +78,12 @@ class ShopCategoryGrid extends StatelessWidget {
               for (final category in kShopCategories)
                 SizedBox(
                   width: itemWidth,
+                  height: itemHeight,
                   child: _buildCategoryCard(
                     context,
                     category,
+                    titleStyle: titleStyle,
+                    subtitleStyle: subtitleStyle,
                     key: category == kShopCategories.first
                         ? firstCardKey
                         : null,
@@ -76,6 +123,8 @@ class ShopCategoryGrid extends StatelessWidget {
   Widget _buildCategoryCard(
     BuildContext context,
     ShopCategoryMeta category, {
+    required TextStyle titleStyle,
+    required TextStyle subtitleStyle,
     Key? key,
   }) {
     return MergeSemantics(
@@ -90,6 +139,7 @@ class ShopCategoryGrid extends StatelessWidget {
             side: const BorderSide(color: AppColors.inactive),
           ),
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Column(
                 mainAxisSize: MainAxisSize.min,
@@ -108,25 +158,10 @@ class ShopCategoryGrid extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          category.title,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primaryDark,
-                          ),
-                        ),
+                        Text(category.title, style: titleStyle),
                         if (category.subtitle.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            category.subtitle,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
+                          Text(category.subtitle, style: subtitleStyle),
                         ],
                       ],
                     ),

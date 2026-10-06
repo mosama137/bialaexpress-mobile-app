@@ -138,6 +138,67 @@ void main() {
     },
   );
 
+  testWidgets(
+    'all category cards share dimensions across widths and text scales',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      for (final width in [320.0, 390.0, 844.0, 1024.0]) {
+        tester.view.physicalSize = Size(width, 768);
+        double? normalHeight;
+        for (final scale in [1.0, 2.0]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                  boldText: scale > 1,
+                ),
+                child: child!,
+              ),
+              home: const Scaffold(
+                body: SingleChildScrollView(
+                  padding: EdgeInsets.all(16),
+                  child: ShopCategoryGrid(),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final cards = find.byType(MergeSemantics);
+          expect(cards, findsNWidgets(kShopCategories.length));
+          final cardSize = tester.getSize(cards.first);
+          if (scale == 1) {
+            normalHeight = cardSize.height;
+          } else {
+            expect(cardSize.height, greaterThan(normalHeight!));
+          }
+          for (var i = 0; i < kShopCategories.length; i++) {
+            expect(tester.getSize(cards.at(i)), cardSize);
+            final cardBounds = tester.getRect(cards.at(i));
+            final category = kShopCategories[i];
+            for (final text in [category.title, category.subtitle]) {
+              final textBounds = tester.getRect(find.text(text));
+              expect(textBounds.left, greaterThanOrEqualTo(cardBounds.left));
+              expect(textBounds.right, lessThanOrEqualTo(cardBounds.right));
+              expect(textBounds.bottom, lessThanOrEqualTo(cardBounds.bottom));
+            }
+            final image = find.descendant(
+              of: cards.at(i),
+              matching: find.byType(Image),
+            );
+            final imageSize = tester.getSize(image);
+            expect(imageSize.width / imageSize.height, closeTo(1.5, 0.01));
+          }
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   for (final size in [
     const Size(320, 568),
     const Size(844, 390),
