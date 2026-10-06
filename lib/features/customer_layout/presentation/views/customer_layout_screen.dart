@@ -29,6 +29,7 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
   StatefulNavigationShell get navigationShell => widget.navigationShell;
   static const _tabTours = [
     'home_screen_tour',
+    'shipping_type_screen_tour',
     'history_screen_tour',
     'profile_screen_tour',
   ];
@@ -157,6 +158,7 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
             top: false,
             bottom: false,
             child: BottomNavigationBar(
+              type: BottomNavigationBarType.fixed,
               currentIndex: navigationShell.currentIndex,
               onTap: (index) {
                 _tours.cancelAll();
@@ -176,12 +178,16 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
               elevation: 8,
               items: const [
                 BottomNavigationBarItem(
-                  icon: Icon(Icons.home_rounded),
-                  label: 'الرئيسية',
+                  icon: Icon(Icons.storefront_rounded),
+                  label: 'تسوق',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.local_shipping_outlined),
+                  label: 'شحن',
                 ),
                 BottomNavigationBarItem(
                   icon: Icon(Icons.history_rounded),
-                  label: 'السجل',
+                  label: 'سجل',
                 ),
                 BottomNavigationBarItem(
                   icon: Icon(Icons.person_rounded),

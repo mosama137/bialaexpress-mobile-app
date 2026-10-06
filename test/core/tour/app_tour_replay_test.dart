@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/tour/app_tour_controller.dart';
 import 'package:tawseel/core/tour/app_tour_help_button.dart';
@@ -12,7 +16,13 @@ import 'package:tawseel/core/tour/app_tour_mixin.dart';
 import 'package:tawseel/core/tour/app_tour_step.dart';
 import 'package:tawseel/core/tour/app_tour_tooltip.dart';
 import 'package:tawseel/core/widgets/branded_app_bar.dart';
+import 'package:tawseel/features/customer_home/domain/entities/ad.dart';
+import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
+
+class _AdsCubit extends MockCubit<List<Ad>> implements AdsCubit {}
+
+class _Coverage extends Mock implements CoverageController {}
 
 Future<void> _pumpTour(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
@@ -238,28 +248,77 @@ void main() {
     },
   );
 
-  testWidgets('standalone help is on the left and back stays right at 320px', (
-    tester,
-  ) async {
-    await service.markCompleted('shipping_type_screen_tour');
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 667);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(_app(const ShippingTypeSelectionScreen()));
-    await tester.pump();
-    expect(tester.getCenter(find.byType(AppTourHelpButton)).dx, lessThan(160));
-    final back = find.byType(BackButtonIcon);
-    expect(back.hitTestable(), findsOneWidget);
-    expect(tester.getCenter(back).dx, greaterThan(160));
-    expect(Directionality.of(tester.element(back)), TextDirection.rtl);
-    expect(tester.getSize(find.byType(AppTourHelpButton)), const Size(48, 48));
-    expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
-    await tester.tap(find.byType(AppTourHelpButton));
-    await _pumpTour(tester);
-    expect(find.byType(AppTourTooltip), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'shipping tab uses shell help on the left with no back at 320px',
+    (tester) async {
+      await service.markCompleted('shipping_type_screen_tour');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 667);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final ads = _AdsCubit();
+      whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
+      addTearDown(ads.close);
+      final coverage = _Coverage();
+      when(() => coverage.isCustomer).thenReturn(false);
+      getIt.registerSingleton<CoverageController>(coverage);
+      getIt.registerSingleton<StorageService>(
+        StorageService(await SharedPreferences.getInstance()),
+      );
+      final registry = AppTourRegistry();
+      addTearDown(registry.dispose);
+      await tester.pumpWidget(
+        _app(
+          AppTourScope(
+            registry: registry,
+            isCurrent: () => true,
+            child: Scaffold(
+              appBar: BrandedAppBar(
+                trailingActions: [
+                  ListenableBuilder(
+                    listenable: registry,
+                    builder: (_, _) => AppTourHelpButton(
+                      controller: registry['shipping_type_screen_tour'],
+                    ),
+                  ),
+                ],
+              ),
+              body: BlocProvider<AdsCubit>.value(
+                value: ads,
+                child: const ShippingTypeSelectionScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.getCenter(find.byType(AppTourHelpButton)).dx,
+        lessThan(160),
+      );
+      expect(find.byType(BackButtonIcon), findsNothing);
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.byType(AppTourHelpButton))),
+        TextDirection.rtl,
+      );
+      expect(
+        tester.getSize(find.byType(AppTourHelpButton)),
+        const Size(48, 48),
+      );
+      expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
+      await tester.tap(find.byType(AppTourHelpButton));
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsOneWidget);
+      expect(
+        tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
+        'شحن داخل المدينة',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('branded header fits help, branding and two actions at 320px', (
     tester,

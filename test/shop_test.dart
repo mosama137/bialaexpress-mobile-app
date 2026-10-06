@@ -98,12 +98,35 @@ void main() {
           ),
           home: BlocProvider.value(value: cubit, child: screen),
         );
-        await tester.pumpWidget(host(const ShopCategoryScreen()));
+        await tester.pumpWidget(
+          host(
+            const Scaffold(
+              body: SingleChildScrollView(child: ShopCategoryGrid()),
+            ),
+          ),
+        );
         await tester.pumpAndSettle();
         for (final category in kShopCategories) {
           await tester.ensureVisible(find.text(category.title));
           await tester.pumpAndSettle();
-          expect(find.text(category.title).hitTestable(), findsOneWidget);
+          final card = find.ancestor(
+            of: find.text(category.title),
+            matching: find.byType(MergeSemantics),
+          );
+          final ink = find.descendant(of: card, matching: find.byType(InkWell));
+          final bounds = tester.getRect(ink);
+          final titleCenter = tester.getCenter(find.text(category.title));
+          // Tall cards can extend above a landscape viewport after scrolling
+          // their title into view. Check the tap surface at that visible title.
+          expect(
+            ink.hitTestable(
+              at: Alignment(
+                2 * (titleCenter.dx - bounds.left) / bounds.width - 1,
+                2 * (titleCenter.dy - bounds.top) / bounds.height - 1,
+              ),
+            ),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
         const existing = ShopItem(

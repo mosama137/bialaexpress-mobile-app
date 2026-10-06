@@ -402,7 +402,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                               minHeight: 52,
                             ),
                             child: ElevatedButton(
-                              onPressed: () => context.push('/customer/shop'),
+                              onPressed: () => context.go('/customer/home'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 shape: RoundedRectangleBorder(

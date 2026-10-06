@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 typedef ShopCategoryMeta = ({
   String title,
   String subtitle,
+  String imageAsset,
   IconData? icon,
   String? svg,
 });
@@ -12,36 +13,42 @@ const List<ShopCategoryMeta> kShopCategories = [
   (
     title: 'سوبرماركت',
     subtitle: 'مواد غذائية ومنتجات منزلية',
+    imageAsset: 'assets/images/grocery.webp',
     icon: Icons.storefront_outlined,
     svg: null,
   ),
   (
     title: 'صيدلية',
     subtitle: 'أدوية ومستلزمات طبية',
+    imageAsset: 'assets/images/pharmacy.webp',
     icon: Icons.local_pharmacy_outlined,
     svg: null,
   ),
   (
     title: 'خضروات',
     subtitle: 'خضروات وفواكه طازجة',
+    imageAsset: 'assets/images/vegetables.webp',
     icon: Icons.eco_outlined,
     svg: null,
   ),
   (
     title: 'مطعم',
     subtitle: 'وجبات جاهزة',
+    imageAsset: 'assets/images/restaurant.webp',
     icon: Icons.restaurant_outlined,
     svg: null,
   ),
   (
     title: 'مقلة',
-    subtitle: 'مأكولات مقلية',
+    subtitle: 'لب وسوداني وتسالي',
+    imageAsset: 'assets/images/nuts.webp',
     icon: null,
     svg: 'assets/images/peanut.svg',
   ),
   (
     title: 'اخرى',
     subtitle: 'اكتب اسم المكان بنفسك',
+    imageAsset: 'assets/images/other.webp',
     icon: Icons.more_horiz_rounded,
     svg: null,
   ),

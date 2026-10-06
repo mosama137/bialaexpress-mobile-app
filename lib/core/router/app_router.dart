@@ -17,7 +17,6 @@ import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart'
 import '../../features/customer_shipping/presentation/views/shipping_request_screen.dart';
 import '../../features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
 import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
-import '../../features/customer_shop/presentation/views/shop_category_screen.dart';
 import '../../features/customer_shop/presentation/views/shop_item_entry_screen.dart';
 import '../../features/customer_shop/presentation/views/shop_cart_screen.dart';
 import '../../features/customer_order_details/presentation/cubit/order_details_cubit.dart';
@@ -144,12 +143,6 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
 
     GoRoute(
-      path: '/customer/shipping_type',
-      parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const ShippingTypeSelectionScreen(),
-    ),
-
-    GoRoute(
       path: '/customer/shipping_request',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) {
@@ -168,11 +161,7 @@ final GoRouter appRouter = GoRouter(
 
     GoRoute(
       path: '/customer/shop',
-      parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => BlocProvider.value(
-        value: getIt<ShopCubit>(),
-        child: const ShopCategoryScreen(),
-      ),
+      redirect: (context, state) => '/customer/home',
     ),
 
     GoRoute(
@@ -259,7 +248,13 @@ final GoRouter appRouter = GoRouter(
     // ── Customer Layout Shell Route ───────────────────────────────────────────
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
-        return CustomerLayoutScreen(navigationShell: navigationShell);
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider(create: (context) => getIt<AdsCubit>()),
+            BlocProvider.value(value: getIt<ShopCubit>()),
+          ],
+          child: CustomerLayoutScreen(navigationShell: navigationShell),
+        );
       },
       branches: [
         // Home Branch
@@ -271,14 +266,20 @@ final GoRouter appRouter = GoRouter(
             ),
             GoRoute(
               path: '/customer/home',
-              builder: (context, state) => MultiBlocProvider(
-                providers: [
-                  BlocProvider(create: (context) => getIt<HomeCubit>()),
-                  BlocProvider(create: (context) => getIt<AdsCubit>()),
-                ],
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<HomeCubit>(),
                 child: const HomeScreen(),
               ),
               routes: const [],
+            ),
+          ],
+        ),
+        // Shipping Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/customer/shipping_type',
+              builder: (context, state) => const ShippingTypeSelectionScreen(),
             ),
           ],
         ),

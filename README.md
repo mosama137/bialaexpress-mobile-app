@@ -13,6 +13,21 @@ The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) adds th
 complete route/widget checklist, responsive and accessibility fixes, 604 passing
 automated tests, and explicit native-build/device-verification limits.
 
+## Customer Landing Tabs
+
+The October 6 customer UI uses four retained tabs: shopping (the default home),
+shipping, history and account. Shopping categories are image cards, two columns
+on phones with additional columns on wider layouts. Recent orders remain below
+them under `طلباتك الأخيرة`. Shipping has side-by-side inside/outside Biala cards.
+Both landing tabs share one ads Cubit and the same header/carousel placement;
+item entry, cart and shipment forms remain full-screen routes. `/customer/shop`
+redirects to `/customer/home`, preserving existing item-entry return paths.
+
+The eight original [WebP illustrations](assets/images/README.md) total 50,492
+bytes. The roastery category depicts peanuts and sunflower seeds, not frying.
+No API contract, pricing, captain flow or dependency change is required. Source
+changes and mocked widget checks do not establish an installed mobile release.
+
 ## Project Map
 
 | Path | Responsibility |

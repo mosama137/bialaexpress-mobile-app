@@ -1,8 +1,12 @@
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
+import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
@@ -10,6 +14,8 @@ import 'package:tawseel/features/customer_history/domain/entities/remote_order_s
 import 'package:tawseel/features/customer_history/domain/repositories/order_repository.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/create_order_usecase.dart';
 import 'package:tawseel/features/customer_order_details/domain/entities/shop_status_entry.dart';
+import 'package:tawseel/features/customer_home/domain/entities/ad.dart';
+import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_state.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
@@ -41,6 +47,10 @@ class FakeOrderRepository implements OrderRepository {
 
 late SharedPreferences _prefs;
 
+class _AdsCubit extends MockCubit<List<Ad>> implements AdsCubit {}
+
+class _Coverage extends Mock implements CoverageController {}
+
 ShippingCubit _buildCubit() => ShippingCubit(
   OrdersHistoryStore(_prefs),
   CreateOrderUseCase(FakeOrderRepository()),
@@ -53,6 +63,9 @@ void main() {
     final tours = AppTourService(_prefs);
     await tours.markCompleted('shipping_type_screen_tour');
     getIt.registerSingleton<AppTourService>(tours);
+    final coverage = _Coverage();
+    when(() => coverage.isCustomer).thenReturn(false);
+    getIt.registerSingleton<CoverageController>(coverage);
   });
   tearDownAll(() => getIt.reset());
 
@@ -63,6 +76,9 @@ void main() {
       tester.view.physicalSize = const Size(320, 568);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
+      final ads = _AdsCubit();
+      whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
+      addTearDown(ads.close);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
@@ -75,7 +91,10 @@ void main() {
               child: child!,
             ),
           ),
-          home: const ShippingTypeSelectionScreen(),
+          home: BlocProvider<AdsCubit>.value(
+            value: ads,
+            child: const Scaffold(body: ShippingTypeSelectionScreen()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -93,6 +112,7 @@ void main() {
           expect(tester.takeException(), isNull);
         }
       }
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
