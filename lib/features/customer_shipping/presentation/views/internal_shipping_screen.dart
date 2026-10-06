@@ -326,7 +326,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
         color: AppColors.textSecondary,
         fontWeight: FontWeight.bold,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      isDense: true,
+      constraints: const BoxConstraints(minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       filled: true,
       fillColor: AppColors.white,
       border: border,
@@ -360,7 +362,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
     String? hintText,
     List<TextInputFormatter>? inputFormatters,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 16),
+    padding: const EdgeInsets.only(top: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -377,6 +379,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
               : money
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
+          minLines: 1,
           maxLines: lines,
           inputFormatters: inputFormatters,
           onChanged: money ? (_) => setState(() {}) : null,
@@ -458,7 +461,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                       children: [
                         const CoverageBanner(),
                         SectionCard(
-                          title: 'بيانات الراسل المشتركة',
+                          title: 'بيانات الراسل',
                           icon: Icons.person_outline,
                           children: [
                             _field('اسم الراسل', _senderName, limit: 100),
@@ -483,14 +486,18 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                             child: SectionCard(
                               title: 'الشحنة ${shipmentNumber(entry.$1 + 1)}',
                               icon: Icons.inventory_2_outlined,
-                              children: [
-                                if (_drafts.length > 1)
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TextButton.icon(
+                              trailing: _drafts.length > 1
+                                  ? IconButton(
+                                      tooltip: 'حذف الشحنة',
+                                      color: AppColors.error,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
                                       onPressed: _busy
                                           ? null
                                           : () {
+                                              if (_busy) return;
                                               setState(
                                                 () => _drafts.remove(entry.$2),
                                               );
@@ -501,9 +508,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                                   );
                                             },
                                       icon: const Icon(Icons.delete_outline),
-                                      label: const Text('حذف الشحنة'),
-                                    ),
-                                  ),
+                                    )
+                                  : null,
+                              children: [
                                 _field(
                                   'اسم المستلم',
                                   entry.$2.name,
@@ -569,7 +576,11 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                                 )),
                                 initialValue: _vehicle,
                                 isExpanded: true,
-                                isDense: false,
+                                isDense:
+                                    MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(15) <=
+                                    20,
                                 itemHeight: null,
                                 decoration: _inputDecoration(hintText: ''),
                                 style: const TextStyle(
@@ -654,9 +665,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'عدد الشحنات: ${shipmentNumber(_drafts.length)}',
-                          ),
+                          Text('عدد الشحنات: ${_drafts.length}'),
                           if (_vehicle != null)
                             Text('المركبة: ${shippingVehicleLabel(_vehicle!)}'),
                           if (unitCents != null)

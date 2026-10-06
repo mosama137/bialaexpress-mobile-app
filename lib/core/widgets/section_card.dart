@@ -8,12 +8,14 @@ class SectionCard extends StatelessWidget {
   final String title;
   final IconData icon;
   final List<Widget> children;
+  final Widget? trailing;
 
   const SectionCard({
     super.key,
     required this.title,
     required this.icon,
     required this.children,
+    this.trailing,
   });
 
   @override
@@ -62,6 +64,7 @@ class SectionCard extends StatelessWidget {
                   ),
                 ),
               ),
+              ?trailing,
             ],
           ),
           const SizedBox(height: 16),

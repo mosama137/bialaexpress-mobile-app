@@ -6,6 +6,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
+import '../../../customer_home/domain/entities/ad.dart';
 import '../../../customer_home/presentation/cubit/ads_cubit.dart';
 import '../../../customer_home/presentation/widgets/customer_landing_header.dart';
 
@@ -31,10 +32,12 @@ class _ShippingTypeSelectionScreenState
   @override
   void initState() {
     super.initState();
+    _startTour();
+  }
+
+  void _startTour() {
     startTourOnce(
       tourId: 'shipping_type_screen_tour',
-      // Allow the shared ads carousel to settle before measuring the cards.
-      startDelay: const Duration(seconds: 5),
       steps: () => [
         AppTourStep(
           targetKey: _insideCardKey,
@@ -53,60 +56,69 @@ class _ShippingTypeSelectionScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AppRefreshIndicator(
-        onRefresh: () => context.read<AdsCubit>().reload(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const CustomerLandingHeader(title: 'شحن'),
-                const Text(
-                  'إلى أين تريد إرسال شحنتك؟',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+    return BlocListener<AdsCubit, List<Ad>>(
+      listenWhen: (previous, current) => previous.length != current.length,
+      listener: (context, ads) {
+        // An inserted carousel moves the cards. Measure again after layout,
+        // without delaying initial guidance or reopening a completed tour.
+        stopActiveTour();
+        _startTour();
+      },
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: AppRefreshIndicator(
+          onRefresh: () => context.read<AdsCubit>().reload(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CustomerLandingHeader(title: 'شحن'),
+                  const Text(
+                    'إلى أين تريد إرسال شحنتك؟',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildSelectionCard(
-                          context: context,
-                          key: _insideCardKey,
-                          title: 'شحن داخل مدينة بيلا',
-                          subtitle: 'توصيل داخل بيلا',
-                          image: 'assets/images/shipping-local.webp',
-                          isOutside: false,
+                  const SizedBox(height: 16),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _buildSelectionCard(
+                            context: context,
+                            key: _insideCardKey,
+                            title: 'شحن داخل مدينة بيلا',
+                            subtitle: 'توصيل داخل بيلا',
+                            image: 'assets/images/shipping-local.webp',
+                            isOutside: false,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: _buildSelectionCard(
-                          context: context,
-                          key: _outsideCardKey,
-                          title: 'شحن خارج مدينة بيلا',
-                          subtitle: 'توصيل للأماكن المجاورة',
-                          image: 'assets/images/shipping-outside.webp',
-                          isOutside: true,
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildSelectionCard(
+                            context: context,
+                            key: _outsideCardKey,
+                            title: 'شحن خارج مدينة بيلا',
+                            subtitle: 'توصيل للأماكن المجاورة',
+                            image: 'assets/images/shipping-outside.webp',
+                            isOutside: true,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-              ],
+                  const SizedBox(height: 24),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

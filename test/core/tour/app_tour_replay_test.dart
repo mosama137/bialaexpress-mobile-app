@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +25,8 @@ import 'package:tawseel/features/customer_shipping/presentation/views/shipping_t
 class _AdsCubit extends MockCubit<List<Ad>> implements AdsCubit {}
 
 class _Coverage extends Mock implements CoverageController {}
+
+class _ImageCache extends Mock implements BaseCacheManager {}
 
 Future<void> _pumpTour(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
@@ -247,6 +251,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('shipping tour starts promptly and remeasures after late ads', (
+    tester,
+  ) async {
+    final cache = _ImageCache();
+    when(
+      () => cache.getFileStream(
+        any(),
+        key: any(named: 'key'),
+        headers: any(named: 'headers'),
+        withProgress: any(named: 'withProgress'),
+      ),
+    ).thenAnswer((_) => const Stream<FileResponse>.empty());
+    final previousCache = CachedNetworkImageProvider.defaultCacheManager;
+    CachedNetworkImageProvider.defaultCacheManager = cache;
+    addTearDown(() {
+      CachedNetworkImageProvider.defaultCacheManager = previousCache;
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+    });
+    final ads = _AdsCubit();
+    final updates = StreamController<List<Ad>>();
+    whenListen(ads, updates.stream, initialState: <Ad>[]);
+    addTearDown(updates.close);
+    addTearDown(ads.close);
+    final coverage = _Coverage();
+    when(() => coverage.isCustomer).thenReturn(false);
+    getIt.registerSingleton<CoverageController>(coverage);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: BlocProvider<AdsCubit>.value(
+            value: ads,
+            child: const ShippingTypeSelectionScreen(),
+          ),
+        ),
+      ),
+    );
+    await _pumpTour(tester); // Two seconds, not the old five-second delay.
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    final originalOverlay = tester.element(find.byType(AppTourTooltip));
+    updates.add(const [Ad(id: 1, imgUrl: 'https://ads.invalid/shipping.webp')]);
+    await _pumpTour(tester);
+    expect(originalOverlay.mounted, isFalse);
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    expect(
+      tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
+      'شحن داخل المدينة',
+    );
+    expect(service.isCompleted('shipping_type_screen_tour'), isFalse);
+    await tester.tap(find.text('تخطي'));
+    await _pumpTour(tester);
+    expect(service.isCompleted('shipping_type_screen_tour'), isTrue);
+    updates.add(const []);
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'shipping tab uses shell help on the left with no back at 320px',
