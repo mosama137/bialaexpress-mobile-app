@@ -16,7 +16,6 @@ import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
-import '../../../../core/widgets/coverage_banner.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/internal_shipment_card.dart';
 import '../../../../core/widgets/section_card.dart';
@@ -459,7 +458,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                     content: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const CoverageBanner(),
                         SectionCard(
                           title: 'بيانات الراسل',
                           icon: Icons.person_outline,

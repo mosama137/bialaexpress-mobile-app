@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/coverage_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -515,7 +514,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
               content: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const CoverageBanner(),
                   if (isOutside) ...[
                     _sectionCard(
                       key: _routeCardKey,

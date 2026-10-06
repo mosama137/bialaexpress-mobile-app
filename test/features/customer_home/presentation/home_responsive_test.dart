@@ -18,6 +18,7 @@ import 'package:tawseel/core/services/notification_store.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/widgets/app_content.dart';
 import 'package:tawseel/core/widgets/app_refresh_indicator.dart';
+import 'package:tawseel/core/widgets/coverage_banner.dart';
 import 'package:tawseel/features/customer_history/domain/entities/history_order.dart';
 import 'package:tawseel/features/customer_history/presentation/cubit/history_cubit.dart';
 import 'package:tawseel/features/customer_history/presentation/cubit/history_state.dart';
@@ -342,6 +343,7 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 2));
       expect(find.byType(PageView), findsNothing);
+      expect(find.byType(CoverageBanner), findsNothing);
       clearInteractions(home);
       for (final populated in [false, true, false]) {
         updates.add(populated ? fixtures : <Ad>[]);

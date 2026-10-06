@@ -5,11 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/coverage_banner.dart';
 import '../../domain/entities/ad.dart';
 import '../cubit/ads_cubit.dart';
 
-/// Keeps the heading, coverage message and ads aligned across both entry tabs.
+/// Keeps the heading and ads aligned across both entry tabs.
 class CustomerLandingHeader extends StatelessWidget {
   const CustomerLandingHeader({super.key, required this.title});
 
@@ -33,7 +32,6 @@ class CustomerLandingHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        const CoverageBanner(showAvailable: false),
         BlocBuilder<AdsCubit, List<Ad>>(
           builder: (context, ads) =>
               ads.isEmpty ? const SizedBox.shrink() : _AdsCarousel(ads: ads),

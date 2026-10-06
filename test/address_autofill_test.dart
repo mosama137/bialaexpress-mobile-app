@@ -18,6 +18,7 @@ import 'package:tawseel/core/tour/app_tour_help_button.dart';
 import 'package:tawseel/core/tour/app_tour_tooltip.dart';
 import 'package:tawseel/core/widgets/app_content.dart';
 import 'package:tawseel/core/widgets/checkout_layout.dart';
+import 'package:tawseel/core/widgets/coverage_banner.dart';
 import 'package:tawseel/core/widgets/gradient_scaffold.dart';
 import 'package:tawseel/core/widgets/section_card.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
@@ -352,6 +353,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
+        if (screen is ShippingRequestScreen) {
+          expect(find.byType(CoverageBanner), findsNothing);
+        }
         if (name == 'external shipping') {
           await select(tester, routeDropdown, 'City A - City B');
           await select(tester, stringDropdowns.first, 'City B');
