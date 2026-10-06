@@ -8,7 +8,7 @@ typedef ShopCategoryMeta = ({
   String? svg,
 });
 
-// Material Icons has no peanuts/nuts glyph — مقلة uses a dedicated SVG.
+// Material Icons has no peanuts/nuts glyph — تسالي uses a dedicated SVG.
 const List<ShopCategoryMeta> kShopCategories = [
   (
     title: 'سوبرماركت',
@@ -39,8 +39,8 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'مقلة',
-    subtitle: 'لب وسوداني وتسالي',
+    title: 'تسالي',
+    subtitle: 'لب ومكسرات وتسالي',
     imageAsset: 'assets/images/nuts.webp',
     icon: null,
     svg: 'assets/images/peanut.svg',

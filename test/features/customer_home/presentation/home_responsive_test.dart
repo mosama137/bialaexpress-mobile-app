@@ -137,7 +137,9 @@ void main() {
       }
     }
     final recent = find.text('طلباتك الأخيرة');
-    expect(find.text('لب وسوداني وتسالي'), findsOneWidget);
+    expect(find.text('تسالي'), findsOneWidget);
+    expect(find.text('لب ومكسرات وتسالي'), findsOneWidget);
+    expect(find.text('مقلة'), findsNothing);
     expect(find.text('مأكولات مقلية'), findsNothing);
     expect(
       tester.getTopLeft(recent).dy,
