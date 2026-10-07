@@ -391,7 +391,9 @@ class CaptainShipmentsCard extends StatelessWidget {
           for (final shipment in order.numberedShipments)
             _card(
               key: ValueKey('captain-shipment-${shipment.id}'),
-              borderColor: order.workflow.isV2
+              borderColor: shipment.status == 'CANCELLED'
+                  ? AppColors.error
+                  : order.workflow.isV2
                   ? switch (shipment.outcome.pickupStatus) {
                       'PICKED_UP' => AppColors.primaryDark,
                       'REJECTED' => AppColors.error,

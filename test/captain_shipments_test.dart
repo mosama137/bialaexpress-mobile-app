@@ -1280,6 +1280,15 @@ void main() {
       );
       expect(find.text('عنوان الإرجاع الأصلي'), findsOneWidget);
       expect(find.text('تم'), findsNothing);
+      final cancelledCard = tester.widget<Container>(
+        find.byKey(const ValueKey('captain-shipment-103')),
+      );
+      expect(
+        ((cancelledCard.decoration! as BoxDecoration).border! as Border)
+            .top
+            .color,
+        AppColors.error,
+      );
       final customer = OrderSummaryModel.fromJson({
         ..._v2(
           phase: 'RETURNS',
