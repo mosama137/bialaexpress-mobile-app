@@ -111,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen>
                 children: [
                   const CustomerLandingHeader(title: 'تسوق'),
                   const Text(
-                    'اختار متجرك وسيب الباقي علينا',
+                    'اختار منتجاتك وسيب الباقي علينا',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 18,
