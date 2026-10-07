@@ -367,12 +367,11 @@ class CaptainShipmentsCard extends StatelessWidget {
                           'REJECTED',
                         ].contains(shipment.outcome.pickupStatus))
                       for (final decision in const {
-                        'PICKED_UP': 'استلام الشحنة',
-                        'REJECTED': 'رفض استلام الشحنة',
+                        'PICKED_UP': 'استلام',
+                        'REJECTED': 'رفض',
                       }.entries) ...[
                         const SizedBox(width: 8),
-                        Expanded(
-                          flex: decision.key == 'PICKED_UP' ? 3 : 4,
+                        Flexible(
                           child: ElevatedButton(
                             onPressed: busy
                                 ? null
@@ -389,7 +388,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                                   ? AppColors.primaryDark
                                   : AppColors.error,
                               foregroundColor: AppColors.white,
-                              minimumSize: const Size(0, 48),
+                              minimumSize: const Size(48, 48),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 6,
                                 vertical: 8,
