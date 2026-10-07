@@ -13,6 +13,7 @@ import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/theme/app_colors.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/models/shipment_workflow.dart';
 import 'package:tawseel/core/widgets/internal_shipment_card.dart';
@@ -1223,7 +1224,7 @@ void main() {
 
       await render();
       expect(find.text('استلام'), findsNWidgets(3));
-      expect(find.text('تأكيد'), findsNothing);
+      expect(find.text('تم'), findsNothing);
       final finalize = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'تم، الخروج للتوصيل'),
       );
@@ -1239,18 +1240,29 @@ void main() {
       expect(find.text('لم يتم استلامها من الراسل'), findsOneWidget);
       final cancel = find.descendant(
         of: find.byKey(const ValueKey('captain-shipment-102')),
-        matching: find.widgetWithText(ElevatedButton, 'رفض'),
+        matching: find.widgetWithText(ElevatedButton, 'إلغاء'),
       );
       await tester.ensureVisible(cancel);
       await tester.tap(cancel);
       await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNothing);
+      final confirmCancel = find.widgetWithText(ElevatedButton, 'تأكيد');
+      expect(
+        tester
+            .widget<ElevatedButton>(confirmCancel)
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        AppColors.error,
+      );
+      await tester.tap(confirmCancel);
+      await tester.pumpAndSettle();
+      expect(find.text('اختر سبب الإلغاء'), findsOneWidget);
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('سبب آخر').last);
+      expect(find.text('سبب آخر'), findsNothing);
+      await tester.tap(find.text('لا يوجد رد').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تأكيد إلغاء التوصيل'));
-      await tester.pumpAndSettle();
-      expect(find.text('اكتب سبب الإلغاء'), findsOneWidget);
       await tester.tap(find.text('تراجع'));
       await tester.pumpAndSettle();
       remote = CaptainOrderModel.fromJson(
@@ -1267,7 +1279,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('عنوان الإرجاع الأصلي'), findsOneWidget);
-      expect(find.text('تأكيد'), findsNothing);
+      expect(find.text('تم'), findsNothing);
       final customer = OrderSummaryModel.fromJson({
         ..._v2(
           phase: 'RETURNS',
@@ -1891,7 +1903,7 @@ void main() {
           expect(find.text('ملاحظات'), findsNothing);
           final second = find.descendant(
             of: find.byKey(const ValueKey('captain-shipment-102')),
-            matching: find.widgetWithText(ElevatedButton, 'تأكيد'),
+            matching: find.widgetWithText(ElevatedButton, 'تم'),
           );
           await tester.ensureVisible(second);
           await tester.pumpAndSettle();
@@ -2009,7 +2021,7 @@ void main() {
         expect(tester.takeException(), isNull);
         final last = find.descendant(
           of: find.byKey(const ValueKey('captain-shipment-106')),
-          matching: find.widgetWithText(ElevatedButton, 'تأكيد'),
+          matching: find.widgetWithText(ElevatedButton, 'تم'),
         );
         await tester.scrollUntilVisible(last, 200, maxScrolls: 150);
         await tester.pumpAndSettle();

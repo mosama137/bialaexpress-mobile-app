@@ -80,7 +80,6 @@ class CaptainShipmentsCard extends StatelessWidget {
     final cubit = context.read<DriverSessionCubit>();
     final identity = cubit.deliveryIdentity;
     String? reason;
-    var note = '';
     final form = GlobalKey<FormState>();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -105,6 +104,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                     itemHeight: null,
                     decoration: const InputDecoration(labelText: 'سبب الإلغاء'),
                     items: shipmentCancelReasons.entries
+                        .where((entry) => entry.key != 'OTHER')
                         .map(
                           (entry) => DropdownMenuItem(
                             value: entry.key,
@@ -115,22 +115,6 @@ class CaptainShipmentsCard extends StatelessWidget {
                     onChanged: (value) => setState(() => reason = value),
                     validator: (value) =>
                         value == null ? 'اختر سبب الإلغاء' : null,
-                  ),
-                  TextFormField(
-                    maxLength: 300,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      labelText: reason == 'OTHER'
-                          ? 'ملاحظة مطلوبة'
-                          : 'ملاحظة (اختياري)',
-                    ),
-                    onChanged: (value) => note = value,
-                    validator: (value) =>
-                        reason == 'OTHER' && (value?.trim().isEmpty ?? true)
-                        ? 'اكتب سبب الإلغاء'
-                        : (value?.trim().length ?? 0) > 300
-                        ? 'الحد الأقصى ٣٠٠ حرف'
-                        : null,
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -148,7 +132,11 @@ class CaptainShipmentsCard extends StatelessWidget {
                             Navigator.pop(dialogContext, true);
                           }
                         },
-                        child: const Text('تأكيد إلغاء التوصيل'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: AppColors.white,
+                        ),
+                        child: const Text('تأكيد'),
                       ),
                     ],
                   ),
@@ -169,7 +157,6 @@ class CaptainShipmentsCard extends StatelessWidget {
       ShipmentAction.cancel,
       shipmentId: shipment.id,
       reason: reason,
-      note: note.trim(),
     );
   }
 
@@ -534,7 +521,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                                             ),
                                           )
                                         : Text(
-                                            confirm ? 'تأكيد' : 'رفض',
+                                            confirm ? 'تم' : 'إلغاء',
                                             textAlign: TextAlign.center,
                                           ),
                                   ),
