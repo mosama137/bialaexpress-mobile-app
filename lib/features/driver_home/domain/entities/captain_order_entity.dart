@@ -1,4 +1,6 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/models/shipment_workflow.dart';
+import '../../../../core/models/internal_shipment.dart' show moneyCents;
 
 enum CaptainOrderType { shopping, shipping }
 
@@ -12,6 +14,7 @@ class CaptainShipment extends Equatable {
   final String collectedPrice;
   final String status;
   final DateTime? deliveredAt;
+  final ShipmentOutcome outcome;
 
   const CaptainShipment({
     required this.id,
@@ -23,6 +26,7 @@ class CaptainShipment extends Equatable {
     required this.collectedPrice,
     required this.status,
     this.deliveredAt,
+    this.outcome = const ShipmentOutcome(),
   });
 
   bool get isCompleted => status == 'COMPLETED';
@@ -45,6 +49,7 @@ class CaptainShipment extends Equatable {
         collectedPrice: '${json['collectedPrice'] ?? '0'}',
         status: json['status'] as String? ?? 'PENDING',
         deliveredAt: DateTime.tryParse('${json['deliveredAt']}'),
+        outcome: ShipmentOutcome.fromJson(json),
       );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +62,7 @@ class CaptainShipment extends Equatable {
     'collectedPrice': collectedPrice,
     'status': status,
     'deliveredAt': deliveredAt?.toIso8601String(),
+    ...outcome.toJson(),
   };
 
   CaptainShipment completed() => CaptainShipment(
@@ -70,6 +76,7 @@ class CaptainShipment extends Equatable {
     status: 'COMPLETED',
     // The mutation does not return a timestamp; only GET supplies it.
     deliveredAt: deliveredAt,
+    outcome: outcome,
   );
 
   @override
@@ -83,6 +90,7 @@ class CaptainShipment extends Equatable {
     collectedPrice,
     status,
     deliveredAt,
+    outcome,
   ];
 }
 
@@ -90,12 +98,101 @@ class CaptainShipmentDelivery {
   final int orderId;
   final int shipmentId;
   final String status;
+  final CaptainWorkflowUpdate? workflowUpdate;
 
   const CaptainShipmentDelivery({
     required this.orderId,
     required this.shipmentId,
     required this.status,
+    this.workflowUpdate,
   });
+}
+
+enum ShipmentAction { pickup, finalizePickup, deliver, cancel, confirmReturns }
+
+/// Mutation DTO, deliberately not a full captain order.
+class CaptainWorkflowUpdate {
+  final int orderId;
+  final int? shipmentId;
+  final String status;
+  final String deliveryCost;
+  final ShipmentWorkflow workflow;
+  final List<CaptainShipment> shipments;
+
+  CaptainWorkflowUpdate.fromJson(Map<String, dynamic> json)
+    : orderId = json['orderId'] as int,
+      shipmentId = json['shipmentId'] as int?,
+      status = json['status'] as String,
+      deliveryCost = json['DeliveryCost'] as String,
+      workflow = ShipmentWorkflow.fromJson(json),
+      shipments = (json['shipments'] as List)
+          .map(
+            (child) => CaptainShipment.fromJson(child as Map<String, dynamic>),
+          )
+          .toList() {
+    moneyCents(deliveryCost);
+    if (workflow.originalDeliveryCost != null) {
+      moneyCents(workflow.originalDeliveryCost!);
+    }
+    if (!workflow.isV2 ||
+        !workflow.isKnown ||
+        shipments.isEmpty ||
+        (json['shipments'] as List).any((raw) {
+          final child = raw as Map<String, dynamic>;
+          return !const [
+                'receiverName',
+                'receiverPhone',
+                'receiverAddress',
+                'collectedPrice',
+                'status',
+                'pickupStatus',
+              ].every((key) => child[key] is String) ||
+              !const [
+                'notes',
+                'deliveredAt',
+                'pickupDecidedAt',
+                'cancelReason',
+                'cancelNote',
+                'cancelledAt',
+                'returnedAt',
+              ].every(child.containsKey);
+        }) ||
+        !json.containsKey('originalDeliveryCost') ||
+        !json.containsKey('pickupFinalizedAt') ||
+        !json.containsKey('returnsConfirmedAt') ||
+        !['IN_PROGRESS', 'COMPLETED', 'CANCELLED'].contains(status) ||
+        ((status != 'IN_PROGRESS') != (workflow.phase == 'CLOSED')) ||
+        shipments.any(
+          (s) =>
+              ![
+                'UNDECIDED',
+                'PICKED_UP',
+                'REJECTED',
+              ].contains(s.outcome.pickupStatus) ||
+              !['PENDING', 'COMPLETED', 'CANCELLED'].contains(s.status),
+        )) {
+      throw const FormatException('Invalid workflow response');
+    }
+  }
+
+  CaptainOrderEntity merge(CaptainOrderEntity order) {
+    if (order.id != orderId ||
+        shipments.length != order.shipments.length ||
+        shipments.map((s) => s.id).toSet().length != shipments.length ||
+        shipments.any(
+          (s) => !order.shipments.any(
+            (old) => old.id == s.id && old.sequence == s.sequence,
+          ),
+        )) {
+      throw const FormatException('Mismatched workflow children');
+    }
+    return order.copyWith(
+      status: status,
+      deliveryCost: double.parse(deliveryCost),
+      workflow: workflow,
+      shipments: shipments,
+    );
+  }
 }
 
 class CaptainShopItem extends Equatable {
@@ -174,6 +271,7 @@ class CaptainOrderEntity extends Equatable {
   final String? senderPhone;
   final String? senderAddress;
   final String? vehicleType;
+  final ShipmentWorkflow workflow;
   final List<CaptainShipment> shipments;
 
   const CaptainOrderEntity({
@@ -197,12 +295,33 @@ class CaptainOrderEntity extends Equatable {
     this.senderPhone,
     this.senderAddress,
     this.vehicleType,
+    this.workflow = const ShipmentWorkflow(),
     this.shipments = const [],
   });
 
   bool get isPending => status == 'PENDING';
+  bool get supportsOffer =>
+      workflow.isLegacy ||
+      (workflow.isV2 && (workflow.phase == null || workflow.isKnown));
   bool get isInProgress => status == 'IN_PROGRESS';
+  bool get isConfirmedTerminal =>
+      workflow.isV2 &&
+      workflow.phase == 'CLOSED' &&
+      (status == 'COMPLETED' || status == 'CANCELLED');
   bool get hasShipments => shipments.isNotEmpty;
+  bool canDeliverShipment(CaptainShipment child) =>
+      isInProgress &&
+      child.status == 'PENDING' &&
+      (workflow.isLegacy ||
+          (workflow.isV2 &&
+              workflow.phase == 'DELIVERY' &&
+              child.outcome.pickupStatus == 'PICKED_UP'));
+  bool get canFinalizePickup =>
+      isInProgress &&
+      workflow.isV2 &&
+      workflow.phase == 'PICKUP' &&
+      hasShipments &&
+      shipments.every((s) => s.outcome.isDecided);
   int get deliveredShipmentCount =>
       shipments.where((s) => s.isCompleted).length;
   List<CaptainShipment> get numberedShipments =>
@@ -230,12 +349,14 @@ class CaptainOrderEntity extends Equatable {
   CaptainOrderEntity copyWith({
     String? status,
     List<CaptainShipment>? shipments,
+    double? deliveryCost,
+    ShipmentWorkflow? workflow,
   }) => CaptainOrderEntity(
     id: id,
     formattedOrderId: formattedOrderId,
     type: type,
     status: status ?? this.status,
-    deliveryCost: deliveryCost,
+    deliveryCost: deliveryCost ?? this.deliveryCost,
     collectedPrice: collectedPrice,
     address: address,
     from: from,
@@ -251,6 +372,7 @@ class CaptainOrderEntity extends Equatable {
     senderPhone: senderPhone,
     senderAddress: senderAddress,
     vehicleType: vehicleType,
+    workflow: workflow ?? this.workflow,
     shipments: shipments ?? this.shipments,
   );
 
@@ -276,6 +398,7 @@ class CaptainOrderEntity extends Equatable {
     senderPhone,
     senderAddress,
     vehicleType,
+    workflow,
     shipments,
   ];
 }

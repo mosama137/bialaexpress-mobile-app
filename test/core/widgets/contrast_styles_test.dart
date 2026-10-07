@@ -1,5 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
+import 'package:tawseel/core/models/shipment_workflow.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -283,6 +284,8 @@ void main() {
         const MaterialApp(
           home: Scaffold(
             body: InternalShipmentCard(
+              workflow: ShipmentWorkflow(),
+              parentStatus: 'COMPLETED',
               shipment: InternalShipment(
                 id: 1,
                 sequence: 1,

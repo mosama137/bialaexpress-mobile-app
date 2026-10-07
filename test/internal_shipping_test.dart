@@ -54,6 +54,20 @@ class _NoNetwork extends HttpOverrides {
       throw StateError('No real network in internal shipping tests');
 }
 
+/// Real checked-in images, without generating the private configuration bundle.
+class _RepositoryAssets extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key == 'AssetManifest.bin') {
+      return const StandardMessageCodec().encodeMessage(<String, Object>{})!;
+    }
+    if (!key.startsWith('assets/') || key.split('/').contains('..')) {
+      throw StateError('Unexpected test asset: $key');
+    }
+    return ByteData.sublistView(await File(key).readAsBytes());
+  }
+}
+
 class _Profile extends Mock implements UserProfileService {}
 
 class _Coverage extends Mock implements CoverageController {}
@@ -140,6 +154,12 @@ class _Remote extends Fake implements OrderRemoteDataSource {
     'shippingOrderId': 61,
     'type': 'SHIPPING',
     'DeliveryCost': '99.99',
+    'workflowVersion': 2,
+    'phase': 'PICKUP',
+    'pickupRevision': 0,
+    'originalDeliveryCost': '99.99',
+    'pickupFinalizedAt': null,
+    'returnsConfirmedAt': null,
     'vehicleType': body['vehicleType'],
     'shipments': (body['shipments'] as List).indexed
         .map(
@@ -168,8 +188,13 @@ void main() {
     HttpOverrides.global = _NoNetwork();
     registerFallbackValue(const CoverageDecision(CoverageStatus.disabled, 0));
     registerFallbackValue(<String, dynamic>{});
+    // Keep real font metrics without building a bundle containing private .env.
     final font = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/fonts/Cairo-Variable.ttf'));
+      ..addFont(
+        File(
+          'assets/fonts/Cairo-Variable.ttf',
+        ).readAsBytes().then(ByteData.sublistView),
+      );
     await font.load();
   });
   tearDownAll(() => HttpOverrides.global = null);
@@ -594,6 +619,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(splashFactory: InkSplash.splashFactory),
+          builder: (context, child) =>
+              DefaultAssetBundle(bundle: _RepositoryAssets(), child: child!),
           home: MultiBlocProvider(
             providers: [
               BlocProvider<HomeCubit>.value(value: home),
@@ -1159,7 +1186,10 @@ void main() {
       expect(find.text('إجمالي التوصيل بعد الخصم: 27.14 ج.م'), findsOneWidget);
       expect(find.text('عدد الشحنات: 3'), findsOneWidget);
       expect(find.text('المركبة: سيارة'), findsOneWidget);
-      expect(find.text('إجمالي التحصيل: 36.90 ج.م'), findsOneWidget);
+      expect(
+        find.text('إجمالي مبالغ التحصيل المطلوبة: 36.90 ج.م'),
+        findsOneWidget,
+      );
       await tapText(tester, 'تأكيد الشحن');
       expect(remote.creates, 1);
       expect(remote.payload!.keys.toSet(), {
@@ -1183,10 +1213,18 @@ void main() {
       expect(find.text(shipmentReminderTitle), findsOneWidget);
       expect(find.text(shipmentReminderText), findsOneWidget);
       expect(find.text('إجمالي التوصيل: 99.99 ج.م'), findsOneWidget);
-      expect(find.text('إجمالي التحصيل: 36.90 ج.م'), findsOneWidget);
+      expect(
+        find.text('إجمالي مبالغ التحصيل المطلوبة: 36.90 ج.م'),
+        findsOneWidget,
+      );
       final order = store.detailFor(41)!;
       expect(order.totalPrice, 99.99);
       final details = order.details as ShippingOrderDetails;
+      expect(details.workflow.version, 2);
+      expect(details.workflow.pickupRevision, 0);
+      expect(details.workflow.phase, 'PICKUP');
+      expect(details.workflow.originalDeliveryCost, '99.99');
+      expect(details.parentStatus, 'PENDING');
       expect(details.shippingOrderId, 61);
       expect(details.senderName, 'راسل');
       expect(details.shipments.map((s) => s.id), [701, 702, 703]);
@@ -1211,7 +1249,10 @@ void main() {
       await tapText(tester, 'إضافة شحنة');
       await enter(tester, 'مبلغ التحصيل', '12.30');
       await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
-      expect(find.text('إجمالي التحصيل: 17.85 ج.م'), findsOneWidget);
+      expect(
+        find.text('إجمالي مبالغ التحصيل المطلوبة: 17.85 ج.م'),
+        findsOneWidget,
+      );
       expect(find.text('إجمالي التوصيل: 20.10 ج.م'), findsOneWidget);
       await enter(tester, 'مبلغ التحصيل', '1.234');
       expect(find.text('راجع مبالغ التحصيل لإظهار إجماليها'), findsOneWidget);

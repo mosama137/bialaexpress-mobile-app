@@ -11,6 +11,15 @@ abstract class CaptainOrderRemoteDataSource {
   Future<void> rejectOrder();
   Future<void> deliverOrder();
   Future<CaptainShipmentDelivery> deliverShipment(int orderId, int shipmentId);
+  Future<CaptainWorkflowUpdate> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    int? expectedPickupRevision,
+    String? reason,
+    String? note,
+  });
   Future<void> updateStatus(bool isAvailable);
   Future<bool> getStatus();
   Future<String> confirmShopCollected(int shopOrderId);
@@ -77,7 +86,63 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
       orderId: orderId,
       shipmentId: shipmentId,
       status: data['status'] as String,
+      workflowUpdate:
+          data['workflowVersion'] == null || data['workflowVersion'] == 1
+          ? null
+          : CaptainWorkflowUpdate.fromJson(data),
     );
+  }
+
+  @override
+  Future<CaptainWorkflowUpdate> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    int? expectedPickupRevision,
+    String? reason,
+    String? note,
+  }) async {
+    if ((action == ShipmentAction.pickup ||
+            action == ShipmentAction.finalizePickup) &&
+        (expectedPickupRevision == null || expectedPickupRevision < 0)) {
+      throw const FormatException('Missing pickup revision');
+    }
+    final suffix = switch (action) {
+      ShipmentAction.pickup => 'shipments/$shipmentId/pickup',
+      ShipmentAction.finalizePickup => 'pickup/finalize',
+      ShipmentAction.deliver => 'shipments/$shipmentId/delivered',
+      ShipmentAction.cancel => 'shipments/$shipmentId/cancelled',
+      ShipmentAction.confirmReturns => 'returns/confirm',
+    };
+    final path = '${ApiEndpoints.orderCaptain}/$orderId/$suffix';
+    final data = switch (action) {
+      ShipmentAction.pickup => <String, dynamic>{
+        'pickupStatus': pickupStatus,
+        'expectedPickupRevision': expectedPickupRevision,
+      },
+      ShipmentAction.finalizePickup => <String, dynamic>{
+        'expectedPickupRevision': expectedPickupRevision,
+      },
+      ShipmentAction.cancel => <String, dynamic>{
+        'reason': reason,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+      _ => null,
+    };
+    final response =
+        action == ShipmentAction.finalizePickup ||
+            action == ShipmentAction.confirmReturns
+        ? await _apiClient.dio.post(path, data: data)
+        : await _apiClient.dio.patch(path, data: data);
+    final raw = response.data['data'];
+    if (response.data['success'] != true ||
+        raw is! Map<String, dynamic> ||
+        raw['orderId'] != orderId ||
+        raw['shipmentId'] != shipmentId) {
+      throw const FormatException('Mismatched workflow response');
+    }
+    return CaptainWorkflowUpdate.fromJson(raw);
   }
 
   @override

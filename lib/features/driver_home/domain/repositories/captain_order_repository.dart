@@ -13,6 +13,15 @@ abstract class CaptainOrderRepository {
 
   /// Marks the captain's in-progress order delivered.
   Future<Result<void>> deliverOrder();
+  Future<Result<CaptainWorkflowUpdate>> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    int? expectedPickupRevision,
+    String? reason,
+    String? note,
+  });
   Future<Result<CaptainShipmentDelivery>> deliverShipment(
     int orderId,
     int shipmentId,

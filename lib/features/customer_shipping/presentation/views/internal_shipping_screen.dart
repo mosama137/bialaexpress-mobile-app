@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/models/shipment_workflow.dart';
 import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
@@ -315,6 +316,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           senderAddress: body['senderAddress'] as String,
           shippingOrderId: data['shippingOrderId'] as int,
           vehicleType: data['vehicleType'] as String,
+          workflow: ShipmentWorkflow.fromJson(data),
+          parentStatus: 'PENDING',
           shipments: shipments,
         ),
       );
@@ -762,7 +765,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                           Text(
                             collectionTotal == null
                                 ? 'راجع مبالغ التحصيل لإظهار إجماليها'
-                                : 'إجمالي التحصيل: ${centsMoney(collectionTotal)} ج.م',
+                                : 'إجمالي مبالغ التحصيل المطلوبة: ${centsMoney(collectionTotal)} ج.م',
                             style: const TextStyle(fontFamily: 'Cairo'),
                           ),
                           const Text(
@@ -815,12 +818,12 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           Text('المركبة: ${shippingVehicleLabel(details.vehicleType!)}'),
           Text('إجمالي التوصيل: ${order.totalPrice.toStringAsFixed(2)} ج.م'),
           Text(
-            'إجمالي التحصيل: ${centsMoney(details.collectionTotalCents)} ج.م',
+            'إجمالي مبالغ التحصيل المطلوبة: ${centsMoney(details.collectionTotalCents)} ج.م',
           ),
           for (final child in details.shipments)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: InternalShipmentCard(shipment: child),
+              child: InternalShipmentCard(shipment: child, workflow: details.workflow, parentStatus: details.parentStatus),
             ),
           const SizedBox(height: 16),
           FilledButton(

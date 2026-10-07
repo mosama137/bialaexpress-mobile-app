@@ -220,18 +220,20 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i806.CoverageController>(),
       ),
     );
-    gh.lazySingleton<_i278.OrderRepository>(
-      () => _i933.OrderRepositoryImpl(
-        gh<_i70.OrderRemoteDataSource>(),
-        gh<_i457.CacheStore>(),
-        gh<_i838.ConnectivityCubit>(),
-      ),
-    );
     gh.lazySingleton<_i787.AuthRepository>(
       () => _i153.AuthRepositoryImpl(gh<_i161.AuthRemoteDataSource>()),
     );
     gh.lazySingleton<_i899.PricingRepository>(
       () => _i54.PricingRepositoryImpl(gh<_i760.PricingRemoteDataSource>()),
+    );
+    gh.lazySingleton<_i278.OrderRepository>(
+      () => _i933.OrderRepositoryImpl(
+        gh<_i70.OrderRemoteDataSource>(),
+        gh<_i457.CacheStore>(),
+        gh<_i838.ConnectivityCubit>(),
+        gh<_i95.OrdersHistoryStore>(),
+        gh<_i306.StorageService>(),
+      ),
     );
     gh.lazySingleton<_i234.CaptainStatsRepository>(
       () => _i631.CaptainStatsRepositoryImpl(

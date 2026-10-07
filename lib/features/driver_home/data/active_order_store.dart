@@ -12,6 +12,18 @@ import 'models/captain_order_model.dart';
 class ActiveOrderStore {
   final SharedPreferences _prefs;
   ActiveOrderStore(this._prefs);
+  Future<void>? _pendingWrite;
+
+  // Logout cleanup and new-session saves must follow any already-started write.
+  Future<void> _write(Future<void> Function() action) {
+    final result = _pendingWrite?.then((_) => action()) ?? action();
+    late final Future<void> queued;
+    queued = result.catchError((Object _) {}).whenComplete(() {
+      if (identical(_pendingWrite, queued)) _pendingWrite = null;
+    });
+    _pendingWrite = queued;
+    return result;
+  }
 
   static const _activeOrderKey = 'captain_active_order';
   static const _completedOrdersKey = 'captain_completed_orders';
@@ -25,23 +37,40 @@ class ActiveOrderStore {
   Future<void> saveIsAvailable(bool isAvailable) =>
       _prefs.setBool(_isAvailableKey, isAvailable);
 
-  Future<void> save(CaptainOrderEntity order) =>
-      _prefs.setString(_activeOrderKey, jsonEncode(_encode(order)));
+  Future<void> save(
+    CaptainOrderEntity order, {
+    bool Function()? isCurrentSession,
+  }) => _write(() async {
+    if (isCurrentSession != null && !isCurrentSession()) return;
+    if (!await _prefs.setString(_activeOrderKey, jsonEncode(_encode(order)))) {
+      throw StateError('Unable to persist active order');
+    }
+  });
 
   /// Moves the active snapshot into local history after server confirmation.
-  Future<void> complete({required bool Function() isCurrentSession}) async {
+  Future<void> complete({
+    CaptainOrderEntity? order,
+    required bool Function() isCurrentSession,
+  }) => _write(() async {
     if (!isCurrentSession()) return;
-    final active = read();
+    final active = order ?? read();
     if (active == null) return;
-    final completed = readCompleted()..add(active);
-    await _prefs.setString(
+    final completed = {
+      for (final saved in readCompleted()) saved.id: saved,
+      active.id: active,
+    };
+    if (!await _prefs.setString(
       _completedOrdersKey,
-      jsonEncode(completed.map(_encode).toList()),
-    );
+      jsonEncode(completed.values.map(_encode).toList()),
+    )) {
+      throw StateError('Unable to persist completed order');
+    }
     // A new session may have saved its own active order during the write.
     if (!isCurrentSession()) return;
-    await _prefs.remove(_activeOrderKey);
-  }
+    if (!await _prefs.remove(_activeOrderKey)) {
+      throw StateError('Unable to clear archived order');
+    }
+  });
 
   List<CaptainOrderEntity> readCompleted() {
     final raw = _prefs.getString(_completedOrdersKey);
@@ -61,15 +90,17 @@ class ActiveOrderStore {
   /// Drops only the active order — used when the admin cancels/reassigns it
   /// out from under the captain. Unlike [clear], keeps completed history and
   /// lets the caller decide the new availability toggle explicitly.
-  Future<void> clearActive() => _prefs.remove(_activeOrderKey);
+  Future<void> clearActive() => _write(() async {
+    await _prefs.remove(_activeOrderKey);
+  });
 
   /// Also drops the persisted availability toggle — logging out must not
   /// carry a previous "available" state into the next login.
-  Future<void> clear() async {
+  Future<void> clear() => _write(() async {
     await _prefs.remove(_activeOrderKey);
     await _prefs.remove(_completedOrdersKey);
     await _prefs.remove(_isAvailableKey);
-  }
+  });
 
   Map<String, dynamic> _encode(CaptainOrderEntity order) => CaptainOrderModel(
     id: order.id,
@@ -92,6 +123,7 @@ class ActiveOrderStore {
     senderPhone: order.senderPhone,
     senderAddress: order.senderAddress,
     vehicleType: order.vehicleType,
+    workflow: order.workflow,
     shipments: order.shipments,
   ).toJson();
 

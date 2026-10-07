@@ -4,20 +4,14 @@ import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/entities/history_order.dart';
 
-/// Persisted cache of full order detail (e.g. shopping cart items), keyed by
-/// the real backend `orderId`. Populated the moment an order is created; NOT
-/// the list source of truth — `HistoryCubit`/`HomeCubit` load the list from
-/// `OrderRepository.listOrders()` (Task 6) and merge in this cache's detail
-/// when present.
-///
-/// Backed by SharedPreferences (not just in-memory) so this detail survives
-/// an app restart — the backend has no endpoint to re-fetch full item-level
-/// detail for an existing order, so once this is gone it's gone for good.
+/// Persisted per-order snapshots, seeded at creation and replaced by successful
+/// remote observations on any page. Offline fallback never writes observations.
 @lazySingleton
 class OrdersHistoryStore {
   final SharedPreferences _prefs;
   final Map<int, HistoryOrder> _detailById;
   final _controller = StreamController<void>.broadcast();
+  Future<void>? _pendingWrite;
 
   static const _prefsKey = 'orders_history_detail';
 
@@ -39,7 +33,9 @@ class OrdersHistoryStore {
         final id = int.tryParse(entry.key);
         if (id == null) continue;
         try {
-          result[id] = HistoryOrder.fromJson(entry.value as Map<String, dynamic>);
+          result[id] = HistoryOrder.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
         } catch (_) {
           // One unreadable order shouldn't cost the user the whole history.
         }
@@ -50,10 +46,41 @@ class OrdersHistoryStore {
     }
   }
 
-  Future<void> _persist() => _prefs.setString(
+  Future<void> _persist({bool Function()? isCurrentSession}) {
+    Future<void> write() async {
+      if (isCurrentSession != null && !isCurrentSession()) return;
+      if (!await _prefs.setString(
         _prefsKey,
-        jsonEncode(_detailById.map((id, order) => MapEntry(id.toString(), order.toJson()))),
-      );
+        jsonEncode(
+          _detailById.map(
+            (id, order) => MapEntry(id.toString(), order.toJson()),
+          ),
+        ),
+      )) {
+        throw StateError('Unable to persist order details');
+      }
+    }
+
+    final result = _pendingWrite?.then((_) => write()) ?? write();
+    late final Future<void> queued;
+    queued = result.catchError((Object _) {}).whenComplete(() {
+      if (identical(_pendingWrite, queued)) _pendingWrite = null;
+    });
+    _pendingWrite = queued;
+    return result;
+  }
+
+  Future<void> upsertRemote(
+    Iterable<HistoryOrder> orders, {
+    required bool Function() isCurrentSession,
+  }) async {
+    if (!isCurrentSession()) return;
+    for (final order in orders) {
+      _detailById[int.parse(order.orderId)] = order;
+    }
+    // Do not emit onOrderCreated: these observations are already a refresh.
+    await _persist(isCurrentSession: isCurrentSession);
+  }
 
   /// Fires whenever a new order's detail is cached, or any order's status
   /// changes (e.g. cancelled), so `HistoryCubit`/`HomeCubit` (which live
@@ -74,6 +101,9 @@ class OrdersHistoryStore {
     required double totalPrice,
     required Object details,
   }) {
+    // A delayed creation reply must not replace an already-observed order,
+    // including one restored from disk after restart.
+    if (_detailById.containsKey(orderId)) return;
     _detailById[orderId] = HistoryOrder(
       orderId: orderId.toString(),
       type: type,
@@ -84,7 +114,7 @@ class OrdersHistoryStore {
       canCancel: true,
       details: details,
     );
-    unawaited(_persist());
+    unawaited(_persist().catchError((Object _) {}));
     _controller.add(null);
   }
 }

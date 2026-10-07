@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'shipment_workflow.dart';
 
 /// Decimal wire money, converted without binary floating-point arithmetic.
 int moneyCents(String value) {
@@ -70,6 +71,7 @@ class InternalShipment extends Equatable {
   final String collectedPrice;
   final String status;
   final DateTime? deliveredAt;
+  final ShipmentOutcome outcome;
 
   const InternalShipment({
     required this.id,
@@ -81,6 +83,7 @@ class InternalShipment extends Equatable {
     required this.collectedPrice,
     required this.status,
     this.deliveredAt,
+    this.outcome = const ShipmentOutcome(),
   });
 
   bool get isCompleted => status == 'COMPLETED';
@@ -96,6 +99,7 @@ class InternalShipment extends Equatable {
         notes: json['notes'] as String,
         collectedPrice: json['collectedPrice'] as String,
         status: json['status'] as String,
+        outcome: ShipmentOutcome.fromJson(json),
         deliveredAt: json['deliveredAt'] == null
             ? null
             : DateTime.parse(json['deliveredAt'] as String),
@@ -122,6 +126,7 @@ class InternalShipment extends Equatable {
     'collectedPrice': collectedPrice,
     'status': status,
     'deliveredAt': deliveredAt?.toIso8601String(),
+    ...outcome.toJson(),
   };
 
   @override
@@ -135,5 +140,6 @@ class InternalShipment extends Equatable {
     collectedPrice,
     status,
     deliveredAt,
+    outcome,
   ];
 }

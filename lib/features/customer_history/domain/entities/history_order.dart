@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/models/shipment_workflow.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart' show ShopPlace;
 
 enum OrderType { shipping, shopping }
@@ -20,6 +21,8 @@ class ShippingOrderDetails extends Equatable {
   final String? senderAddress;
   final int? shippingOrderId;
   final String? vehicleType;
+  final ShipmentWorkflow workflow;
+  final String? parentStatus;
   final List<InternalShipment> shipments;
 
   int get collectionTotalCents => shipments.fold(0, (sum, child) => sum + child.collectionCents);
@@ -40,6 +43,8 @@ class ShippingOrderDetails extends Equatable {
     this.senderAddress,
     this.shippingOrderId,
     this.vehicleType,
+    this.workflow = const ShipmentWorkflow(),
+    this.parentStatus,
     this.shipments = const [],
   });
 
@@ -59,6 +64,8 @@ class ShippingOrderDetails extends Equatable {
     'senderAddress': senderAddress,
     'shippingOrderId': shippingOrderId,
     'vehicleType': vehicleType,
+    ...workflow.toJson(),
+    'parentStatus': parentStatus,
     'shipments': shipments.map((s) => s.toJson()).toList(),
   };
 
@@ -78,6 +85,8 @@ class ShippingOrderDetails extends Equatable {
     senderAddress: json['senderAddress'] as String?,
     shippingOrderId: json['shippingOrderId'] as int?,
     vehicleType: json['vehicleType'] as String?,
+    workflow: ShipmentWorkflow.fromJson(json),
+    parentStatus: json['parentStatus'] as String?,
     shipments: InternalShipment.parseList(json['shipments']),
   );
 
@@ -98,6 +107,8 @@ class ShippingOrderDetails extends Equatable {
     senderAddress,
     shippingOrderId,
     vehicleType,
+    workflow,
+    parentStatus,
     shipments,
   ];
 }

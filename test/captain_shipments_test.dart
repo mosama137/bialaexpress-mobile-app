@@ -14,6 +14,11 @@ import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
+import 'package:tawseel/core/models/shipment_workflow.dart';
+import 'package:tawseel/core/widgets/internal_shipment_card.dart';
+import 'package:tawseel/features/customer_history/data/models/order_summary_model.dart';
+import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
+import 'package:tawseel/features/customer_history/domain/entities/history_order.dart';
 import 'package:tawseel/features/driver_dashboard/presentation/views/driver_dashboard_screen.dart';
 import 'package:tawseel/features/driver_home/data/active_order_store.dart';
 import 'package:tawseel/features/driver_home/data/collected_shops_store.dart';
@@ -39,6 +44,37 @@ import 'package:tawseel/features/driver_order_details/presentation/widgets/capta
 class _Repository extends Mock implements CaptainOrderRepository {}
 
 class _Api extends Mock implements ApiClient {}
+
+class _Preferences extends Mock implements SharedPreferences {
+  final SharedPreferences backing;
+  _Preferences(this.backing);
+  bool failHistory = false;
+  bool failRemove = false;
+  Completer<void>? holdHistory;
+  Completer<void>? historyStarted;
+  @override
+  String? getString(String key) => backing.getString(key);
+  @override
+  bool? getBool(String key) => backing.getBool(key);
+  @override
+  Future<bool> setBool(String key, bool value) => backing.setBool(key, value);
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (key == 'captain_completed_orders') {
+      if (failHistory) return false;
+      historyStarted?.complete();
+      historyStarted = null;
+      await holdHistory?.future;
+    }
+    return backing.setString(key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (key == 'captain_active_order' && failRemove) return false;
+    return backing.remove(key);
+  }
+}
 
 Map<String, dynamic> _json({bool legacy = false, int count = 3}) => {
   'id': 41,
@@ -75,6 +111,58 @@ Map<String, dynamic> _json({bool legacy = false, int count = 3}) => {
 
 CaptainOrderEntity _order({bool legacy = false, int count = 3}) =>
     CaptainOrderModel.fromJson(_json(legacy: legacy, count: count)).toEntity();
+
+Map<String, dynamic> _v2({
+  String phase = 'PICKUP',
+  String status = 'IN_PROGRESS',
+  String fee = '30.00',
+  List<String> pickups = const ['UNDECIDED', 'UNDECIDED', 'UNDECIDED'],
+  List<String> statuses = const ['PENDING', 'PENDING', 'PENDING'],
+}) {
+  final json = _json();
+  json.addAll({
+    'workflowVersion': 2,
+    'pickupRevision': 0,
+    'phase': phase,
+    'orderStatus': status,
+    'status': status,
+    'orderId': 41,
+    'DeliveryCost': fee,
+    'originalDeliveryCost': '30.00',
+    'pickupFinalizedAt': phase == 'PICKUP' ? null : '2026-10-07T01:00:00Z',
+    'returnsConfirmedAt': phase == 'CLOSED' && statuses.contains('CANCELLED')
+        ? '2026-10-07T02:00:00Z'
+        : null,
+  });
+  for (final child in json['shipments'] as List) {
+    final index = (child['sequence'] as int) - 1;
+    child.addAll({
+      'pickupStatus': pickups[index],
+      'pickupDecidedAt': pickups[index] == 'UNDECIDED'
+          ? null
+          : '2026-10-07T00:30:00Z',
+      'status': statuses[index],
+      'cancelReason':
+          statuses[index] == 'CANCELLED' && pickups[index] == 'PICKED_UP'
+          ? 'OTHER'
+          : null,
+      'cancelNote':
+          statuses[index] == 'CANCELLED' && pickups[index] == 'PICKED_UP'
+          ? 'تعذر الوصول'
+          : null,
+      'cancelledAt': statuses[index] == 'CANCELLED'
+          ? '2026-10-07T01:30:00Z'
+          : null,
+      'returnedAt':
+          phase == 'CLOSED' &&
+              statuses[index] == 'CANCELLED' &&
+              pickups[index] == 'PICKED_UP'
+          ? '2026-10-07T02:00:00Z'
+          : null,
+    });
+  }
+  return json;
+}
 
 Result<CaptainShipmentDelivery> _delivered(
   int shipmentId, {
@@ -167,6 +255,12 @@ void main() {
           'collectedPrice',
           'status',
           'deliveredAt',
+          'pickupStatus',
+          'pickupDecidedAt',
+          'cancelReason',
+          'cancelNote',
+          'cancelledAt',
+          'returnedAt',
         ]),
       );
       expect(
@@ -219,6 +313,1130 @@ void main() {
       }
     },
   );
+
+  test(
+    'v2 and future workflow fields survive captain and customer caches',
+    () async {
+      final json = _v2(
+        phase: 'CLOSED',
+        status: 'COMPLETED',
+        fee: '20.00',
+        pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP'],
+        statuses: ['CANCELLED', 'COMPLETED', 'CANCELLED'],
+      );
+      final captain = CaptainOrderModel.fromJson(json).toEntity();
+      await store.save(captain);
+      expect(store.read(), captain);
+      await store.complete(isCurrentSession: () => true);
+      expect(store.readCompleted().single, captain);
+      expect(captain.deliveredShipmentCount, 1);
+      final customer = OrderSummaryModel.fromJson({
+        ...json,
+        'formattedOrderId': 'TEST-41',
+      }).toEntity();
+      expect(
+        RemoteOrderSummary.fromJson(jsonDecode(jsonEncode(customer.toJson()))),
+        customer,
+      );
+      final history = customer.toHistoryOrder();
+      expect(history.status, 'تم إنهاء الطلب');
+      expect(
+        HistoryOrder.fromJson(jsonDecode(jsonEncode(history.toJson()))),
+        history,
+      );
+      final details = history.details as ShippingOrderDetails;
+      expect(details.workflow, captain.workflow);
+      expect(
+        details.shipments.map(
+          (s) => s.outcome.label(
+            s.status,
+            workflow: details.workflow,
+            parentStatus: details.parentStatus,
+          ),
+        ),
+        ['لم يتم استلامها من الراسل', 'تم التوصيل', 'ملغاة، تم إرجاعها للراسل'],
+      );
+      expect(details.shipments.last.outcome.cancelNote, 'تعذر الوصول');
+      final future = CaptainOrderModel.fromJson({
+        ...json,
+        'workflowVersion': 3,
+      }).toEntity();
+      await store.save(future);
+      expect(store.read()!.workflow.isKnown, isFalse);
+      expect(_order().workflow.isLegacy, isTrue);
+    },
+  );
+
+  test(
+    'v2 pickup edits are saved, mixed closure waits for returns and keeps server fees',
+    () async {
+      remote = CaptainOrderModel.fromJson(_v2()).toEntity();
+      final cubit = buildCubit();
+      await settle();
+      await cubit.updateShipmentWorkflow(41, ShipmentAction.finalizePickup);
+      await cubit.completeShipment(41, 101);
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.finalizePickup,
+          expectedPickupRevision: 0,
+        ),
+      );
+      final pickups = ['REJECTED', 'PICKED_UP', 'PICKED_UP'];
+      for (final decision in ['PICKED_UP', 'REJECTED']) {
+        when(
+          () => repository.updateShipmentWorkflow(
+            41,
+            ShipmentAction.pickup,
+            shipmentId: 101,
+            pickupStatus: decision,
+            expectedPickupRevision: 0,
+          ),
+        ).thenAnswer(
+          (_) async => Success(
+            CaptainWorkflowUpdate.fromJson({
+              ..._v2(pickups: [decision, 'PICKED_UP', 'PICKED_UP']),
+              'shipmentId': 101,
+            }),
+          ),
+        );
+        await cubit.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: decision,
+        );
+        expect(store.read()!.shipments.first.outcome.pickupStatus, decision);
+        expect(cubit.state.activeOrder!.deliveryCost, 30);
+      }
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.finalizePickup,
+          expectedPickupRevision: 0,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson(
+            _v2(phase: 'DELIVERY', pickups: pickups, fee: '20.00'),
+          ),
+        ),
+      );
+      await cubit.updateShipmentWorkflow(41, ShipmentAction.finalizePickup);
+      expect(cubit.state.activeOrder!.deliveryCost, 20);
+      expect(cubit.state.activeOrder!.workflow.originalDeliveryCost, '30.00');
+      await cubit.completeShipment(41, 101);
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.deliver,
+          shipmentId: 101,
+        ),
+      );
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.deliver,
+          shipmentId: 102,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(
+              phase: 'DELIVERY',
+              pickups: pickups,
+              fee: '20.00',
+              statuses: ['PENDING', 'COMPLETED', 'PENDING'],
+            ),
+            'shipmentId': 102,
+          }),
+        ),
+      );
+      await cubit.completeShipment(41, 102);
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.cancel,
+          shipmentId: 103,
+          reason: 'OTHER',
+          note: 'تعذر الوصول',
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(
+              phase: 'RETURNS',
+              pickups: pickups,
+              fee: '20.00',
+              statuses: ['PENDING', 'COMPLETED', 'CANCELLED'],
+            ),
+            'shipmentId': 103,
+          }),
+        ),
+      );
+      await cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.cancel,
+        shipmentId: 103,
+        reason: 'OTHER',
+        note: '  تعذر الوصول  ',
+      );
+      expect(cubit.state.activeOrder!.workflow.phase, 'RETURNS');
+      expect(cubit.state.activeOrder!.status, 'IN_PROGRESS');
+      expect(cubit.state.activeOrder!.senderAddress, 'Shared pickup');
+      expect(cubit.state.isAvailable, isFalse);
+      expect(store.readCompleted(), isEmpty);
+      remote = null;
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson(
+            _v2(
+              phase: 'CLOSED',
+              status: 'COMPLETED',
+              fee: '20.00',
+              pickups: pickups,
+              statuses: ['PENDING', 'COMPLETED', 'CANCELLED'],
+            ),
+          ),
+        ),
+      );
+      await cubit.updateShipmentWorkflow(41, ShipmentAction.confirmReturns);
+      expect(cubit.state.activeOrder, isNull);
+      final archived = store.readCompleted().single;
+      expect(archived.deliveredShipmentCount, 1);
+      expect(archived.shipments.last.outcome.returnedAt, isNotNull);
+      expect(archived.deliveryCost, 20);
+    },
+  );
+
+  for (final allRejected in [true, false]) {
+    test(
+      'v2 zero pickup vs all cancelled preserve authoritative terminal fee: rejected=$allRejected',
+      () async {
+        final pickups = List.filled(3, allRejected ? 'REJECTED' : 'PICKED_UP');
+        remote = CaptainOrderModel.fromJson(
+          _v2(
+            phase: allRejected ? 'PICKUP' : 'RETURNS',
+            pickups: pickups,
+            statuses: List.filled(3, allRejected ? 'PENDING' : 'CANCELLED'),
+          ),
+        ).toEntity();
+        final cubit = buildCubit();
+        await settle();
+        final action = allRejected
+            ? ShipmentAction.finalizePickup
+            : ShipmentAction.confirmReturns;
+        when(
+          () => repository.updateShipmentWorkflow(
+            41,
+            action,
+            expectedPickupRevision: allRejected ? 0 : null,
+          ),
+        ).thenAnswer(
+          (_) async => Success(
+            CaptainWorkflowUpdate.fromJson(
+              _v2(
+                phase: 'CLOSED',
+                status: allRejected ? 'CANCELLED' : 'COMPLETED',
+                fee: allRejected ? '0.00' : '30.00',
+                pickups: pickups,
+                statuses: List.filled(3, 'CANCELLED'),
+              ),
+            ),
+          ),
+        );
+        remote = null;
+        await cubit.updateShipmentWorkflow(41, action);
+        expect(cubit.state.activeOrder, isNull);
+        final archived = store.readCompleted().single;
+        expect(archived.deliveryCost, allRejected ? 0 : 30);
+        expect(archived.deliveredShipmentCount, 0);
+        expect(archived.status, allRejected ? 'CANCELLED' : 'COMPLETED');
+      },
+    );
+  }
+
+  test(
+    'v2 stale reads, busy requests and session changes cannot overwrite snapshots',
+    () async {
+      remote = CaptainOrderModel.fromJson(_v2()).toEntity();
+      final cubit = buildCubit();
+      await settle();
+      final read = Completer<Result<CaptainOrderEntity?>>();
+      final started = Completer<void>();
+      when(() => repository.getAvailableOrder()).thenAnswer((_) {
+        started.complete();
+        return read.future;
+      });
+      final poll = cubit.refreshNow();
+      await started.future;
+      final response = Completer<Result<CaptainWorkflowUpdate>>();
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 0,
+        ),
+      ).thenAnswer((_) => response.future);
+      final action = cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'PICKED_UP',
+      );
+      await cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'PICKED_UP',
+      );
+      response.complete(
+        Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(pickups: ['PICKED_UP', 'UNDECIDED', 'UNDECIDED']),
+            'shipmentId': 101,
+          }),
+        ),
+      );
+      await action;
+      read.complete(Success(remote));
+      await poll;
+      expect(store.read()!.shipments.first.outcome.pickupStatus, 'PICKED_UP');
+      verify(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 0,
+        ),
+      ).called(1);
+      final late = Completer<Result<CaptainWorkflowUpdate>>();
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'REJECTED',
+          expectedPickupRevision: 0,
+        ),
+      ).thenAnswer((_) => late.future);
+      final oldAction = cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'REJECTED',
+      );
+      storage.beginLogout();
+      cubit.reset();
+      await store.clear();
+      await storage.clearSession();
+      storage.endLogout();
+      await storage.setUserRole('driver');
+      when(
+        () => repository.getAvailableOrder(),
+      ).thenAnswer((_) async => Success(remote));
+      cubit.ensureStarted();
+      await settle();
+      late.complete(
+        Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(pickups: ['REJECTED', 'UNDECIDED', 'UNDECIDED']),
+            'shipmentId': 101,
+          }),
+        ),
+      );
+      await oldAction;
+      expect(store.read(), remote);
+      expect((cubit.state as DriverSessionReady).isDelivering, isFalse);
+    },
+  );
+
+  test(
+    'v2 last picked-up delivery auto-closes without another end action',
+    () async {
+      final pickups = ['REJECTED', 'PICKED_UP', 'PICKED_UP'];
+      remote = CaptainOrderModel.fromJson(
+        _v2(
+          phase: 'DELIVERY',
+          pickups: pickups,
+          statuses: ['CANCELLED', 'COMPLETED', 'PENDING'],
+          fee: '20.00',
+        ),
+      ).toEntity();
+      final cubit = buildCubit();
+      await settle();
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.deliver,
+          shipmentId: 103,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(
+              phase: 'CLOSED',
+              status: 'COMPLETED',
+              pickups: pickups,
+              statuses: ['CANCELLED', 'COMPLETED', 'COMPLETED'],
+              fee: '20.00',
+            ),
+            'shipmentId': 103,
+          }),
+        ),
+      );
+      remote = null;
+      await cubit.completeShipment(41, 103);
+      expect(cubit.state.activeOrder, isNull);
+      expect(store.readCompleted().single.deliveredShipmentCount, 2);
+      expect(
+        store.readCompleted().single.shipments.first.outcome.pickupStatus,
+        'REJECTED',
+      );
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        ),
+      );
+    },
+  );
+
+  for (final nextAssignment in [false, true]) {
+    test(
+      'lost terminal reply survives restart with GET returning next=$nextAssignment, retry archives old order',
+      () async {
+        remote = CaptainOrderModel.fromJson(
+          _v2(
+            phase: 'RETURNS',
+            pickups: List.filled(3, 'PICKED_UP'),
+            statuses: List.filled(3, 'CANCELLED'),
+          ),
+        ).toEntity();
+        final cubit = buildCubit();
+        await settle();
+        final original = remote;
+        remote = nextAssignment
+            ? CaptainOrderModel.fromJson({..._json(), 'id': 42}).toEntity()
+            : null;
+        when(
+          () => repository.updateShipmentWorkflow(
+            41,
+            ShipmentAction.confirmReturns,
+          ),
+        ).thenAnswer((_) async => const Failure('timeout'));
+        await cubit.updateShipmentWorkflow(41, ShipmentAction.confirmReturns);
+        expect(cubit.state.activeOrder, original);
+        expect(store.readCompleted(), isEmpty);
+        verify(() => repository.getAvailableOrder()).called(2);
+        await cubit.close();
+        final restarted = buildCubit();
+        await settle();
+        expect(restarted.state.activeOrder, original);
+        expect(store.readCompleted(), isEmpty);
+        final terminal = _v2(
+          phase: 'CLOSED',
+          status: 'COMPLETED',
+          pickups: List.filled(3, 'PICKED_UP'),
+          statuses: List.filled(3, 'CANCELLED'),
+        );
+        when(
+          () => repository.updateShipmentWorkflow(
+            41,
+            ShipmentAction.confirmReturns,
+          ),
+        ).thenAnswer(
+          (_) async => Success(CaptainWorkflowUpdate.fromJson(terminal)),
+        );
+        await restarted.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        );
+        expect(restarted.state.activeOrder, remote);
+        expect(store.readCompleted().single.deliveredShipmentCount, 0);
+        expect(store.readCompleted().single.id, 41);
+        expect(store.readCompleted().single.isConfirmedTerminal, isTrue);
+      },
+    );
+  }
+
+  for (final failRemove in [false, true]) {
+    test(
+      'terminal cache restart retries local archive before assignment; removeFailure=$failRemove',
+      () async {
+        final terminal = CaptainOrderModel.fromJson(
+          _v2(
+            phase: 'CLOSED',
+            status: 'COMPLETED',
+            pickups: List.filled(3, 'PICKED_UP'),
+            statuses: List.filled(3, 'CANCELLED'),
+          ),
+        ).toEntity();
+        final flaky = _Preferences(prefs)
+          ..failHistory = !failRemove
+          ..failRemove = failRemove;
+        store = ActiveOrderStore(flaky);
+        await store.save(terminal);
+        remote = CaptainOrderModel.fromJson({..._json(), 'id': 42}).toEntity();
+        final cubit = buildCubit();
+        await settle();
+        expect(cubit.state.activeOrder, terminal);
+        verifyNever(() => repository.getAvailableOrder());
+        expect(cubit.state.isAvailable, isFalse);
+        expect(store.read(), terminal);
+        expect(store.readCompleted().length, failRemove ? 1 : 0);
+        await cubit.close();
+        flaky.failHistory = false;
+        flaky.failRemove = false;
+        final restarted = buildCubit();
+        await settle();
+        expect(store.readCompleted(), [terminal]);
+        expect(restarted.state.activeOrder, remote);
+        expect(store.read(), remote);
+      },
+    );
+  }
+
+  test(
+    'archive write failure after server success retains terminal state and refresh retries locally',
+    () async {
+      remote = CaptainOrderModel.fromJson(
+        _v2(
+          phase: 'RETURNS',
+          pickups: List.filled(3, 'PICKED_UP'),
+          statuses: List.filled(3, 'CANCELLED'),
+        ),
+      ).toEntity();
+      final flaky = _Preferences(prefs)..failHistory = true;
+      store = ActiveOrderStore(flaky);
+      final cubit = buildCubit();
+      await settle();
+      final terminal = _v2(
+        phase: 'CLOSED',
+        status: 'COMPLETED',
+        pickups: List.filled(3, 'PICKED_UP'),
+        statuses: List.filled(3, 'CANCELLED'),
+      );
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        ),
+      ).thenAnswer(
+        (_) async => Success(CaptainWorkflowUpdate.fromJson(terminal)),
+      );
+      remote = null;
+      await cubit.updateShipmentWorkflow(41, ShipmentAction.confirmReturns);
+      expect(cubit.state.activeOrder!.isConfirmedTerminal, isTrue);
+      expect(store.read()!.isConfirmedTerminal, isTrue);
+      expect(store.readCompleted(), isEmpty);
+      flaky.failHistory = false;
+      await cubit.refreshNow();
+      expect(cubit.state.activeOrder, isNull);
+      expect(store.readCompleted().single.deliveredShipmentCount, 0);
+      verify(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        ),
+      ).called(1);
+    },
+  );
+
+  test(
+    'logout queues cleanup after pending archival and cannot erase new-account assignment',
+    () async {
+      final terminal = CaptainOrderModel.fromJson(
+        _v2(
+          phase: 'CLOSED',
+          status: 'CANCELLED',
+          pickups: List.filled(3, 'REJECTED'),
+          statuses: List.filled(3, 'CANCELLED'),
+          fee: '0.00',
+        ),
+      ).toEntity();
+      final held = Completer<void>();
+      final started = Completer<void>();
+      final delayed = _Preferences(prefs)
+        ..holdHistory = held
+        ..historyStarted = started;
+      store = ActiveOrderStore(delayed);
+      await store.save(terminal);
+      final cubit = buildCubit();
+      await started.future;
+      storage.beginLogout();
+      cubit.reset();
+      final cleanup = store.clear();
+      await storage.clearSession();
+      storage.endLogout();
+      await storage.setUserRole('driver');
+      final next = _order();
+      final saveNext = store.save(next);
+      held.complete();
+      await cleanup;
+      await saveNext;
+      await settle();
+      expect(store.read(), next);
+      expect(store.readCompleted(), isEmpty);
+      expect(cubit.state, isA<DriverSessionInitial>());
+    },
+  );
+
+  test(
+    'v2 malformed identity, unknown workflow and invalid cancel notes fail safe',
+    () async {
+      final json = _v2(phase: 'DELIVERY', pickups: List.filled(3, 'PICKED_UP'));
+      remote = CaptainOrderModel.fromJson(json).toEntity();
+      final cubit = buildCubit();
+      await settle();
+      for (final note in ['', '   ', List.filled(301, 'a').join()]) {
+        await cubit.updateShipmentWorkflow(
+          41,
+          ShipmentAction.cancel,
+          shipmentId: 101,
+          reason: 'OTHER',
+          note: note,
+        );
+      }
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.cancel,
+          shipmentId: 101,
+          reason: 'OTHER',
+          note: any(named: 'note'),
+        ),
+      );
+      final bad = _v2(phase: 'DELIVERY', pickups: List.filled(3, 'PICKED_UP'));
+      (bad['shipments'] as List).first['id'] = 999;
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.deliver,
+          shipmentId: 101,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({...bad, 'shipmentId': 101}),
+        ),
+      );
+      await cubit.completeShipment(41, 101);
+      expect(store.read(), remote);
+      for (final future in [
+        {...json, 'workflowVersion': 3},
+        {...json, 'phase': 'FUTURE'},
+      ]) {
+        remote = CaptainOrderModel.fromJson(future).toEntity();
+        await cubit.refreshNow();
+        await cubit.completeShipment(41, 102);
+        await cubit.completeActiveOrder();
+      }
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.deliver,
+          shipmentId: 102,
+        ),
+      );
+      verifyNever(() => repository.deliverOrder());
+    },
+  );
+
+  test(
+    'pickup revision is snapshotted, conflict refreshes without silent retry, replay uses server revision',
+    () async {
+      remote = CaptainOrderModel.fromJson({
+        ..._v2(),
+        'pickupRevision': 7,
+      }).toEntity();
+      final cubit = buildCubit();
+      await settle();
+      expect(store.read()!.workflow.pickupRevision, 7);
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 7,
+        ),
+      ).thenAnswer((_) async => const Failure('conflict 409'));
+      remote = CaptainOrderModel.fromJson({
+        ..._v2(pickups: List.filled(3, 'REJECTED')),
+        'pickupRevision': 8,
+      }).toEntity();
+      await cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'PICKED_UP',
+      );
+      expect(store.read()!.workflow.pickupRevision, 8);
+      verify(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 7,
+        ),
+      ).called(1);
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 8,
+        ),
+      );
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.finalizePickup,
+          expectedPickupRevision: 8,
+        ),
+      ).thenAnswer((_) async => const Failure('conflict 409'));
+      remote = CaptainOrderModel.fromJson({
+        ..._v2(pickups: List.filled(3, 'PICKED_UP')),
+        'pickupRevision': 11,
+      }).toEntity();
+      await cubit.updateShipmentWorkflow(41, ShipmentAction.finalizePickup);
+      expect(store.read()!.workflow.pickupRevision, 11);
+      verifyNever(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.finalizePickup,
+          expectedPickupRevision: 11,
+        ),
+      );
+      // Same-value replay returns the latest revision unchanged, not +1 locally.
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'PICKED_UP',
+          expectedPickupRevision: 11,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(pickups: List.filled(3, 'PICKED_UP')),
+            'pickupRevision': 11,
+            'shipmentId': 101,
+          }),
+        ),
+      );
+      await cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'PICKED_UP',
+      );
+      expect(store.read()!.workflow.pickupRevision, 11);
+      expect(
+        CaptainOrderModel.fromJson(_json()).toEntity().workflow.pickupRevision,
+        0,
+      );
+      when(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.pickup,
+          shipmentId: 101,
+          pickupStatus: 'REJECTED',
+          expectedPickupRevision: 11,
+        ),
+      ).thenAnswer(
+        (_) async => Success(
+          CaptainWorkflowUpdate.fromJson({
+            ..._v2(pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP']),
+            'pickupRevision': 12,
+            'shipmentId': 101,
+          }),
+        ),
+      );
+      await cubit.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'REJECTED',
+      );
+      expect(store.read()!.workflow.pickupRevision, 12);
+    },
+  );
+
+  test(
+    'shipment labels distinguish legacy undecided and cancellation before pickup',
+    () {
+      const undecided = ShipmentOutcome(pickupStatus: 'UNDECIDED');
+      const legacy = ShipmentWorkflow(version: 1);
+      const v2 = ShipmentWorkflow(version: 2, phase: 'CLOSED');
+      expect(
+        undecided.label(
+          'PENDING',
+          workflow: legacy,
+          parentStatus: 'IN_PROGRESS',
+        ),
+        'في انتظار التوصيل',
+      );
+      expect(
+        undecided.label(
+          'COMPLETED',
+          workflow: legacy,
+          parentStatus: 'COMPLETED',
+        ),
+        'تم التوصيل',
+      );
+      expect(
+        undecided.label('PENDING', workflow: v2, parentStatus: 'CANCELLED'),
+        'ملغاة قبل الاستلام من الراسل',
+      );
+      expect(
+        undecided.label('CANCELLED', workflow: v2, parentStatus: 'CANCELLED'),
+        'ملغاة قبل الاستلام من الراسل',
+      );
+      final customer = OrderSummaryModel.fromJson({
+        ..._v2(status: 'CANCELLED', phase: 'CLOSED'),
+        'formattedOrderId': 'TEST-41',
+      }).toEntity();
+      final restored = ShippingOrderDetails.fromJson(
+        (customer.toHistoryOrder().details as ShippingOrderDetails).toJson(),
+      );
+      expect(restored.parentStatus, 'CANCELLED');
+      expect(
+        restored.shipments.first.outcome.label(
+          restored.shipments.first.status,
+          workflow: restored.workflow,
+          parentStatus: restored.parentStatus,
+        ),
+        'ملغاة قبل الاستلام من الراسل',
+      );
+    },
+  );
+
+  test(
+    'v2 sends exact routes, methods, bodies and merges only authoritative fields',
+    () async {
+      final api = _Api();
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.invalid/api/v1'));
+      when(() => api.dio).thenReturn(dio);
+      final requests = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            requests.add(options);
+            final childAction = options.path.contains('/shipments/');
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'success': true,
+                  'data': {..._v2(), if (childAction) 'shipmentId': 101},
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final source = CaptainOrderRemoteDataSourceImpl(api);
+      await source.updateShipmentWorkflow(
+        41,
+        ShipmentAction.pickup,
+        shipmentId: 101,
+        pickupStatus: 'REJECTED',
+        expectedPickupRevision: 0,
+      );
+      await source.updateShipmentWorkflow(
+        41,
+        ShipmentAction.finalizePickup,
+        expectedPickupRevision: 0,
+      );
+      await source.updateShipmentWorkflow(
+        41,
+        ShipmentAction.deliver,
+        shipmentId: 101,
+      );
+      await source.updateShipmentWorkflow(
+        41,
+        ShipmentAction.cancel,
+        shipmentId: 101,
+        reason: 'OTHER',
+        note: '  note  ',
+      );
+      await source.updateShipmentWorkflow(41, ShipmentAction.confirmReturns);
+      expect(requests.map((r) => r.method), [
+        'PATCH',
+        'POST',
+        'PATCH',
+        'PATCH',
+        'POST',
+      ]);
+      expect(requests.map((r) => r.path), [
+        '/order/captain/41/shipments/101/pickup',
+        '/order/captain/41/pickup/finalize',
+        '/order/captain/41/shipments/101/delivered',
+        '/order/captain/41/shipments/101/cancelled',
+        '/order/captain/41/returns/confirm',
+      ]);
+      expect(requests.map((r) => r.data), [
+        {'pickupStatus': 'REJECTED', 'expectedPickupRevision': 0},
+        {'expectedPickupRevision': 0},
+        null,
+        {'reason': 'OTHER', 'note': 'note'},
+        null,
+      ]);
+      dio.close();
+    },
+  );
+
+  testWidgets(
+    'v2 pickup, cancellation validation, returns and customer outcomes render',
+    (tester) async {
+      remote = CaptainOrderModel.fromJson(_v2()).toEntity();
+      final cubit = buildCubit();
+      await tester.pump();
+      Future<void> render() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(splashFactory: NoSplash.splashFactory),
+            home: BlocProvider.value(
+              value: cubit,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: CaptainShipmentsCard(order: cubit.state.activeOrder!),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await render();
+      expect(find.text('استلام الشحنة'), findsNWidgets(3));
+      expect(find.text('تأكيد تسليم الشحنة ١'), findsNothing);
+      final finalize = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'تم، الخروج للتوصيل'),
+      );
+      expect(finalize.onPressed, isNull);
+      remote = CaptainOrderModel.fromJson(
+        _v2(phase: 'DELIVERY', pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP']),
+      ).toEntity();
+      await cubit.refreshNow();
+      await render();
+      expect(find.text('لم يتم استلامها من الراسل'), findsOneWidget);
+      final cancel = find.text('إلغاء توصيل الشحنة ٢');
+      await tester.ensureVisible(cancel);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('سبب آخر').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تأكيد إلغاء التوصيل'));
+      await tester.pumpAndSettle();
+      expect(find.text('اكتب سبب الإلغاء'), findsOneWidget);
+      await tester.tap(find.text('تراجع'));
+      await tester.pumpAndSettle();
+      remote = CaptainOrderModel.fromJson(
+        _v2(
+          phase: 'RETURNS',
+          pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP'],
+          statuses: ['PENDING', 'COMPLETED', 'CANCELLED'],
+        ),
+      ).toEntity();
+      await cubit.refreshNow();
+      await render();
+      expect(
+        find.text('تم إرجاع الشحنات للمرسل وإنهاء الأوردر'),
+        findsOneWidget,
+      );
+      expect(find.text('عنوان الإرجاع الأصلي'), findsOneWidget);
+      expect(find.text('تأكيد تسليم الشحنة ٣'), findsNothing);
+      final customer = OrderSummaryModel.fromJson({
+        ..._v2(
+          phase: 'RETURNS',
+          pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP'],
+          statuses: ['PENDING', 'COMPLETED', 'CANCELLED'],
+        ),
+        'formattedOrderId': 'TEST-41',
+      }).toEntity();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final child in customer.shipments)
+                    InternalShipmentCard(
+                      shipment: child,
+                      workflow: customer.workflow,
+                      parentStatus: customer.status,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('ملغاة، في انتظار الإرجاع للراسل'), findsOneWidget);
+      expect(find.text('لم يتم استلامها من الراسل'), findsOneWidget);
+      expect(find.text('تم التوصيل'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await cubit.close();
+    },
+  );
+
+  testWidgets(
+    'a pickup revision change while confirmation is open requires explicit reconfirmation',
+    (tester) async {
+      remote = CaptainOrderModel.fromJson({
+        ..._v2(pickups: List.filled(3, 'PICKED_UP')),
+        'pickupRevision': 4,
+      }).toEntity();
+      final cubit = buildCubit();
+      try {
+        await tester.pump();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(splashFactory: NoSplash.splashFactory),
+            home: BlocProvider.value(
+              value: cubit,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: CaptainShipmentsCard(order: cubit.state.activeOrder!),
+                ),
+              ),
+            ),
+          ),
+        );
+        final button = find.text('تم، الخروج للتوصيل');
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        remote = CaptainOrderModel.fromJson({
+          ..._v2(pickups: List.filled(3, 'REJECTED')),
+          'pickupRevision': 5,
+        }).toEntity();
+        await cubit.refreshNow();
+        await tester.tap(find.text('تأكيد والخروج للتوصيل'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('تغيرت قرارات الاستلام. راجع الشحنات وأكد من جديد.'),
+          findsOneWidget,
+        );
+        verifyNever(
+          () => repository.updateShipmentWorkflow(
+            41,
+            ShipmentAction.finalizePickup,
+            expectedPickupRevision: any(named: 'expectedPickupRevision'),
+          ),
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await cubit.close();
+      }
+    },
+  );
+
+  for (final size in [
+    const Size(320, 640),
+    const Size(640, 320),
+    const Size(1280, 800),
+  ]) {
+    testWidgets(
+      'v2 final confirmations stay reachable at $size with large text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        remote = CaptainOrderModel.fromJson(
+          _v2(pickups: List.filled(3, 'REJECTED')),
+        ).toEntity();
+        getIt.registerSingleton<CollectedShopsStore>(
+          CollectedShopsStore(prefs),
+        );
+        getIt.registerSingleton<ConfirmShopCollectedUseCase>(
+          ConfirmShopCollectedUseCase(repository),
+        );
+        getIt.registerSingleton<MarkOrderOnTheWayUseCase>(
+          MarkOrderOnTheWayUseCase(repository),
+        );
+        final cubit = buildCubit();
+        try {
+          await tester.pump();
+          for (final returns in [false, true]) {
+            if (returns) {
+              remote = CaptainOrderModel.fromJson(
+                _v2(
+                  phase: 'RETURNS',
+                  pickups: List.filled(3, 'PICKED_UP'),
+                  statuses: List.filled(3, 'CANCELLED'),
+                ),
+              ).toEntity();
+              await cubit.refreshNow();
+            }
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: AppTheme.lightTheme.copyWith(
+                  splashFactory: NoSplash.splashFactory,
+                ),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(2)),
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: child!,
+                  ),
+                ),
+                home: BlocProvider.value(
+                  value: cubit,
+                  child: const ActiveOrderDetailsScreen(orderId: '41'),
+                ),
+              ),
+            );
+            final button = find.text(
+              returns
+                  ? 'تم إرجاع الشحنات للمرسل وإنهاء الأوردر'
+                  : 'تم، الخروج للتوصيل',
+            );
+            await tester.scrollUntilVisible(button, 300, maxScrolls: 150);
+            await tester.pumpAndSettle();
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect(find.byType(AlertDialog), findsOneWidget);
+            final confirm = find.text(
+              returns ? 'تأكيد الإرجاع وإنهاء الطلب' : 'تأكيد والخروج للتوصيل',
+            );
+            await tester.ensureVisible(confirm);
+            await tester.pumpAndSettle();
+            expect(confirm.hitTestable(), findsOneWidget);
+            await tester.ensureVisible(find.text('تراجع'));
+            await tester.tap(find.text('تراجع'));
+            await tester.pumpAndSettle();
+            expect(store.readCompleted(), isEmpty);
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await cubit.close();
+        }
+      },
+    );
+  }
 
   test(
     'out-of-order partial delivery keeps captain busy and fixed numbering; only final frees',
@@ -762,7 +1980,9 @@ void main() {
       ]) {
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.lightTheme,
+            theme: AppTheme.lightTheme.copyWith(
+              splashFactory: NoSplash.splashFactory,
+            ),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 textScaler: const TextScaler.linear(2),

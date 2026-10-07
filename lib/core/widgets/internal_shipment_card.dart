@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/internal_shipment.dart';
+import '../models/shipment_workflow.dart';
 import '../theme/app_colors.dart';
 import 'section_card.dart';
 
@@ -23,11 +24,15 @@ class ShipmentNumberingReminder extends StatelessWidget {
 /// Uses the persisted sequence, never the delivery order or list position.
 class InternalShipmentCard extends StatelessWidget {
   final InternalShipment shipment;
+  final ShipmentWorkflow workflow;
+  final String? parentStatus;
   final bool compact;
   final Widget? action;
   const InternalShipmentCard({
     super.key,
     required this.shipment,
+    required this.workflow,
+    required this.parentStatus,
     this.compact = false,
     this.action,
   });
@@ -38,7 +43,11 @@ class InternalShipmentCard extends StatelessWidget {
     icon: Icons.inventory_2_outlined,
     children: [
       Text(
-        shipment.isCompleted ? 'تم التوصيل' : 'في انتظار التوصيل',
+        shipment.outcome.label(
+          shipment.status,
+          workflow: workflow,
+          parentStatus: parentStatus,
+        ),
         style: TextStyle(
           fontFamily: 'Cairo',
           color: shipment.isCompleted
@@ -54,6 +63,13 @@ class InternalShipmentCard extends StatelessWidget {
         ),
       ),
       if (!compact) ...[
+        if (shipment.outcome.cancelReason != null)
+          Text(
+            shipmentCancelReasons[shipment.outcome.cancelReason] ??
+                'سبب غير معروف',
+          ),
+        if (shipment.outcome.cancelNote != null)
+          Text(shipment.outcome.cancelNote!),
         Text(shipment.receiverPhone, textDirection: TextDirection.ltr),
         Text(
           shipment.receiverAddress,
@@ -62,7 +78,7 @@ class InternalShipmentCard extends StatelessWidget {
         Text(shipment.notes, style: const TextStyle(fontFamily: 'Cairo')),
       ],
       Text(
-        'التحصيل: ${shipment.collectedPrice} ج.م',
+        'مبلغ التحصيل المطلوب: ${shipment.collectedPrice} ج.م',
         style: const TextStyle(fontFamily: 'Cairo'),
       ),
       ?action,

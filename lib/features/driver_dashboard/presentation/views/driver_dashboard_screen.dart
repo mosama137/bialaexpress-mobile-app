@@ -733,11 +733,12 @@ class DriverDashboardScreen extends StatelessWidget {
             const SizedBox(height: 16),
 
             // Action Buttons
+            if (!order.supportsOffer) Text(order.workflow.label),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: isAccepting
+                    onPressed: isAccepting || !order.supportsOffer
                         ? null
                         : () => context
                               .read<DriverSessionCubit>()
@@ -762,7 +763,7 @@ class DriverDashboardScreen extends StatelessWidget {
                 const SizedBox(width: 16),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: isAccepting
+                    onPressed: isAccepting || !order.supportsOffer
                         ? null
                         : () async {
                             final cubit = context.read<DriverSessionCubit>();

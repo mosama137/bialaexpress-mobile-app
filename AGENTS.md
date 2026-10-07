@@ -25,6 +25,45 @@ publication was performed here. See the canonical
 Accepted internal orders retain their captain on logout and are recovered by the
 ordinary assignment read after login; clearing local auth is not order cancellation.
 
+October 7 workflow-v2 source handoff: pickup decisions/finalization, per-child
+cancellation and sender returns now share `CaptainShipmentsCard`. Workflow and
+child outcome fields survive captain/customer caches; mixed terminal outcomes
+are never converted into all-delivered children. Missing/version-1 workflow
+remains legacy, unknown versions/phases are read-only. Mutation DTOs are merged
+into the current order, not parsed as full orders. After an ambiguous terminal
+write, a null or next assignment alone does not archive/release v2 custody: retry
+the old action to obtain its terminal DTO. Captain GET does not return completed
+orders. Backend terminal replay support is therefore required, including after
+restart. The API/schema were separately deployed and workflow-2 creation enabled
+October 7 at approximately 13:35 UTC; see the
+[release record](../../deploy/internal-shipment-lifecycle.md#production-deployment).
+The user confirmed compatible customer/captain/admin installations and older
+versions blocked. This is a user report, not device E2E or app publication here.
+`INTERNAL_SHIPMENT_LIFECYCLE_ENABLED=true` is now pinned in the backend ecosystem,
+live process and both PM2 saved lists. No mobile build/publication or code tests
+ran during that deployment. October 7 independent-review follow-up adds required
+`expectedPickupRevision` to pickup/finalize bodies and persists the server's
+`pickupRevision` (missing old-cache values default to zero). Conflicts refresh,
+never silently retry with a newer revision. Confirmed terminal active snapshots
+are archived before assignment reads on startup/reconciliation; archival upserts
+by order ID and serializes with logout cleanup. Failed local writes remain
+retryable without another business mutation. Shared child labels now use both
+workflow version and parent status, including cancellation before pickup.
+
+Customer `OrderRepositoryImpl` persists successful remote observations from every
+page in `OrdersHistoryStore`; offline fallbacks and delayed creation snapshots
+cannot overwrite them. The local warning means a saved snapshot, not necessarily
+creation-time data. Existing broader cross-account cache scoping remains separate
+work; new asynchronous repository writes use session-generation fencing.
+DI was regenerated with an output filter for `lib/core/di/injection.config.dart`.
+
+Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
+33 in `test/internal_shipping_test.dart`, 7 in the customer-history repository
+test file and 2 in the customer-detail Cubit test file, plus focused Dart analysis
+and `git diff --check`. Tests used `--no-pub` and
+`--no-test-assets`; customer fixtures load checked-in fonts/images directly,
+without a private `.env` bundle. No full suite, native build or device E2E ran.
+
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.
 - Keep documentation-only work to source/document inspection and `git diff --check`: no tests, analyzer, installs, codegen, builds, service commands or production flows. Do not read `.env`, secrets, signing material or credential-bearing logs.
 - Do not commit, push, dispatch workflows, sign, publish or release without explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.

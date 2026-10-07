@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/models/shipment_workflow.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart' show ShopPlace;
 import 'history_order.dart';
 import 'order_status_mapper.dart';
@@ -29,6 +30,7 @@ class RemoteOrderSummary extends Equatable {
   final String? captainPhone;
   final List<ShopPlace> shops;
   final String? vehicleType;
+  final ShipmentWorkflow workflow;
   final List<InternalShipment> shipments;
 
   const RemoteOrderSummary({
@@ -56,6 +58,7 @@ class RemoteOrderSummary extends Equatable {
     this.captainPhone,
     this.shops = const [],
     this.vehicleType,
+    this.workflow = const ShipmentWorkflow(),
     this.shipments = const [],
   });
 
@@ -84,6 +87,7 @@ class RemoteOrderSummary extends Equatable {
     'captainPhone': captainPhone,
     'shops': shops.map((p) => p.toJson()).toList(),
     'vehicleType': vehicleType,
+    ...workflow.toJson(),
     'shipments': shipments.map((s) => s.toJson()).toList(),
   };
 
@@ -108,6 +112,7 @@ class RemoteOrderSummary extends Equatable {
     senderPhone: json['senderPhone'] as String?,
     senderAddress: json['senderAddress'] as String?,
     vehicleType: json['vehicleType'] as String?,
+    workflow: ShipmentWorkflow.fromJson(json),
     shipments: InternalShipment.parseList(json['shipments']),
     captainId: json['captainId'] as int?,
     captainName: json['captainName'] as String?,
@@ -122,12 +127,14 @@ class RemoteOrderSummary extends Equatable {
       orderId: id.toString(),
       formattedOrderId: formattedOrderId,
       type: isShopping ? OrderType.shopping : OrderType.shipping,
-      status: statusInfo.label,
+      status: !workflow.isLegacy && shipments.isNotEmpty && status != 'PENDING' && status != 'CANCELLED'
+          ? workflow.label : statusInfo.label,
       date:
           '${createdAt.year}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')}',
       totalPrice: deliveryCost,
       isActive: statusInfo.isActive,
-      canCancel: statusInfo.canCancel && !shipments.any((s) => s.isCompleted),
+      canCancel: (workflow.isLegacy || (workflow.isV2 && (workflow.phase == null || workflow.isKnown))) &&
+          statusInfo.canCancel && !shipments.any((s) => s.isCompleted),
       details: isShopping
           ? ShoppingOrderDetails(
               receiverName: receiverName,
@@ -145,6 +152,8 @@ class RemoteOrderSummary extends Equatable {
               senderPhone: senderPhone,
               senderAddress: senderAddress,
               vehicleType: vehicleType,
+              workflow: workflow,
+              parentStatus: status,
               shipments: shipments,
               routeFrom: from,
               routeTo: to,
@@ -183,6 +192,7 @@ class RemoteOrderSummary extends Equatable {
     captainPhone,
     shops,
     vehicleType,
+    workflow,
     shipments,
   ];
 }

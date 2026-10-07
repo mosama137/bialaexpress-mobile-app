@@ -10,6 +10,24 @@ class DeliverOrderUseCase {
 
   Future<Result<void>> call() => _repository.deliverOrder();
 
+  Future<Result<CaptainWorkflowUpdate>> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    int? expectedPickupRevision,
+    String? reason,
+    String? note,
+  }) => _repository.updateShipmentWorkflow(
+    orderId,
+    action,
+    shipmentId: shipmentId,
+    pickupStatus: pickupStatus,
+    expectedPickupRevision: expectedPickupRevision,
+    reason: reason,
+    note: note,
+  );
+
   Future<Result<CaptainShipmentDelivery>> deliverShipment(
     int orderId,
     int shipmentId,

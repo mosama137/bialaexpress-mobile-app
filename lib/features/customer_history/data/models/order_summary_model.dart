@@ -1,6 +1,7 @@
 import '../../../customer_shop/presentation/cubit/shop_state.dart' show ShopItem, ShopPlace;
 import '../../domain/entities/remote_order_summary.dart';
 import '../../../../core/models/internal_shipment.dart';
+import '../../../../core/models/shipment_workflow.dart';
 
 /// Parses the `shops` breakdown as returned inline on `GET /order/client`
 /// (`shopName`/`itemName` wire keys) into the app's internal `ShopPlace`
@@ -50,6 +51,7 @@ class OrderSummaryModel {
   final String? captainPhone;
   final List<ShopPlace> shops;
   final String? vehicleType;
+  final ShipmentWorkflow workflow;
   final List<InternalShipment> shipments;
 
   const OrderSummaryModel({
@@ -77,6 +79,7 @@ class OrderSummaryModel {
     this.captainPhone,
     this.shops = const [],
     this.vehicleType,
+    this.workflow = const ShipmentWorkflow(),
     this.shipments = const [],
   });
 
@@ -105,6 +108,7 @@ class OrderSummaryModel {
     captainPhone: json['captainPhone'] as String?,
     shops: _parseShops(json['shops']),
     vehicleType: json['vehicleType'] as String?,
+    workflow: ShipmentWorkflow.fromJson(json),
     shipments: InternalShipment.parseList(json['shipments']),
   );
 
@@ -133,6 +137,7 @@ class OrderSummaryModel {
     captainPhone: captainPhone,
     shops: shops,
     vehicleType: vehicleType,
+    workflow: workflow,
     shipments: shipments,
   );
 }

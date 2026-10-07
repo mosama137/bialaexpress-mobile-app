@@ -56,6 +56,10 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
             ? await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
             : null;
         if (isClosed || generation != _generation) return;
+        if (_connectivity.isOffline && cached != null) {
+          emit(OrderDetailsSuccess(cached, isLocalSnapshot: true));
+          return;
+        }
         if (match != null) {
           // The list endpoint now returns full detail (shop/item breakdown,
           // route, per-shop collection status) inline — prefer that. Local

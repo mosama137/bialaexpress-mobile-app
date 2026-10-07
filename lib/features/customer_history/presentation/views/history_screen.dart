@@ -327,6 +327,8 @@ class _HistoryScreenState extends State<HistoryScreen>
                                       if (order.details
                                           case ShippingOrderDetails(
                                             :final shipments,
+                                            :final workflow,
+                                            :final parentStatus,
                                           ) when shipments.isNotEmpty) ...[
                                         const SizedBox(height: 12),
                                         Text(
@@ -335,6 +337,8 @@ class _HistoryScreenState extends State<HistoryScreen>
                                             fontFamily: 'Cairo',
                                           ),
                                         ),
+                                        for (final child in shipments)
+                                          Text('الشحنة ${child.sequence}: ${child.outcome.label(child.status, workflow: workflow, parentStatus: parentStatus)}'),
                                       ],
                                       if (_captainOf(order) case (
                                         final captainName,

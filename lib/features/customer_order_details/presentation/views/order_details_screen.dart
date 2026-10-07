@@ -137,7 +137,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                   children: [
                     if (state.isLocalSnapshot) ...[
                       const Text(
-                        'نسخة محفوظة وقت إنشاء الطلب. تعذر التحقق من الحالة الحالية.',
+                        'نسخة محفوظة محلياً. تعذر التحقق من الحالة الحالية.',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           color: AppColors.textSecondary,
@@ -349,7 +349,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
               phone: null,
             ),
             (
-              label: 'إجمالي التحصيل',
+              label: 'إجمالي مبالغ التحصيل المطلوبة (ليس إثبات سداد)',
               value: '${centsMoney(d.collectionTotalCents)} ج.م',
               phone: null,
             ),
@@ -369,11 +369,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
           'تم توصيل ${d.shipments.where((s) => s.isCompleted).length} من ${d.shipments.length}',
           style: const TextStyle(fontFamily: 'Cairo'),
         ),
+        if (!d.workflow.isLegacy) Text(d.workflow.label),
+        if (d.workflow.phase == 'RETURNS')
+          Text('الإرجاع إلى عنوان الراسل الأصلي: ${d.senderAddress ?? 'غير محدد'}'),
         for (final child in d.shipments)
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: InternalShipmentCard(
               shipment: child,
+              workflow: d.workflow,
+              parentStatus: d.parentStatus,
               action: TextButton.icon(
                 onPressed: () => _call(child.receiverPhone),
                 icon: const Icon(Icons.call_outlined),

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/models/shipment_workflow.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
@@ -36,6 +37,140 @@ class CaptainShipmentsCard extends StatelessWidget {
       return;
     }
     await cubit.completeShipment(order.id, shipment.id);
+  }
+
+  Future<void> _finishPhase(
+    BuildContext context, {
+    required bool returns,
+  }) async {
+    final cubit = context.read<DriverSessionCubit>();
+    final identity = cubit.deliveryIdentity;
+    final pickupRevision = cubit.state.activeOrder?.workflow.pickupRevision;
+    final confirmed = await AppDialog.confirm(
+      context,
+      title: returns ? 'تأكيد إرجاع الشحنات' : 'تأكيد إنهاء الاستلام',
+      message: returns
+          ? 'هل أرجعت كل الشحنات الملغاة إلى الراسل في عنوانه الأصلي: ${order.senderAddress ?? 'غير محدد'}؟'
+          : 'سيتم تثبيت قرارات الاستلام ولا يمكن تعديلها بعدها. إذا رفضت كل الشحنات سيُلغى الطلب برسوم صفر. هل تريد المتابعة؟',
+      primaryLabel: returns
+          ? 'تأكيد الإرجاع وإنهاء الطلب'
+          : 'تأكيد والخروج للتوصيل',
+      secondaryLabel: 'تراجع',
+    );
+    if (confirmed != true ||
+        !context.mounted ||
+        cubit.deliveryIdentity != identity) {
+      return;
+    }
+    if (!returns &&
+        cubit.state.activeOrder?.workflow.pickupRevision != pickupRevision) {
+      AppSnackbar.error(
+        context,
+        'تغيرت قرارات الاستلام. راجع الشحنات وأكد من جديد.',
+      );
+      return;
+    }
+    await cubit.updateShipmentWorkflow(
+      order.id,
+      returns ? ShipmentAction.confirmReturns : ShipmentAction.finalizePickup,
+    );
+  }
+
+  Future<void> _cancel(BuildContext context, CaptainShipment shipment) async {
+    final cubit = context.read<DriverSessionCubit>();
+    final identity = cubit.deliveryIdentity;
+    String? reason;
+    var note = '';
+    final form = GlobalKey<FormState>();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            scrollable: true,
+            title: Text('إلغاء توصيل ${shipment.label}'),
+            content: Form(
+              key: form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'تبقى رسوم الشحنة، ويجب إرجاعها إلى الراسل قبل إنهاء الطلب.',
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    itemHeight: null,
+                    decoration: const InputDecoration(labelText: 'سبب الإلغاء'),
+                    items: shipmentCancelReasons.entries
+                        .map(
+                          (entry) => DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) => setState(() => reason = value),
+                    validator: (value) =>
+                        value == null ? 'اختر سبب الإلغاء' : null,
+                  ),
+                  TextFormField(
+                    maxLength: 300,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: reason == 'OTHER'
+                          ? 'ملاحظة مطلوبة'
+                          : 'ملاحظة (اختياري)',
+                    ),
+                    onChanged: (value) => note = value,
+                    validator: (value) =>
+                        reason == 'OTHER' && (value?.trim().isEmpty ?? true)
+                        ? 'اكتب سبب الإلغاء'
+                        : (value?.trim().length ?? 0) > 300
+                        ? 'الحد الأقصى ٣٠٠ حرف'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext, false),
+                        child: const Text('تراجع'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () {
+                          if (form.currentState!.validate()) {
+                            Navigator.pop(dialogContext, true);
+                          }
+                        },
+                        child: const Text('تأكيد إلغاء التوصيل'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true ||
+        !context.mounted ||
+        cubit.deliveryIdentity != identity) {
+      return;
+    }
+    await cubit.updateShipmentWorkflow(
+      order.id,
+      ShipmentAction.cancel,
+      shipmentId: shipment.id,
+      reason: reason,
+      note: note.trim(),
+    );
   }
 
   Widget _field(String label, String? value, {bool phone = false}) => Padding(
@@ -111,6 +246,22 @@ class CaptainShipmentsCard extends StatelessWidget {
               _field('اسم الراسل', order.senderName),
               _field('رقم الراسل', order.senderPhone, phone: true),
               _field('عنوان الاستلام', order.senderAddress),
+              if (!order.workflow.isLegacy)
+                _field('مرحلة الطلب', order.workflow.label),
+              if (order.status == 'CANCELLED')
+                _field('حالة الطلب', 'ملغي دون استلام شحنات'),
+              if (order.workflow.originalDeliveryCost != null)
+                _field(
+                  'سعر التوصيل الأصلي',
+                  '${order.workflow.originalDeliveryCost} ج.م',
+                ),
+              if (order.workflow.phase == 'RETURNS') ...[
+                _field('الإرجاع إلى الراسل الأصلي', order.senderName),
+                _field('عنوان الإرجاع الأصلي', order.senderAddress),
+                const Text(
+                  'يبقى الطلب نشطاً حتى تأكيد إرجاع الشحنات الملغاة للراسل.',
+                ),
+              ],
               _field(
                 'سعر التوصيل',
                 '${order.deliveryCost.toStringAsFixed(2)} ج.م',
@@ -147,12 +298,60 @@ class CaptainShipmentsCard extends StatelessWidget {
                 _field('رقم المستلم', shipment.receiverPhone, phone: true),
                 _field('عنوان المستلم', shipment.receiverAddress),
                 _field('وصف الشحنة', shipment.notes),
-                _field('مبلغ التحصيل', '${shipment.collectedPrice} ج.م'),
+                _field(
+                  'مبلغ التحصيل المطلوب',
+                  '${shipment.collectedPrice} ج.م',
+                ),
                 _field(
                   'حالة الشحنة',
-                  shipment.isCompleted ? 'تم التسليم' : 'قيد التوصيل',
+                  shipment.outcome.label(
+                    shipment.status,
+                    workflow: order.workflow,
+                    parentStatus: order.status,
+                  ),
                 ),
-                if (isActive && !shipment.isCompleted) ...[
+                if (shipment.outcome.cancelReason != null)
+                  _field(
+                    'سبب الإلغاء',
+                    shipmentCancelReasons[shipment.outcome.cancelReason] ??
+                        'غير معروف',
+                  ),
+                if (shipment.outcome.cancelNote != null)
+                  _field('ملاحظة الإلغاء', shipment.outcome.cancelNote),
+                if (isActive &&
+                    order.workflow.isV2 &&
+                    order.workflow.phase == 'PICKUP' &&
+                    [
+                      'UNDECIDED',
+                      'PICKED_UP',
+                      'REJECTED',
+                    ].contains(shipment.outcome.pickupStatus)) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final decision in const {
+                        'PICKED_UP': 'استلام الشحنة',
+                        'REJECTED': 'رفض استلام الشحنة',
+                      }.entries)
+                        OutlinedButton(
+                          onPressed: busy
+                              ? null
+                              : () => context
+                                    .read<DriverSessionCubit>()
+                                    .updateShipmentWorkflow(
+                                      order.id,
+                                      ShipmentAction.pickup,
+                                      shipmentId: shipment.id,
+                                      pickupStatus: decision.key,
+                                    ),
+                          child: Text(decision.value),
+                        ),
+                    ],
+                  ),
+                ],
+                if (isActive && order.canDeliverShipment(shipment)) ...[
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: busy ? null : () => _confirm(context, shipment),
@@ -175,8 +374,42 @@ class CaptainShipmentsCard extends StatelessWidget {
                             textAlign: TextAlign.center,
                           ),
                   ),
+                  if (order.workflow.isV2)
+                    OutlinedButton(
+                      onPressed: busy ? null : () => _cancel(context, shipment),
+                      child: Text('إلغاء توصيل ${shipment.label}'),
+                    ),
                 ],
               ],
+            ),
+          if (isActive &&
+              order.workflow.isV2 &&
+              order.workflow.phase == 'PICKUP') ...[
+            const Text(
+              'يمكن تعديل قرارات الاستلام حتى تأكيد الخروج للتوصيل. السعر النهائي يحدده الخادم.',
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: busy || !order.canFinalizePickup
+                  ? null
+                  : () => _finishPhase(context, returns: false),
+              child: const Text(
+                'تم، الخروج للتوصيل',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+          if (isActive &&
+              order.workflow.isV2 &&
+              order.workflow.phase == 'RETURNS')
+            ElevatedButton(
+              onPressed: busy
+                  ? null
+                  : () => _finishPhase(context, returns: true),
+              child: const Text(
+                'تم إرجاع الشحنات للمرسل وإنهاء الأوردر',
+                textAlign: TextAlign.center,
+              ),
             ),
         ],
       ),

@@ -6,6 +6,7 @@ import 'package:injectable/injectable.dart';
 import '../../../../core/network/connectivity_cubit.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/models/shipment_workflow.dart';
 import '../../data/active_order_store.dart';
 import '../../domain/entities/captain_order_entity.dart';
 import '../../domain/usecases/accept_order_usecase.dart';
@@ -97,7 +98,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     final cachedActive = _activeOrderStore.read();
     emit(
       DriverSessionReady(
-        activeOrder: cachedActive?.isInProgress == true ? cachedActive : null,
+        activeOrder:
+            cachedActive?.isInProgress == true ||
+                cachedActive?.isConfirmedTerminal == true
+            ? cachedActive
+            : null,
         availableOffer: cachedActive?.isPending == true ? cachedActive : null,
         completedOrders: _activeOrderStore.readCompleted(),
         isAvailable: false,
@@ -132,6 +137,27 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         (state is DriverSessionReady &&
             (state as DriverSessionReady).isAccepting)) {
       return;
+    }
+    final terminal = state.activeOrder;
+    if (terminal?.isConfirmedTerminal == true) {
+      _isUpdatingStatus = true;
+      try {
+        await _finishDeliveredOrder(epoch, _activeOrderEpoch, terminal!.id);
+      } catch (_) {
+        if (_isCurrentSession(epoch)) {
+          emit(
+            _ready().copyWith(
+              availabilitySync: AvailabilitySync.failed,
+              snackbarMessage:
+                  'تم إنهاء الطلب على الخادم، تعذر حفظ السجل محلياً. أعد التحديث.',
+            ),
+          );
+        }
+        return;
+      } finally {
+        if (_isCurrentSession(epoch)) _isUpdatingStatus = false;
+      }
+      if (!_isCurrentSession(epoch)) return;
     }
     final sync = _syncAvailability();
     final revision = _availabilityRevision;
@@ -200,7 +226,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         // release so it goes through a fresh Accept instead of staying
         // silently "active" on an order that's actually up for grabs again.
         if (order != null && order.id == activeOrder.id && order.isInProgress) {
-          await _activeOrderStore.save(order);
+          await _activeOrderStore.save(
+            order,
+            isCurrentSession: () =>
+                _isCurrentSession(epoch) && revision == _availabilityRevision,
+          );
           if (!_isCurrentSession(epoch) ||
               revision != _availabilityRevision ||
               state.activeOrder?.id != order.id) {
@@ -228,6 +258,18 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     // reconciliation reads the new assignment instead of invalidating delivery.
     if (_deliveryRequest != null && activeOrder.hasShipments) {
       emit(_ready().copyWith(availabilitySync: AvailabilitySync.failed));
+      return;
+    }
+    if (!activeOrder.workflow.isLegacy) {
+      // A missing assignment is not a terminal shipment DTO. Keep custody and
+      // allow an idempotent retry when a final mutation reply was lost.
+      emit(
+        _ready().copyWith(
+          availabilitySync: AvailabilitySync.failed,
+          snackbarMessage:
+              'تعذر تأكيد انتهاء الطلب. حدّث الحالة أو أعد تأكيد آخر إجراء.',
+        ),
+      );
       return;
     }
     await _releaseStaleOrder(epoch);
@@ -330,7 +372,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch) || !order.isInProgress) return;
     _activeOrderEpoch++;
     final revision = ++_availabilityRevision;
-    await _activeOrderStore.save(order);
+    await _activeOrderStore.save(
+      order,
+      isCurrentSession: () =>
+          _isCurrentSession(epoch) && revision == _availabilityRevision,
+    );
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
     await _activeOrderStore.saveIsAvailable(false);
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
@@ -351,6 +397,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch)) return;
     final offer = state.availableOffer;
     if (offer == null ||
+        !offer.supportsOffer ||
         state.activeOrder != null ||
         _isUpdatingStatus ||
         _connectivity.isOffline ||
@@ -415,6 +462,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch)) return;
     final offer = state.availableOffer;
     if (offer == null ||
+        !offer.supportsOffer ||
         _isUpdatingStatus ||
         _connectivity.isOffline ||
         (state is DriverSessionReady &&
@@ -442,6 +490,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch) ||
         order == null ||
         order.hasShipments ||
+        !order.workflow.isLegacy ||
         _deliveryRequest != null) {
       return;
     }
@@ -479,6 +528,14 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
       state.activeOrder?.id == orderId;
 
   Future<void> completeShipment(int orderId, int shipmentId) async {
+    if (state.activeOrder?.workflow.isLegacy == false) {
+      await updateShipmentWorkflow(
+        orderId,
+        ShipmentAction.deliver,
+        shipmentId: shipmentId,
+      );
+      return;
+    }
     final epoch = _sessionEpoch;
     final order = state.activeOrder;
     if (!_isCurrentSession(epoch) ||
@@ -487,7 +544,9 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         !order.isInProgress ||
         !order.hasShipments ||
         _deliveryRequest != null ||
-        !order.shipments.any((s) => s.id == shipmentId && !s.isCompleted)) {
+        !order.shipments.any(
+          (s) => s.id == shipmentId && order.canDeliverShipment(s),
+        )) {
       return;
     }
     final assignment = _activeOrderEpoch;
@@ -521,18 +580,24 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
           committing = true;
           _isUpdatingStatus = true;
           final current = state.activeOrder!;
-          final updated = current.copyWith(
-            status: delivery.status,
-            shipments: current.numberedShipments
-                .map(
-                  (child) =>
-                      child.id == shipmentId || delivery.status == 'COMPLETED'
-                      ? child.completed()
-                      : child,
-                )
-                .toList(),
+          final updated =
+              delivery.workflowUpdate?.merge(current) ??
+              current.copyWith(
+                status: delivery.status,
+                shipments: current.numberedShipments
+                    .map(
+                      (child) =>
+                          child.id == shipmentId ||
+                              delivery.status == 'COMPLETED'
+                          ? child.completed()
+                          : child,
+                    )
+                    .toList(),
+              );
+          await _activeOrderStore.save(
+            updated,
+            isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
           );
-          await _activeOrderStore.save(updated);
           if (!_isCurrentOrder(epoch, assignment, orderId)) return;
           emit(
             _ready().copyWith(
@@ -560,6 +625,128 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     }
   }
 
+  Future<void> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    String? reason,
+    String? note,
+  }) async {
+    final epoch = _sessionEpoch;
+    final order = state.activeOrder;
+    if (!_isCurrentSession(epoch) ||
+        order == null ||
+        order.id != orderId ||
+        !order.isInProgress ||
+        !order.workflow.isV2 ||
+        !order.workflow.isKnown ||
+        _deliveryRequest != null ||
+        _isUpdatingStatus ||
+        _connectivity.isOffline) {
+      return;
+    }
+    final child = order.shipments.where((s) => s.id == shipmentId).firstOrNull;
+    final allowed = switch (action) {
+      ShipmentAction.pickup =>
+        order.workflow.phase == 'PICKUP' &&
+            child != null &&
+            [
+              'UNDECIDED',
+              'PICKED_UP',
+              'REJECTED',
+            ].contains(child.outcome.pickupStatus) &&
+            ['PICKED_UP', 'REJECTED'].contains(pickupStatus),
+      ShipmentAction.finalizePickup =>
+        order.canFinalizePickup && shipmentId == null,
+      ShipmentAction.deliver =>
+        child != null && order.canDeliverShipment(child),
+      ShipmentAction.cancel =>
+        child != null &&
+            order.canDeliverShipment(child) &&
+            shipmentCancelReasons.containsKey(reason) &&
+            (note?.trim().length ?? 0) <= 300 &&
+            (reason != 'OTHER' || (note?.trim().isNotEmpty ?? false)),
+      ShipmentAction.confirmReturns =>
+        shipmentId == null && order.workflow.phase == 'RETURNS',
+    };
+    if (!allowed) return;
+    final assignment = _activeOrderEpoch;
+    final request = Object();
+    _deliveryRequest = request;
+    // No overlapping GET may replace an authoritative mutation snapshot.
+    final pickupRevision = order.workflow.pickupRevision;
+    _availabilityRevision++;
+    _isUpdatingStatus = true;
+    emit(
+      _ready().copyWith(isDelivering: true, deliveringShipmentId: shipmentId),
+    );
+    var reconcile = false;
+    try {
+      final result = await _deliverOrder.updateShipmentWorkflow(
+        orderId,
+        action,
+        shipmentId: shipmentId,
+        pickupStatus: pickupStatus,
+        expectedPickupRevision:
+            action == ShipmentAction.pickup ||
+                action == ShipmentAction.finalizePickup
+            ? pickupRevision
+            : null,
+        reason: reason,
+        note: note?.trim(),
+      );
+      if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+      switch (result) {
+        case Failure(message: final message):
+          reconcile = true;
+          emit(_ready().copyWith(snackbarMessage: message));
+        case Success(data: final update):
+          if (update.shipmentId != shipmentId) {
+            throw const FormatException('Mismatched action');
+          }
+          final updated = update.merge(state.activeOrder!);
+          _availabilityRevision++;
+          emit(
+            _ready().copyWith(
+              activeOrder: updated,
+              availabilitySync: _connectivity.isOffline
+                  ? AvailabilitySync.offline
+                  : AvailabilitySync.confirmed,
+            ),
+          );
+          if (updated.workflow.phase == 'CLOSED') {
+            await _finishDeliveredOrder(epoch, assignment, orderId);
+            reconcile = true;
+          } else {
+            await _activeOrderStore.save(
+              updated,
+              isCurrentSession: () =>
+                  _isCurrentOrder(epoch, assignment, orderId),
+            );
+          }
+      }
+    } catch (_) {
+      if (_isCurrentOrder(epoch, assignment, orderId)) {
+        reconcile = true;
+        emit(
+          _ready().copyWith(
+            snackbarMessage: 'تعذر تأكيد الإجراء، جارٍ تحديث حالة الطلب',
+          ),
+        );
+      }
+    } finally {
+      if (identical(_deliveryRequest, request)) {
+        _deliveryRequest = null;
+        _isUpdatingStatus = false;
+        if (_isCurrentSession(epoch)) {
+          emit(_ready().copyWith(isDelivering: false));
+        }
+      }
+    }
+    if (reconcile && _isCurrentSession(epoch)) await refreshNow();
+  }
+
   Future<void> _finishDeliveredOrder(
     int epoch,
     int assignment,
@@ -567,7 +754,16 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   ) async {
     _availabilityRevision++;
     _isUpdatingStatus = true;
+    final order = state.activeOrder;
+    if (!_isCurrentOrder(epoch, assignment, orderId) || order == null) return;
+    if (order.isConfirmedTerminal) {
+      await _activeOrderStore.save(
+        order,
+        isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
+      );
+    }
     await _activeOrderStore.complete(
+      order: order,
       isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
     );
     if (!_isCurrentOrder(epoch, assignment, orderId)) return;

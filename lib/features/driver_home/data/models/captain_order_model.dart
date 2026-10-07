@@ -1,4 +1,5 @@
 import '../../domain/entities/captain_order_entity.dart';
+import '../../../../core/models/shipment_workflow.dart';
 
 /// Wraps `GET /captain/order` → `data: {captainId, order}`.
 /// `order` is null when nothing is available for this captain.
@@ -108,6 +109,7 @@ class CaptainOrderModel {
   final String? senderPhone;
   final String? senderAddress;
   final String? vehicleType;
+  final ShipmentWorkflow workflow;
   final List<CaptainShipment> shipments;
 
   const CaptainOrderModel({
@@ -131,6 +133,7 @@ class CaptainOrderModel {
     this.senderPhone,
     this.senderAddress,
     this.vehicleType,
+    this.workflow = const ShipmentWorkflow(),
     this.shipments = const [],
   });
 
@@ -179,6 +182,7 @@ class CaptainOrderModel {
       senderPhone: json['senderPhone'] as String?,
       senderAddress: json['senderAddress'] as String?,
       vehicleType: json['vehicleType'] as String?,
+      workflow: ShipmentWorkflow.fromJson(json),
       shipments:
           (json['shipments'] as List? ?? const [])
               .map(
@@ -212,6 +216,7 @@ class CaptainOrderModel {
     'senderPhone': senderPhone,
     'senderAddress': senderAddress,
     'vehicleType': vehicleType,
+    ...workflow.toJson(),
     'shipments': shipments.map((item) => item.toJson()).toList(),
   };
 
@@ -238,6 +243,7 @@ class CaptainOrderModel {
     senderPhone: senderPhone,
     senderAddress: senderAddress,
     vehicleType: vehicleType,
+    workflow: workflow,
     shipments: shipments,
   );
 }

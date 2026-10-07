@@ -73,6 +73,33 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
+  Future<Result<CaptainWorkflowUpdate>> updateShipmentWorkflow(
+    int orderId,
+    ShipmentAction action, {
+    int? shipmentId,
+    String? pickupStatus,
+    int? expectedPickupRevision,
+    String? reason,
+    String? note,
+  }) async {
+    try {
+      return Success(
+        await _remote.updateShipmentWorkflow(
+          orderId,
+          action,
+          shipmentId: shipmentId,
+          pickupStatus: pickupStatus,
+          expectedPickupRevision: expectedPickupRevision,
+          reason: reason,
+          note: note,
+        ),
+      );
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
   Future<Result<bool>> getStatus() async {
     try {
       final currentStatus = await _remote.getStatus();
