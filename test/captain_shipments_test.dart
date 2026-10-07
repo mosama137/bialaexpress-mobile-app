@@ -1222,8 +1222,8 @@ void main() {
       }
 
       await render();
-      expect(find.text('استلام الشحنة'), findsNWidgets(3));
-      expect(find.text('تأكيد تسليم الشحنة ١'), findsNothing);
+      expect(find.text('استلام'), findsNWidgets(3));
+      expect(find.text('تأكيد'), findsNothing);
       final finalize = tester.widget<ElevatedButton>(
         find.widgetWithText(ElevatedButton, 'تم، الخروج للتوصيل'),
       );
@@ -1233,8 +1233,14 @@ void main() {
       ).toEntity();
       await cubit.refreshNow();
       await render();
+      expect(find.text('شحن داخلي'), findsOneWidget);
+      expect(find.text('سعر التوصيل الأصلي'), findsNothing);
+      expect(find.text('سعر التوصيل'), findsOneWidget);
       expect(find.text('لم يتم استلامها من الراسل'), findsOneWidget);
-      final cancel = find.text('إلغاء توصيل الشحنة ٢');
+      final cancel = find.descendant(
+        of: find.byKey(const ValueKey('captain-shipment-102')),
+        matching: find.widgetWithText(ElevatedButton, 'رفض'),
+      );
       await tester.ensureVisible(cancel);
       await tester.tap(cancel);
       await tester.pumpAndSettle();
@@ -1261,7 +1267,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('عنوان الإرجاع الأصلي'), findsOneWidget);
-      expect(find.text('تأكيد تسليم الشحنة ٣'), findsNothing);
+      expect(find.text('تأكيد'), findsNothing);
       final customer = OrderSummaryModel.fromJson({
         ..._v2(
           phase: 'RETURNS',
@@ -1883,7 +1889,10 @@ void main() {
           expect(find.text('وصف الشحنة'), findsNWidgets(3));
           expect(find.text('Parcel contents 2'), findsOneWidget);
           expect(find.text('ملاحظات'), findsNothing);
-          final second = find.text('تأكيد تسليم الشحنة ٢');
+          final second = find.descendant(
+            of: find.byKey(const ValueKey('captain-shipment-102')),
+            matching: find.widgetWithText(ElevatedButton, 'تأكيد'),
+          );
           await tester.ensureVisible(second);
           await tester.pumpAndSettle();
           await tester.tap(second);
@@ -1898,7 +1907,7 @@ void main() {
           await tester.tap(find.text('تأكيد التسليم'));
           await tester.pumpAndSettle();
           expect(cubit.state.activeOrder!.deliveredShipmentCount, 1);
-          expect(find.text('تأكيد تسليم الشحنة ٢'), findsNothing);
+          expect(second, findsNothing);
           expect(find.text('الشحنة ٢'), findsOneWidget);
           expect(find.text('تم تسليم ١ من ٣'), findsOneWidget);
           expect(
@@ -1998,7 +2007,10 @@ void main() {
           ),
         );
         expect(tester.takeException(), isNull);
-        final last = find.text('تأكيد تسليم الشحنة ٦');
+        final last = find.descendant(
+          of: find.byKey(const ValueKey('captain-shipment-106')),
+          matching: find.widgetWithText(ElevatedButton, 'تأكيد'),
+        );
         await tester.scrollUntilVisible(last, 200, maxScrolls: 150);
         await tester.pumpAndSettle();
         expect(last.hitTestable(), findsOneWidget);

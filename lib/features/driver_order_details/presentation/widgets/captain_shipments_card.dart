@@ -319,7 +319,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'شحنات داخلية',
+                          'شحن داخلي',
                           style: TextStyle(color: AppColors.textSecondary),
                         ),
                       ],
@@ -370,11 +370,6 @@ class CaptainShipmentsCard extends StatelessWidget {
               _field('عنوان الاستلام', order.senderAddress, inline: true),
               if (order.status == 'CANCELLED')
                 _field('حالة الطلب', 'ملغي دون استلام شحنات'),
-              if (!isPickup && order.workflow.originalDeliveryCost != null)
-                _field(
-                  'سعر التوصيل الأصلي',
-                  '${order.workflow.originalDeliveryCost} ج.م',
-                ),
               if (order.workflow.phase == 'RETURNS') ...[
                 _field('الإرجاع إلى الراسل الأصلي', order.senderName),
                 _field('عنوان الإرجاع الأصلي', order.senderAddress),
@@ -488,6 +483,66 @@ class CaptainShipmentsCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                    if (isActive && order.canDeliverShipment(shipment))
+                      Flexible(
+                        flex: 2,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 16),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 16,
+                              runSpacing: 12,
+                              children: [
+                                for (final confirm in [
+                                  true,
+                                  if (order.workflow.isV2) false,
+                                ])
+                                  ElevatedButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => confirm
+                                              ? _confirm(context, shipment)
+                                              : _cancel(context, shipment),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: confirm
+                                          ? AppColors.primaryDark
+                                          : AppColors.error,
+                                      foregroundColor: AppColors.white,
+                                      minimumSize: const Size(48, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 8,
+                                      ),
+                                      textStyle: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    child:
+                                        confirm &&
+                                            busy &&
+                                            state.deliveringShipmentId ==
+                                                shipment.id
+                                        ? const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Text(
+                                            confirm ? 'تأكيد' : 'رفض',
+                                            textAlign: TextAlign.center,
+                                          ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 _field('اسم المستلم', shipment.receiverName, inline: true),
@@ -520,35 +575,6 @@ class CaptainShipmentsCard extends StatelessWidget {
                   ),
                 if (shipment.outcome.cancelNote != null)
                   _field('ملاحظة الإلغاء', shipment.outcome.cancelNote),
-                if (isActive && order.canDeliverShipment(shipment)) ...[
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: busy ? null : () => _confirm(context, shipment),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.primaryDeep,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 14,
-                      ),
-                    ),
-                    child: busy && state.deliveringShipmentId == shipment.id
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(
-                            'تأكيد تسليم ${shipment.label}',
-                            textAlign: TextAlign.center,
-                          ),
-                  ),
-                  if (order.workflow.isV2)
-                    OutlinedButton(
-                      onPressed: busy ? null : () => _cancel(context, shipment),
-                      child: Text('إلغاء توصيل ${shipment.label}'),
-                    ),
-                ],
               ],
             ),
           if (isActive &&
