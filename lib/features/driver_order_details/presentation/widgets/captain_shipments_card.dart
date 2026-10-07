@@ -173,36 +173,88 @@ class CaptainShipmentsCard extends StatelessWidget {
     );
   }
 
-  Widget _field(String label, String? value, {bool phone = false}) => Padding(
+  Widget _field(
+    String label,
+    String? value, {
+    bool phone = false,
+    bool inline = false,
+  }) => Padding(
     padding: const EdgeInsets.only(top: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(label, style: const TextStyle(color: AppColors.textSecondary)),
-        const SizedBox(height: 4),
-        if (phone && value != null && value.isNotEmpty)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: () => launchUrl(Uri(scheme: 'tel', path: value)),
-              icon: const Icon(Icons.call_outlined, size: 18),
-              label: Text(value, textDirection: TextDirection.ltr),
-            ),
+    child: inline
+        ? Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$label: ',
+                        style: const TextStyle(color: AppColors.textSecondary),
+                      ),
+                      if (phone && value != null && value.trim().isNotEmpty)
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Text(value, textDirection: TextDirection.ltr),
+                        )
+                      else
+                        TextSpan(
+                          text: value == null || value.trim().isEmpty
+                              ? 'غير محدد'
+                              : value,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (phone && value != null && value.trim().isNotEmpty)
+                IconButton(
+                  tooltip: 'اتصال بالمستلم',
+                  onPressed: () => launchUrl(Uri(scheme: 'tel', path: value)),
+                  color: AppColors.primaryDark,
+                  icon: const Icon(Icons.call_outlined),
+                ),
+            ],
           )
-        else
-          Text(value == null || value.trim().isEmpty ? 'غير محدد' : value),
-      ],
-    ),
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 4),
+              if (phone && value != null && value.isNotEmpty)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => launchUrl(Uri(scheme: 'tel', path: value)),
+                    icon: const Icon(Icons.call_outlined, size: 18),
+                    label: Text(value, textDirection: TextDirection.ltr),
+                  ),
+                )
+              else
+                Text(
+                  value == null || value.trim().isEmpty ? 'غير محدد' : value,
+                ),
+            ],
+          ),
   );
 
-  Widget _card({Key? key, required List<Widget> children}) => Container(
+  Widget _card({
+    Key? key,
+    Color? borderColor,
+    required List<Widget> children,
+  }) => Container(
     key: key,
     margin: const EdgeInsets.only(bottom: 16),
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: AppColors.white,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppColors.inactive),
+      border: Border.all(
+        color: borderColor ?? AppColors.inactive,
+        width: borderColor == null ? 1 : 2,
+      ),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,22 +337,91 @@ class CaptainShipmentsCard extends StatelessWidget {
           for (final shipment in order.numberedShipments)
             _card(
               key: ValueKey('captain-shipment-${shipment.id}'),
+              borderColor: order.workflow.isV2
+                  ? switch (shipment.outcome.pickupStatus) {
+                      'PICKED_UP' => AppColors.primaryDark,
+                      'REJECTED' => AppColors.error,
+                      _ => null,
+                    }
+                  : null,
               children: [
-                Text(
-                  shipment.label,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        shipment.label,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
+                        ),
+                      ),
+                    ),
+                    if (isActive &&
+                        order.workflow.isV2 &&
+                        order.workflow.phase == 'PICKUP' &&
+                        [
+                          'UNDECIDED',
+                          'PICKED_UP',
+                          'REJECTED',
+                        ].contains(shipment.outcome.pickupStatus))
+                      for (final decision in const {
+                        'PICKED_UP': 'استلام الشحنة',
+                        'REJECTED': 'رفض استلام الشحنة',
+                      }.entries) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: decision.key == 'PICKED_UP' ? 3 : 4,
+                          child: ElevatedButton(
+                            onPressed: busy
+                                ? null
+                                : () => context
+                                      .read<DriverSessionCubit>()
+                                      .updateShipmentWorkflow(
+                                        order.id,
+                                        ShipmentAction.pickup,
+                                        shipmentId: shipment.id,
+                                        pickupStatus: decision.key,
+                                      ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: decision.key == 'PICKED_UP'
+                                  ? AppColors.primaryDark
+                                  : AppColors.error,
+                              foregroundColor: AppColors.white,
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 8,
+                              ),
+                              textStyle: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            child: Text(
+                              decision.value,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                      ],
+                  ],
                 ),
-                _field('اسم المستلم', shipment.receiverName),
-                _field('رقم المستلم', shipment.receiverPhone, phone: true),
-                _field('عنوان المستلم', shipment.receiverAddress),
-                _field('وصف الشحنة', shipment.notes),
+                _field('اسم المستلم', shipment.receiverName, inline: true),
                 _field(
-                  'مبلغ التحصيل المطلوب',
+                  'رقم المستلم',
+                  shipment.receiverPhone,
+                  phone: true,
+                  inline: true,
+                ),
+                _field('العنوان', shipment.receiverAddress, inline: true),
+                _field('الوصف', shipment.notes, inline: true),
+                _field(
+                  'مبلغ التحصيل',
                   '${shipment.collectedPrice} ج.م',
+                  inline: true,
                 ),
                 _field(
                   'حالة الشحنة',
@@ -318,39 +439,6 @@ class CaptainShipmentsCard extends StatelessWidget {
                   ),
                 if (shipment.outcome.cancelNote != null)
                   _field('ملاحظة الإلغاء', shipment.outcome.cancelNote),
-                if (isActive &&
-                    order.workflow.isV2 &&
-                    order.workflow.phase == 'PICKUP' &&
-                    [
-                      'UNDECIDED',
-                      'PICKED_UP',
-                      'REJECTED',
-                    ].contains(shipment.outcome.pickupStatus)) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final decision in const {
-                        'PICKED_UP': 'استلام الشحنة',
-                        'REJECTED': 'رفض استلام الشحنة',
-                      }.entries)
-                        OutlinedButton(
-                          onPressed: busy
-                              ? null
-                              : () => context
-                                    .read<DriverSessionCubit>()
-                                    .updateShipmentWorkflow(
-                                      order.id,
-                                      ShipmentAction.pickup,
-                                      shipmentId: shipment.id,
-                                      pickupStatus: decision.key,
-                                    ),
-                          child: Text(decision.value),
-                        ),
-                    ],
-                  ),
-                ],
                 if (isActive && order.canDeliverShipment(shipment)) ...[
                   const SizedBox(height: 16),
                   ElevatedButton(

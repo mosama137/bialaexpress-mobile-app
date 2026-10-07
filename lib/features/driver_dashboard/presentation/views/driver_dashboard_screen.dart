@@ -3,33 +3,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/order_status_colors.dart';
-import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
-import '../../../driver_order_details/presentation/widgets/captain_shipments_card.dart';
 
 class DriverDashboardScreen extends StatelessWidget {
   const DriverDashboardScreen({super.key});
-
-  static Future<void> _confirmDeliver(
-    BuildContext context, {
-    required bool isExternalShipping,
-  }) async {
-    final confirmed = await AppDialog.confirm(
-      context,
-      title: 'تأكيد تسليم الطلب',
-      message: isExternalShipping
-          ? 'هل أنت متأكد من إتمام تسليم هذا الطلب للمكتب؟'
-          : 'هل أنت متأكد من إتمام تسليم هذا الطلب للعميل؟',
-      primaryLabel: 'تم التسليم',
-      secondaryLabel: 'تراجع',
-    );
-    if (confirmed != true || !context.mounted) return;
-    context.read<DriverSessionCubit>().completeActiveOrder();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -315,20 +296,7 @@ class DriverDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildActiveOrderCard(BuildContext context, CaptainOrderEntity order) {
-    if (order.hasShipments) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CaptainShipmentsCard(order: order, showErrors: false),
-          OutlinedButton(
-            onPressed: () => context.push('/driver/order_details/${order.id}'),
-            child: const Text('عرض تفاصيل الطلب'),
-          ),
-        ],
-      );
-    }
     final isShopping = order.type == CaptainOrderType.shopping;
-    final isExternalShipping = order.shippingType == 'EXTERNAL';
     final badgeBgColor = isShopping
         ? AppColors.primaryLightTint
         : AppColors.border;
@@ -451,9 +419,11 @@ class DriverDashboardScreen extends StatelessWidget {
                     color: AppColors.primaryGlow,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'قيد التوصيل',
-                    style: TextStyle(
+                  child: Text(
+                    order.hasShipments && !order.workflow.isLegacy
+                        ? order.workflow.label
+                        : 'قيد التوصيل',
+                    style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -463,99 +433,27 @@ class DriverDashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'من: ${order.routeFrom}',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(
-                  Icons.person_outline,
-                  color: AppColors.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'إلى: ${order.routeTo}',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 24),
-            if (isShopping)
-              // Shopping orders must go through the collect-checklist + the
-              // delivery-confirmation page first — no direct-complete shortcut.
-              OutlinedButton(
-                onPressed: () =>
-                    context.push('/driver/order_details/${order.id}'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 50),
-                  side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text(
-                  'عرض تفاصيل الطلب',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-              )
-            else
-              ElevatedButton(
-                onPressed: () => _confirmDeliver(
-                  context,
-                  isExternalShipping: isExternalShipping,
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  minimumSize: const Size(double.infinity, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: Text(
-                  isExternalShipping
-                      ? 'تم التسليم للمكتب'
-                      : 'تم التسليم للعميل',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDeep,
-                  ),
+            OutlinedButton(
+              onPressed: () =>
+                  context.push('/driver/order_details/${order.id}'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 50),
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
+              child: const Text(
+                'عرض تفاصيل الطلب',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
           ],
         ),
       ),

@@ -163,8 +163,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                     AppTourStep(
                       targetKey: _firstOrderCardKey,
                       title: 'تفاصيل الطلب',
-                      description:
-                          'اضغط على أي طلب عشان تشوف تفاصيله، أو ألغِه لو لسه ممكن.',
+                      description: 'اضغط على أي طلب عشان تشوف تفاصيله.',
                     ),
                   ],
                 );
@@ -188,6 +187,9 @@ class _HistoryScreenState extends State<HistoryScreen>
                     }
                     final order = orders[index];
                     final statusColor = orderStatusColor(order);
+                    final captain = _captainOf(order);
+                    final captainName = captain?.$1.trim();
+                    final captainPhone = captain?.$2?.trim();
                     return Card(
                       key: index == 0 ? _firstOrderCardKey : null,
                       margin: const EdgeInsets.only(bottom: 14.0),
@@ -220,169 +222,149 @@ class _HistoryScreenState extends State<HistoryScreen>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                      Row(
                                         children: [
-                                          Text(
-                                            order.displayLabel,
-                                            style: const TextStyle(
-                                              fontFamily: 'Cairo',
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.textPrimary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: statusColor.withAlpha(30),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              border: Border.all(
-                                                color: statusColor.withAlpha(
-                                                  80,
-                                                ),
-                                                width: 1,
+                                          Expanded(
+                                            flex: 3,
+                                            child: Text(
+                                              order.displayLabel,
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppColors.textPrimary,
                                               ),
                                             ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 8,
-                                                  height: 8,
-                                                  decoration: BoxDecoration(
-                                                    color: statusColor,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Flexible(
-                                                  child: Text(
-                                                    order.status,
-                                                    style: TextStyle(
-                                                      fontFamily: 'Cairo',
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: statusLabelColor(
-                                                        statusColor,
-                                                      ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            flex: 2,
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
                                                     ),
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withAlpha(
+                                                    30,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                  border: Border.all(
+                                                    color: statusColor
+                                                        .withAlpha(80),
+                                                    width: 1,
                                                   ),
                                                 ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      const Divider(
-                                        color: AppColors.border,
-                                        height: 1,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.calendar_today_rounded,
-                                                size: 16,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: Text(
-                                                  order.date,
-                                                  style: const TextStyle(
-                                                    fontFamily: 'Cairo',
-                                                    fontSize: 13,
-                                                    color:
-                                                        AppColors.textSecondary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
-                                            style: const TextStyle(
-                                              fontFamily: 'Cairo',
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppColors.primaryDark,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (order.details
-                                          case ShippingOrderDetails(
-                                            :final shipments,
-                                            :final workflow,
-                                            :final parentStatus,
-                                          ) when shipments.isNotEmpty) ...[
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          'تم توصيل ${shipments.where((s) => s.isCompleted).length} من ${shipments.length}',
-                                          style: const TextStyle(
-                                            fontFamily: 'Cairo',
-                                          ),
-                                        ),
-                                        for (final child in shipments)
-                                          Text('الشحنة ${child.sequence}: ${child.outcome.label(child.status, workflow: workflow, parentStatus: parentStatus)}'),
-                                      ],
-                                      if (_captainOf(order) case (
-                                        final captainName,
-                                        final captainPhone,
-                                      )) ...[
-                                        const SizedBox(height: 12),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                captainName,
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: AppColors.textPrimary,
-                                                ),
-                                              ),
-                                            ),
-                                            if (captainPhone != null)
-                                              IconButton(
-                                                tooltip: 'اتصال بالكابتن',
-                                                onPressed: () =>
-                                                    _call(captainPhone),
-                                                icon: Container(
-                                                  width: 32,
-                                                  height: 32,
-                                                  decoration:
-                                                      const BoxDecoration(
-                                                        color: AppColors
-                                                            .primaryLightTint,
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Container(
+                                                      width: 8,
+                                                      height: 8,
+                                                      decoration: BoxDecoration(
+                                                        color: statusColor,
                                                         shape: BoxShape.circle,
                                                       ),
-                                                  child: const Icon(
-                                                    Icons.call_rounded,
-                                                    color:
-                                                        AppColors.primaryDark,
-                                                    size: 16,
-                                                  ),
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Flexible(
+                                                      child: Text(
+                                                        order.status,
+                                                        style: TextStyle(
+                                                          fontFamily: 'Cairo',
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          color:
+                                                              statusLabelColor(
+                                                                statusColor,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
-                                          ],
-                                        ),
-                                      ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              order.date,
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 13,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Flexible(
+                                            child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: Text(
+                                                '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
+                                                textAlign: TextAlign.end,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppColors.primaryDark,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'الكابتن: ${captainName != null && captainName.isNotEmpty ? captainName : 'لم يتم التعيين'}',
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          if (order.isActive &&
+                                              captainPhone != null &&
+                                              captainPhone.isNotEmpty)
+                                            IconButton(
+                                              tooltip: 'اتصال بالكابتن',
+                                              onPressed: () =>
+                                                  _call(captainPhone),
+                                              icon: Container(
+                                                width: 32,
+                                                height: 32,
+                                                decoration: const BoxDecoration(
+                                                  color: AppColors
+                                                      .primaryLightTint,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.call_rounded,
+                                                  color: AppColors.primaryDark,
+                                                  size: 16,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                       if (order.canCancel) ...[
                                         const SizedBox(height: 12),
                                         SizedBox(
@@ -573,18 +555,20 @@ class _HistorySkeleton extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: const [
-                        ShimmerBox(width: 90, height: 22, borderRadius: 20),
                         ShimmerBox(width: 80, height: 16, borderRadius: 4),
+                        ShimmerBox(width: 90, height: 22, borderRadius: 20),
                       ],
                     ),
                     const SizedBox(height: 14),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: const [
-                        ShimmerBox(width: 60, height: 16, borderRadius: 4),
                         ShimmerBox(width: 100, height: 16, borderRadius: 4),
+                        ShimmerBox(width: 60, height: 16, borderRadius: 4),
                       ],
                     ),
+                    const SizedBox(height: 14),
+                    const ShimmerBox(width: 140, height: 16, borderRadius: 4),
                   ],
                 ),
               ),
