@@ -1,5 +1,5 @@
-name: Release Android App Bundle
-new android
+name: Release Android App Bundle new
+
 on:
   push:
     tags:
