@@ -139,7 +139,22 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
       body: AppContent(
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: BlocBuilder<DriverSessionCubit, DriverSessionState>(
+          child: BlocConsumer<DriverSessionCubit, DriverSessionState>(
+            // Only a saved terminal snapshot proves custody has been released.
+            listenWhen: (previous, current) =>
+                previous.activeOrder?.id == int.tryParse(orderId) &&
+                current.activeOrder?.id != int.tryParse(orderId) &&
+                current.completedOrders.any(
+                  (order) =>
+                      order.id == int.tryParse(orderId) &&
+                      order.hasShipments &&
+                      order.isConfirmedTerminal,
+                ),
+            listener: (context, state) {
+              if (ModalRoute.of(context)?.isCurrent == true) {
+                context.push('/driver/order_details/$orderId/complete');
+              }
+            },
             builder: (context, state) {
               final order = context.read<DriverSessionCubit>().getOrderById(
                 orderId,
@@ -197,6 +212,21 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: CaptainShipmentsCard(order: order),
+                        ),
+                      if (order.hasShipments &&
+                          order.isConfirmedTerminal &&
+                          !isActive &&
+                          state.completedOrders.any(
+                            (saved) => saved.id == order.id,
+                          ))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: ElevatedButton(
+                            onPressed: () => context.push(
+                              '/driver/order_details/$orderId/complete',
+                            ),
+                            child: const Text('إجمالي التحصيل'),
+                          ),
                         ),
 
                       // Shipping: type+route card, hidden until the captain accepts.
@@ -509,7 +539,8 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                                                     fontFamily: 'Cairo',
                                                     fontSize: 16,
                                                     fontWeight: FontWeight.bold,
-                                                    color: AppColors.primaryDeep,
+                                                    color:
+                                                        AppColors.primaryDeep,
                                                   ),
                                                 ),
                                         ),
@@ -709,7 +740,11 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   ) {
     if (_collectedShops.contains(shop.shopSequence)) {
       return const Chip(
-        avatar: Icon(Icons.check_circle, color: AppColors.primaryDark, size: 18),
+        avatar: Icon(
+          Icons.check_circle,
+          color: AppColors.primaryDark,
+          size: 18,
+        ),
         label: Text(
           'تم التجميع',
           style: TextStyle(

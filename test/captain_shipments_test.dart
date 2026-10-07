@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
@@ -1274,12 +1275,15 @@ void main() {
       ).toEntity();
       await cubit.refreshNow();
       await render();
-      expect(
-        find.text('تم إرجاع الشحنات للمرسل وإنهاء الأوردر'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(ElevatedButton, 'تم'), findsOneWidget);
       expect(find.text('عنوان الإرجاع الأصلي'), findsOneWidget);
-      expect(find.text('تم'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('captain-shipment-103')),
+          matching: find.text('تم'),
+        ),
+        findsNothing,
+      );
       final cancelledCard = tester.widget<Container>(
         find.byKey(const ValueKey('captain-shipment-103')),
       );
@@ -1434,11 +1438,7 @@ void main() {
                 ),
               ),
             );
-            final button = find.text(
-              returns
-                  ? 'تم إرجاع الشحنات للمرسل وإنهاء الأوردر'
-                  : 'تم، الخروج للتوصيل',
-            );
+            final button = find.text(returns ? 'تم' : 'تم، الخروج للتوصيل');
             await tester.scrollUntilVisible(button, 300, maxScrolls: 150);
             await tester.pumpAndSettle();
             await tester.tap(button);
@@ -1464,6 +1464,192 @@ void main() {
       },
     );
   }
+
+  for (final scenario in [
+    (
+      name: 'mixed outcomes',
+      status: 'COMPLETED',
+      pickups: ['REJECTED', 'PICKED_UP', 'PICKED_UP'],
+      statuses: ['CANCELLED', 'COMPLETED', 'CANCELLED'],
+      fee: '20.00',
+      collection: '20.50',
+      total: '40.50',
+    ),
+    (
+      name: 'all returned with retained fee',
+      status: 'CANCELLED',
+      pickups: List.filled(3, 'PICKED_UP'),
+      statuses: List.filled(3, 'CANCELLED'),
+      fee: '30.00',
+      collection: '0.00',
+      total: '30.00',
+    ),
+    (
+      name: 'all rejected with zero fee',
+      status: 'CANCELLED',
+      pickups: List.filled(3, 'REJECTED'),
+      statuses: List.filled(3, 'CANCELLED'),
+      fee: '0.00',
+      collection: '0.00',
+      total: '0.00',
+    ),
+  ]) {
+    testWidgets('archived v2 summary: ${scenario.name}', (tester) async {
+      final order = CaptainOrderModel.fromJson(
+        _v2(
+          phase: 'CLOSED',
+          status: scenario.status,
+          pickups: scenario.pickups,
+          statuses: scenario.statuses,
+          fee: scenario.fee,
+        ),
+      ).toEntity();
+      await store.complete(order: order, isCurrentSession: () => true);
+      remote = null;
+      final cubit = buildCubit();
+      try {
+        await tester.pump();
+        expect(cubit.state.activeOrder, isNull);
+        expect(cubit.state.completedOrders.single, order);
+        expect(order.isConfirmedTerminal, isTrue);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider.value(
+              value: cubit,
+              child: const OrderCompletionScreen(orderId: '41'),
+            ),
+          ),
+        );
+        expect(find.text('إجمالي التحصيل'), findsOneWidget);
+        expect(find.text('تحصيل الشحنات المسلّمة'), findsOneWidget);
+        expect(find.text('سعر التوصيل'), findsOneWidget);
+        expect(
+          tester
+              .widgetList<Text>(find.textContaining(' ج.م'))
+              .map((text) => text.data),
+          [
+            '${scenario.total} ج.م',
+            '${scenario.collection} ج.م',
+            '${scenario.fee} ج.م',
+          ],
+        );
+        expect(find.text(order.shipmentProgress), findsOneWidget);
+        expect(find.byType(CaptainShipmentsCard), findsNothing);
+        expect(find.text('توصيل الطلب'), findsNothing);
+        expect(
+          find.text('تعذر حساب الإجمالي من البيانات المحفوظة'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await cubit.close();
+      }
+    });
+  }
+
+  testWidgets('confirmed returns navigate from active details to summary', (
+    tester,
+  ) async {
+    final pickups = ['REJECTED', 'PICKED_UP', 'PICKED_UP'];
+    final statuses = ['CANCELLED', 'COMPLETED', 'CANCELLED'];
+    remote = CaptainOrderModel.fromJson(
+      _v2(phase: 'RETURNS', pickups: pickups, statuses: statuses, fee: '20.00'),
+    ).toEntity();
+    getIt.registerSingleton<CollectedShopsStore>(CollectedShopsStore(prefs));
+    getIt.registerSingleton<ConfirmShopCollectedUseCase>(
+      ConfirmShopCollectedUseCase(repository),
+    );
+    getIt.registerSingleton<MarkOrderOnTheWayUseCase>(
+      MarkOrderOnTheWayUseCase(repository),
+    );
+    when(
+      () =>
+          repository.updateShipmentWorkflow(41, ShipmentAction.confirmReturns),
+    ).thenAnswer(
+      (_) async => Success(
+        CaptainWorkflowUpdate.fromJson(
+          _v2(
+            phase: 'CLOSED',
+            status: 'COMPLETED',
+            pickups: pickups,
+            statuses: statuses,
+            fee: '20.00',
+          ),
+        ),
+      ),
+    );
+    final cubit = buildCubit();
+    final router = GoRouter(
+      initialLocation: '/driver/order_details/41',
+      routes: [
+        GoRoute(
+          path: '/driver/order_details/:id',
+          builder: (context, state) =>
+              ActiveOrderDetailsScreen(orderId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/driver/order_details/:id/complete',
+          builder: (context, state) =>
+              OrderCompletionScreen(orderId: state.pathParameters['id']!),
+        ),
+      ],
+    );
+    try {
+      await tester.pump();
+      expect(cubit.state.activeOrder?.id, 41);
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: cubit,
+          child: MaterialApp.router(
+            theme: ThemeData(splashFactory: NoSplash.splashFactory),
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderCompletionScreen), findsNothing);
+      final finish = find.widgetWithText(ElevatedButton, 'تم');
+      await tester.scrollUntilVisible(finish, 300, maxScrolls: 150);
+      await tester.pumpAndSettle();
+      await tester.tap(finish);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(OrderCompletionScreen), findsNothing);
+      remote = null;
+      await tester.tap(find.text('تأكيد الإرجاع وإنهاء الطلب'));
+      await tester.pumpAndSettle();
+      expect(cubit.state.activeOrder, isNull);
+      expect(store.readCompleted().single.isConfirmedTerminal, isTrue);
+      expect(
+        router.routerDelegate.currentConfiguration.last.matchedLocation,
+        '/driver/order_details/41/complete',
+      );
+      expect(find.byType(OrderCompletionScreen), findsOneWidget);
+      expect(find.text('إجمالي التحصيل'), findsOneWidget);
+      expect(find.text('40.50 ج.م'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderCompletionScreen), findsNothing);
+      final summary = find.widgetWithText(ElevatedButton, 'إجمالي التحصيل');
+      await tester.ensureVisible(summary);
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderCompletionScreen), findsOneWidget);
+      expect(find.text('40.50 ج.م'), findsOneWidget);
+      verify(
+        () => repository.updateShipmentWorkflow(
+          41,
+          ShipmentAction.confirmReturns,
+        ),
+      ).called(1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      router.dispose();
+      await cubit.close();
+    }
+  });
 
   test(
     'out-of-order partial delivery keeps captain busy and fixed numbering; only final frees',

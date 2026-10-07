@@ -592,10 +592,7 @@ class CaptainShipmentsCard extends StatelessWidget {
               onPressed: busy
                   ? null
                   : () => _finishPhase(context, returns: true),
-              child: const Text(
-                'تم إرجاع الشحنات للمرسل وإنهاء الأوردر',
-                textAlign: TextAlign.center,
-              ),
+              child: const Text('تم', textAlign: TextAlign.center),
             ),
         ],
       ),
