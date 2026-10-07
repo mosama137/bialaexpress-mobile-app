@@ -339,7 +339,7 @@ void main() {
         customer,
       );
       final history = customer.toHistoryOrder();
-      expect(history.status, 'تم إنهاء الطلب');
+      expect(history.status, 'اكتمل');
       expect(
         HistoryOrder.fromJson(jsonDecode(jsonEncode(history.toJson()))),
         history,

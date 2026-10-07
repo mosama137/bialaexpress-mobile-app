@@ -8,6 +8,9 @@ class ListOrdersUseCase {
   final OrderRepository _repository;
   ListOrdersUseCase(this._repository);
 
-  Future<Result<List<RemoteOrderSummary>>> call({int page = 1, int limit = 20}) =>
-      _repository.listOrders(page: page, limit: limit);
+  Future<Result<List<RemoteOrderSummary>>> call({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) => _repository.listOrders(page: page, limit: limit, status: status);
 }

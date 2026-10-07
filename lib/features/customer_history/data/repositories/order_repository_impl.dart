@@ -21,6 +21,7 @@ class OrderRepositoryImpl implements OrderRepository {
   final StorageService _storage;
   int _readRevision = 0;
   final Map<int, int> _observedRevisions = {};
+  final Map<String, int> _cacheRevisions = {};
   OrderRepositoryImpl(
     this._remote,
     this._cache,
@@ -32,6 +33,9 @@ class OrderRepositoryImpl implements OrderRepository {
   /// Public so OrderDetailsCubit's read path for the same underlying list
   /// uses the identical key instead of duplicating the string.
   static const historyCacheKey = 'history_orders';
+
+  static String historyCacheKeyFor({String? status, int limit = 20}) =>
+      status == null ? historyCacheKey : '${historyCacheKey}_${status}_$limit';
 
   /// The backend's `createOrder` wraps the whole insert in a DB transaction
   /// and rolls back on any thrown error, and it no longer blocks order
@@ -67,15 +71,24 @@ class OrderRepositoryImpl implements OrderRepository {
   Future<Result<List<RemoteOrderSummary>>> listOrders({
     int page = 1,
     int limit = 20,
+    String? status,
   }) async {
     final session = _storage.sessionGeneration;
     final revision = ++_readRevision;
+    final cacheKey = historyCacheKeyFor(status: status, limit: limit);
     try {
-      final response = await _remote.listOrders(page: page, limit: limit);
+      final response = await _remote.listOrders(
+        page: page,
+        limit: limit,
+        status: status,
+      );
       if (!_storage.isCurrentSession(session)) {
         return const Failure('انتهت الجلسة');
       }
       final entities = response.orders.map((o) => o.toEntity()).toList();
+      if (page == 1 && revision >= (_cacheRevisions[cacheKey] ?? 0)) {
+        _cacheRevisions[cacheKey] = revision;
+      }
       final observations = entities
           .where((order) => revision >= (_observedRevisions[order.id] ?? 0))
           .toList();
@@ -98,9 +111,9 @@ class OrderRepositoryImpl implements OrderRepository {
       // something while offline" (pagination itself is blocked offline by
       // the cubit), and caching every page would otherwise let a later
       // page's fetch silently overwrite the full page-1 snapshot.
-      if (page == 1) {
+      if (page == 1 && _cacheRevisions[cacheKey] == revision) {
         try {
-          await _cache.save(historyCacheKey, {
+          await _cache.save(cacheKey, {
             'orders': entities.map((e) => e.toJson()).toList(),
           });
         } catch (_) {
@@ -116,7 +129,11 @@ class OrderRepositoryImpl implements OrderRepository {
         return const Failure('انتهت الجلسة');
       }
       if (page == 1 && _connectivity.isOffline) {
-        final cached = await _cache.read(historyCacheKey, (json) => json);
+        final cached =
+            await _cache.read(cacheKey, (json) => json) ??
+            (status == null
+                ? null
+                : await _cache.read(historyCacheKey, (json) => json));
         if (!_storage.isCurrentSession(session)) {
           return const Failure('انتهت الجلسة');
         }
@@ -124,6 +141,7 @@ class OrderRepositoryImpl implements OrderRepository {
           final orders = (cached.value['orders'] as List)
               .cast<Map<String, dynamic>>()
               .map(RemoteOrderSummary.fromJson)
+              .where((order) => status == null || order.status == status)
               .toList();
           return Success(orders);
         }

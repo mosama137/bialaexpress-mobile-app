@@ -31,6 +31,7 @@ class FakeOrderRepository implements OrderRepository {
   Future<Result<List<RemoteOrderSummary>>> listOrders({
     int page = 1,
     int limit = 20,
+    String? status,
   }) => throw UnimplementedError();
 
   @override

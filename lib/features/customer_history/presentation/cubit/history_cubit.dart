@@ -24,6 +24,9 @@ class HistoryCubit extends Cubit<HistoryState> {
   int _page = 1;
   int _loadGeneration = 0;
   Future<void>? _historyLoad;
+  String? _selectedStatus;
+
+  String? get selectedStatus => _selectedStatus;
 
   HistoryCubit(
     this._listOrdersUseCase,
@@ -38,13 +41,27 @@ class HistoryCubit extends Cubit<HistoryState> {
   /// Loads (or reloads, e.g. on pull-to-refresh) the first page.
   Future<void> loadHistory({bool refresh = false}) {
     if (isClosed) return Future.value();
-    return _historyLoad ??= _loadHistory(refresh: refresh).whenComplete(() {
-      _historyLoad = null;
-    });
+    if (_historyLoad != null) return _historyLoad!;
+    final generation = ++_loadGeneration;
+    return _historyLoad = _loadHistory(refresh: refresh, generation: generation)
+        .whenComplete(() {
+          if (generation == _loadGeneration) _historyLoad = null;
+        });
   }
 
-  Future<void> _loadHistory({required bool refresh}) async {
-    _loadGeneration++;
+  Future<void> selectStatus(String? status) {
+    if (isClosed || status == _selectedStatus) return Future.value();
+    _selectedStatus = status;
+    // A new filter supersedes both first-page and pagination requests.
+    _historyLoad = null;
+    return loadHistory();
+  }
+
+  Future<void> _loadHistory({
+    required bool refresh,
+    required int generation,
+  }) async {
+    final status = _selectedStatus;
     final current = state;
     if (!refresh || current is HistoryInitial) {
       emit(HistoryLoading());
@@ -55,8 +72,9 @@ class HistoryCubit extends Cubit<HistoryState> {
     final result = await _listOrdersUseCase.call(
       page: _page,
       limit: _pageLimit,
+      status: status,
     );
-    if (isClosed) return;
+    if (isClosed || generation != _loadGeneration) return;
     switch (result) {
       case Success(data: final summaries):
         final orders = summaries
@@ -72,9 +90,15 @@ class HistoryCubit extends Cubit<HistoryState> {
         // fallback (Task 7) — surface when it was cached so the UI can flag
         // it, instead of presenting it as indistinguishable from fresh data.
         final cachedAt = _connectivity.isOffline
-            ? await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
+            ? await _cache.cachedAt(
+                    OrderRepositoryImpl.historyCacheKeyFor(
+                      status: status,
+                      limit: _pageLimit,
+                    ),
+                  ) ??
+                  await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
             : null;
-        if (isClosed) return;
+        if (isClosed || generation != _loadGeneration) return;
         emit(
           HistorySuccess(
             orders,
@@ -106,6 +130,7 @@ class HistoryCubit extends Cubit<HistoryState> {
     final result = await _listOrdersUseCase.call(
       page: nextPage,
       limit: _pageLimit,
+      status: _selectedStatus,
     );
     // A first-page refresh supersedes any page that was already in flight.
     if (isClosed || generation != _loadGeneration) return;

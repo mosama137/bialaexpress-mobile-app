@@ -1,7 +1,8 @@
 import 'package:equatable/equatable.dart';
 import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/models/shipment_workflow.dart';
-import '../../../customer_shop/presentation/cubit/shop_state.dart' show ShopPlace;
+import '../../../customer_shop/presentation/cubit/shop_state.dart'
+    show ShopPlace;
 import 'history_order.dart';
 import 'order_status_mapper.dart';
 
@@ -91,34 +92,39 @@ class RemoteOrderSummary extends Equatable {
     'shipments': shipments.map((s) => s.toJson()).toList(),
   };
 
-  factory RemoteOrderSummary.fromJson(Map<String, dynamic> json) => RemoteOrderSummary(
-    id: json['id'] as int,
-    formattedOrderId: json['formattedOrderId'] as String,
-    type: json['type'] as String,
-    status: json['status'] as String,
-    deliveryCost: (json['deliveryCost'] as num).toDouble(),
-    collectedPrice: (json['collectedPrice'] as num?)?.toDouble(),
-    address: json['address'] as String?,
-    from: json['from'] as String?,
-    to: json['to'] as String?,
-    receiverPhone: json['receiverPhone'] as String,
-    receiverName: json['receiverName'] as String,
-    receiverAddress: (json['receiverAddress'] ?? json['address']) as String?,
-    notes: json['notes'] as String?,
-    createdAt: DateTime.parse(json['createdAt'] as String),
-    shippingType: json['shippingType'] as String?,
-    shipmentType: json['shipmentType'] as String?,
-    senderName: json['senderName'] as String?,
-    senderPhone: json['senderPhone'] as String?,
-    senderAddress: json['senderAddress'] as String?,
-    vehicleType: json['vehicleType'] as String?,
-    workflow: ShipmentWorkflow.fromJson(json),
-    shipments: InternalShipment.parseList(json['shipments']),
-    captainId: json['captainId'] as int?,
-    captainName: json['captainName'] as String?,
-    captainPhone: json['captainPhone'] as String?,
-    shops: (json['shops'] as List? ?? const []).cast<Map<String, dynamic>>().map(ShopPlace.fromJson).toList(),
-  );
+  factory RemoteOrderSummary.fromJson(Map<String, dynamic> json) =>
+      RemoteOrderSummary(
+        id: json['id'] as int,
+        formattedOrderId: json['formattedOrderId'] as String,
+        type: json['type'] as String,
+        status: json['status'] as String,
+        deliveryCost: (json['deliveryCost'] as num).toDouble(),
+        collectedPrice: (json['collectedPrice'] as num?)?.toDouble(),
+        address: json['address'] as String?,
+        from: json['from'] as String?,
+        to: json['to'] as String?,
+        receiverPhone: json['receiverPhone'] as String,
+        receiverName: json['receiverName'] as String,
+        receiverAddress:
+            (json['receiverAddress'] ?? json['address']) as String?,
+        notes: json['notes'] as String?,
+        createdAt: DateTime.parse(json['createdAt'] as String),
+        shippingType: json['shippingType'] as String?,
+        shipmentType: json['shipmentType'] as String?,
+        senderName: json['senderName'] as String?,
+        senderPhone: json['senderPhone'] as String?,
+        senderAddress: json['senderAddress'] as String?,
+        vehicleType: json['vehicleType'] as String?,
+        workflow: ShipmentWorkflow.fromJson(json),
+        shipments: InternalShipment.parseList(json['shipments']),
+        captainId: json['captainId'] as int?,
+        captainName: json['captainName'] as String?,
+        captainPhone: json['captainPhone'] as String?,
+        shops: (json['shops'] as List? ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(ShopPlace.fromJson)
+            .toList(),
+      );
 
   HistoryOrder toHistoryOrder() {
     final statusInfo = mapOrderStatus(status);
@@ -127,14 +133,17 @@ class RemoteOrderSummary extends Equatable {
       orderId: id.toString(),
       formattedOrderId: formattedOrderId,
       type: isShopping ? OrderType.shopping : OrderType.shipping,
-      status: !workflow.isLegacy && shipments.isNotEmpty && status != 'PENDING' && status != 'CANCELLED'
-          ? workflow.label : statusInfo.label,
+      status: statusInfo.label,
       date:
           '${createdAt.year}-${createdAt.month.toString().padLeft(2, '0')}-${createdAt.day.toString().padLeft(2, '0')}',
       totalPrice: deliveryCost,
       isActive: statusInfo.isActive,
-      canCancel: (workflow.isLegacy || (workflow.isV2 && (workflow.phase == null || workflow.isKnown))) &&
-          statusInfo.canCancel && !shipments.any((s) => s.isCompleted),
+      canCancel:
+          (workflow.isLegacy ||
+              (workflow.isV2 &&
+                  (workflow.phase == null || workflow.isKnown))) &&
+          statusInfo.canCancel &&
+          !shipments.any((s) => s.isCompleted),
       details: isShopping
           ? ShoppingOrderDetails(
               receiverName: receiverName,

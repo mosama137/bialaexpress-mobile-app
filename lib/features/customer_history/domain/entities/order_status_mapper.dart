@@ -5,7 +5,7 @@ class OrderStatusInfo {
   const OrderStatusInfo(this.label, this.isActive, {this.canCancel = false});
 }
 
-const _statusMap = {
+const orderStatuses = {
   'PENDING': OrderStatusInfo('قيد الإنتظار', true, canCancel: true),
   'IN_PROGRESS': OrderStatusInfo('قيد التنفيذ', true),
   // External shipping only: the captain has dropped the order off at the
@@ -17,4 +17,4 @@ const _statusMap = {
 
 /// Unknown backend statuses fall back to showing the raw string rather than guessing.
 OrderStatusInfo mapOrderStatus(String raw) =>
-    _statusMap[raw] ?? OrderStatusInfo(raw, false);
+    orderStatuses[raw] ?? OrderStatusInfo(raw, false);

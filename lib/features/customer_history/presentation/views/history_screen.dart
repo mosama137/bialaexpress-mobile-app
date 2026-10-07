@@ -14,6 +14,7 @@ import '../../../../core/widgets/cached_data_banner.dart';
 import '../../../../core/widgets/network_state_view.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../domain/entities/history_order.dart';
+import '../../domain/entities/order_status_mapper.dart';
 import '../cubit/history_cubit.dart';
 import '../cubit/history_state.dart';
 
@@ -45,9 +46,7 @@ class _HistoryScreenState extends State<HistoryScreen>
     with AppTourMixin, MinimumLoadingDelay {
   final _scrollController = ScrollController();
 
-  /// null = "الكل" (no filter). Purely a client-side view filter over the
-  /// already-loaded page(s) — no backend param for this exists.
-  String? _selectedStatus;
+  String? get _selectedStatus => context.read<HistoryCubit>().selectedStatus;
 
   final _allChipKey = GlobalKey();
   final _firstOrderCardKey = GlobalKey();
@@ -62,10 +61,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   void _onScroll() {
     if (!_scrollController.hasClients || !minimumDelayElapsed) return;
     final state = context.read<HistoryCubit>().state;
-    if (state is! HistorySuccess ||
-        !state.orders.any(
-          (order) => _selectedStatus == null || order.status == _selectedStatus,
-        )) {
+    if (state is! HistorySuccess || state.orders.isEmpty) {
       return;
     }
     final position = _scrollController.position;
@@ -98,21 +94,13 @@ class _HistoryScreenState extends State<HistoryScreen>
           setTourAvailable(
             minimumDelayElapsed &&
                 state is HistorySuccess &&
-                state.orders.any(
-                  (order) =>
-                      _selectedStatus == null ||
-                      order.status == _selectedStatus,
-                ),
+                state.orders.isNotEmpty,
           );
           final Widget sliver;
           if (state is HistoryLoading || !minimumDelayElapsed) {
             sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
           } else if (state is HistorySuccess) {
-            final orders = _selectedStatus == null
-                ? state.orders
-                : state.orders
-                      .where((o) => o.status == _selectedStatus)
-                      .toList();
+            final orders = state.orders;
             if (orders.isEmpty) {
               sliver = SliverFillRemaining(
                 hasScrollBody: false,
@@ -122,7 +110,7 @@ class _HistoryScreenState extends State<HistoryScreen>
                     child: Text(
                       _selectedStatus == null
                           ? 'لا توجد طلبات سابقة في السجل'
-                          : 'لا توجد طلبات بحالة $_selectedStatus',
+                          : 'لا توجد طلبات بحالة ${mapOrderStatus(_selectedStatus!).label}',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
@@ -461,10 +449,24 @@ class _HistoryScreenState extends State<HistoryScreen>
               ),
               SliverToBoxAdapter(
                 child: state is HistorySuccess && state.cachedAt != null
-                    ? CachedDataBanner(
-                        cachedAt: state.cachedAt!,
-                        onRetry: () =>
-                            context.read<HistoryCubit>().loadHistory(),
+                    ? Column(
+                        children: [
+                          CachedDataBanner(
+                            cachedAt: state.cachedAt!,
+                            onRetry: () =>
+                                context.read<HistoryCubit>().loadHistory(),
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Text(
+                              'تظهر الطلبات المحفوظة فقط. اتصل بالإنترنت لعرض كل النتائج.',
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
                       )
                     : const SizedBox.shrink(),
               ),
@@ -485,9 +487,9 @@ class _HistoryScreenState extends State<HistoryScreen>
         child: Row(
           children: [
             _buildFilterChip(key: _allChipKey, label: 'الكل', status: null),
-            for (final status in kOrderStatusLabels) ...[
+            for (final status in orderStatuses.entries) ...[
               const SizedBox(width: 8),
-              _buildFilterChip(label: status, status: status),
+              _buildFilterChip(label: status.value.label, status: status.key),
             ],
           ],
         ),
@@ -517,7 +519,12 @@ class _HistoryScreenState extends State<HistoryScreen>
         ),
       ),
       selected: isSelected,
-      onSelected: (_) => setState(() => _selectedStatus = status),
+      onSelected: (_) {
+        if (isSelected) return;
+        context.read<HistoryCubit>().selectStatus(status);
+        setState(() {});
+        if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      },
       selectedColor: color.withAlpha(30),
       backgroundColor: AppColors.background,
       side: BorderSide(

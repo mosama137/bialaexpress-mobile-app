@@ -12,7 +12,11 @@ abstract class OrderRemoteDataSource {
   Future<int> createOrder(Map<String, dynamic> body);
   Future<Map<String, dynamic>> createOrderData(Map<String, dynamic> body);
   Future<ShippingVehicleCatalog> shippingVehicles();
-  Future<OrderListResponseModel> listOrders({int page, int limit});
+  Future<OrderListResponseModel> listOrders({
+    int page,
+    int limit,
+    String? status,
+  });
   Future<void> cancelOrder(int orderId);
   Future<int?> checkPromoCode(String promoCode);
   Future<List<ShopStatusEntry>> getShopStatus(int shoppingOrderId);
@@ -31,12 +35,18 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
 
   @override
   Future<ShippingVehicleCatalog> shippingVehicles() async {
-    final response = await _apiClient.dio.get(ApiEndpoints.clientShippingVehicles);
-    return ShippingVehicleCatalog.fromJson(response.data['data'] as Map<String, dynamic>);
+    final response = await _apiClient.dio.get(
+      ApiEndpoints.clientShippingVehicles,
+    );
+    return ShippingVehicleCatalog.fromJson(
+      response.data['data'] as Map<String, dynamic>,
+    );
   }
 
   @override
-  Future<Map<String, dynamic>> createOrderData(Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> createOrderData(
+    Map<String, dynamic> body,
+  ) async {
     final decision = await _coverage.check(fresh: true, prompt: true);
     _coverage.ensureCurrent(decision);
     // Copy rather than adding coordinates to a persisted form/cart payload.
@@ -46,7 +56,9 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
       final response = await _apiClient.dio.post(
         ApiEndpoints.orderClient,
         data: payload,
-        options: Options(extra: {ApiClient.sessionGenerationKey: decision.generation}),
+        options: Options(
+          extra: {ApiClient.sessionGenerationKey: decision.generation},
+        ),
       );
       final data = response.data['data'] as Map<String, dynamic>;
       _coverage.ensureCurrent(decision);
@@ -58,24 +70,36 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
   }
 
   @override
-  Future<OrderListResponseModel> listOrders({int page = 1, int limit = 20}) async {
+  Future<OrderListResponseModel> listOrders({
+    int page = 1,
+    int limit = 20,
+    String? status,
+  }) async {
     final response = await _apiClient.dio.get(
       ApiEndpoints.orderClient,
-      queryParameters: {'page': page, 'limit': limit},
+      queryParameters: {'page': page, 'limit': limit, 'status': ?status},
     );
-    return OrderListResponseModel.fromJson(response.data['data'] as Map<String, dynamic>);
+    return OrderListResponseModel.fromJson(
+      response.data['data'] as Map<String, dynamic>,
+    );
   }
 
   @override
   Future<void> cancelOrder(int orderId) async {
-    await _apiClient.dio.patch(ApiEndpoints.orderClientCancel, data: {'orderId': orderId.toString()});
+    await _apiClient.dio.patch(
+      ApiEndpoints.orderClientCancel,
+      data: {'orderId': orderId.toString()},
+    );
   }
 
   /// Backend returns `{success, message: 'VALID_PROMOCODE'|'...', data: null}` —
   /// no `isValid` field, and `data` is always null. Validity is `success`.
   @override
   Future<int?> checkPromoCode(String promoCode) async {
-    final response = await _apiClient.dio.get(ApiEndpoints.clientCheckPromo, data: {'promoCode': promoCode});
+    final response = await _apiClient.dio.get(
+      ApiEndpoints.clientCheckPromo,
+      data: {'promoCode': promoCode},
+    );
 
     if (response.data['success'] == true) {
       final data = response.data['data'];
@@ -97,6 +121,9 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
     );
     final data = response.data['data'];
     if (data is! List) return [];
-    return data.cast<Map<String, dynamic>>().map(ShopStatusEntry.fromJson).toList();
+    return data
+        .cast<Map<String, dynamic>>()
+        .map(ShopStatusEntry.fromJson)
+        .toList();
   }
 }

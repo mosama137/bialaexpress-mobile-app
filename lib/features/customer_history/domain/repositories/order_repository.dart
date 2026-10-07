@@ -4,7 +4,11 @@ import '../entities/remote_order_summary.dart';
 
 abstract class OrderRepository {
   Future<Result<int>> createOrder(Map<String, dynamic> body);
-  Future<Result<List<RemoteOrderSummary>>> listOrders({int page, int limit});
+  Future<Result<List<RemoteOrderSummary>>> listOrders({
+    int page,
+    int limit,
+    String? status,
+  });
   Future<Result<void>> cancelOrder(int orderId);
 
   /// True when [promoCode] is a valid, currently-usable promo code.
