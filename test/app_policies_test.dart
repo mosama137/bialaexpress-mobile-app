@@ -22,9 +22,13 @@ import 'package:tawseel/core/network/map_dio_error.dart';
 import 'package:tawseel/core/network/maintenance_notifier.dart';
 import 'package:tawseel/core/network/update_required_notifier.dart';
 import 'package:tawseel/core/services/coverage_controller.dart';
+import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
+import 'package:tawseel/core/tour/app_tour_mixin.dart';
+import 'package:tawseel/core/tour/app_tour_step.dart';
+import 'package:tawseel/core/tour/app_tour_tooltip.dart';
 import 'package:tawseel/core/widgets/coverage_banner.dart';
 import 'package:tawseel/core/widgets/coverage_check_host.dart';
 import 'package:tawseel/core/widgets/coverage_check_screen.dart';
@@ -327,6 +331,7 @@ void main() {
   Future<GoRouter> pumpCoverageApp(
     WidgetTester tester, {
     String initial = '/customer/home',
+    Widget? guidance,
   }) async {
     final observer = CoverageNavigationObserver();
     final router = GoRouter(
@@ -343,7 +348,13 @@ void main() {
           GoRoute(
             path: path,
             builder: (_, _) => Scaffold(
-              body: Column(children: [Text(path), const TextField()]),
+              body: Column(
+                children: [
+                  Text(path),
+                  const TextField(),
+                  if (path == '/customer/home' && guidance != null) guidance,
+                ],
+              ),
             ),
           ),
       ],
@@ -384,6 +395,51 @@ void main() {
     }
     fail('Coverage did not finish');
   }
+
+  testWidgets('coverage presentation holds guidance until browsing resumes', (
+    tester,
+  ) async {
+    final tours = AppTourService(await SharedPreferences.getInstance());
+    getIt.registerSingleton<AppTourService>(tours);
+    final target = GlobalKey();
+    await pumpCoverageApp(
+      tester,
+      guidance: Column(
+        children: [
+          SizedBox(key: target, width: 100, height: 100),
+          AppTourTrigger(
+            tourId: 'coverage_guidance',
+            steps: () => [
+              AppTourStep(
+                targetKey: target,
+                title: 'Guidance',
+                description: 'Test',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    await settleCoverage(tester);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    expect(tours.isCompleted('coverage_guidance'), isFalse);
+    await tester.ensureVisible(find.text('متابعة التصفح'));
+    await tester.tap(find.text('متابعة التصفح'));
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    await tester.tap(find.text('تخطي'));
+    await tester.pumpAndSettle();
+    expect(tours.isCompleted('coverage_guidance'), isTrue);
+    expect(server.orders, isEmpty);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('forced update uses the app logo and keeps its blocking action', (
     tester,

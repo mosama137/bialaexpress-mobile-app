@@ -12,6 +12,9 @@ import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/tour/app_tour_help_button.dart';
+import '../../../../core/tour/app_tour_mixin.dart';
+import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
@@ -57,7 +60,14 @@ class InternalShippingScreen extends StatefulWidget {
   State<InternalShippingScreen> createState() => _InternalShippingScreenState();
 }
 
-class _InternalShippingScreenState extends State<InternalShippingScreen> {
+class _InternalShippingScreenState extends State<InternalShippingScreen>
+    with AppTourMixin {
+  final _senderKey = GlobalKey();
+  final _firstShipmentKey = GlobalKey();
+  final _addShipmentKey = GlobalKey();
+  final _vehicleKey = GlobalKey();
+  final _promoKey = GlobalKey();
+  final _submitKey = GlobalKey();
   final _form = GlobalKey<FormState>();
   final _senderName = TextEditingController();
   final _senderPhone = TextEditingController();
@@ -84,6 +94,47 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
   HistoryOrder? _confirmed;
 
   bool get _current => mounted && _session == _storage.sessionGeneration;
+
+  void _startFormTour() => startTourOnce(
+    tourId: 'internal_shipping_request_screen_tour',
+    steps: () => [
+      AppTourStep(
+        targetKey: _senderKey,
+        title: 'بيانات الراسل',
+        description:
+            'راجع اسم ورقم الراسل وعنوان الاستلام. البيانات دي مشتركة لكل الشحنات في الطلب.',
+      ),
+      AppTourStep(
+        targetKey: _firstShipmentKey,
+        title: 'الشحنة ١',
+        description:
+            'اكتب بيانات المستلم وعنوانه ووصف الشحنة. مبلغ التحصيل خاص بالشحنة دي، واكتب صفر لو مفيش تحصيل.',
+      ),
+      AppTourStep(
+        targetKey: _addShipmentKey,
+        title: 'إضافة شحنة',
+        description:
+            'تقدر تضيف لحد ٦ شحنات في نفس الطلب، لكل شحنة مستلم وبيانات مستقلة. تقدر تحذف الشحنات الزائدة قبل التأكيد.',
+      ),
+      AppTourStep(
+        targetKey: _vehicleKey,
+        title: 'اختيار المركبة',
+        description: 'اختار مركبة من المتاح تكون مناسبة لكل الشحنات في الطلب.',
+      ),
+      AppTourStep(
+        targetKey: _promoKey,
+        title: 'كود الخصم (اختياري)',
+        description:
+            'لو معاك كود خصم اكتبه واضغط تطبيق، أو سيبه فاضي. الخصم على التوصيل، مش مبالغ التحصيل.',
+      ),
+      AppTourStep(
+        targetKey: _submitKey,
+        title: 'تأكيد الشحن',
+        description:
+            'راجع عدد الشحنات وإجمالي التوصيل والتحصيل قبل التأكيد. بعد تأكيد الطلب، رقّم كل شحنة بنفس الرقم الظاهر في تفاصيلها.',
+      ),
+    ],
+  );
 
   int? get _collectionTotal {
     try {
@@ -433,6 +484,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
         _catalog!.vehicleTypes.isNotEmpty &&
         unitCents != null;
     final confirmed = _confirmed;
+    setTourAvailable(canSubmit && confirmed == null && _current);
+    if (canSubmit && confirmed == null && _current) _startFormTour();
     final collectionTotal = _collectionTotal;
     return PopScope(
       canPop: !_busy,
@@ -447,6 +500,10 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
           automaticallyImplyLeading: !_busy,
+          actions: [
+            if (confirmed == null)
+              AppTourHelpButton(controller: tourController),
+          ],
         ),
         body: Directionality(
           textDirection: TextDirection.rtl,
@@ -459,6 +516,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SectionCard(
+                          key: _senderKey,
                           title: 'بيانات الراسل',
                           icon: Icons.person_outline,
                           children: [
@@ -482,6 +540,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                             key: entry.$2.key,
                             padding: const EdgeInsets.only(top: 16),
                             child: SectionCard(
+                              key: entry.$1 == 0 ? _firstShipmentKey : null,
                               title: 'الشحنة ${shipmentNumber(entry.$1 + 1)}',
                               icon: Icons.inventory_2_outlined,
                               trailing: _drafts.length > 1
@@ -545,12 +604,14 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                           ),
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
+                          key: _addShipmentKey,
                           onPressed: _busy ? null : _addShipment,
                           icon: const Icon(Icons.add),
                           label: const Text('إضافة شحنة'),
                         ),
                         const SizedBox(height: 16),
                         SectionCard(
+                          key: _vehicleKey,
                           title: _drafts.length == 1
                               ? 'اختار المركبة المناسبة للشحنة'
                               : 'اختار المركبة المناسبة للشحنات',
@@ -618,6 +679,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                         ),
                         const SizedBox(height: 16),
                         SectionCard(
+                          key: _promoKey,
                           title: 'كود الخصم (اختياري)',
                           icon: Icons.discount_outlined,
                           children: [
@@ -709,6 +771,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen> {
                           ),
                           const SizedBox(height: 8),
                           FilledButton(
+                            key: _submitKey,
                             onPressed: canSubmit
                                 ? () => _submit(unitCents)
                                 : null,

@@ -59,6 +59,96 @@ void main() {
   });
   tearDown(() => getIt.reset());
 
+  for (final replay in [false, true]) {
+    testWidgets('coverage blocker defers and resumes tour, replay=$replay', (
+      tester,
+    ) async {
+      if (replay) await service.markCompleted('screen');
+      final blocked = ValueNotifier(!replay);
+      addTearDown(blocked.dispose);
+      final key = GlobalKey<_ReplayScreenState>();
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: blocked,
+            builder: (_, value, child) =>
+                AppTourBlocker(blocking: value, child: child!),
+            child: _ReplayScreen(key: key),
+          ),
+        ),
+      );
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      if (replay) {
+        await tester.tap(find.byType(AppTourHelpButton));
+      } else {
+        expect(_help(tester).onPressed, isNull);
+        blocked.value = false;
+      }
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsOneWidget);
+      blocked.value = true;
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(service.isCompleted('screen'), replay);
+      blocked.value = false;
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsOneWidget);
+      await tester.tap(find.text('تخطي'));
+      await _pumpTour(tester);
+      blocked.value = true;
+      await tester.pump();
+      blocked.value = false;
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(service.isCompleted('screen'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('deferred tour waits for the route and enabled tab', (
+    tester,
+  ) async {
+    final blocked = ValueNotifier(true);
+    final visible = ValueNotifier(false);
+    addTearDown(blocked.dispose);
+    addTearDown(visible.dispose);
+    final key = GlobalKey<_ReplayScreenState>();
+    await tester.pumpWidget(
+      _app(
+        ValueListenableBuilder<bool>(
+          valueListenable: blocked,
+          builder: (_, blocking, child) => AppTourBlocker(
+            blocking: blocking,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: visible,
+              builder: (_, enabled, child) =>
+                  TickerMode(enabled: enabled, child: child!),
+              child: child,
+            ),
+          ),
+          child: _ReplayScreen(key: key),
+        ),
+      ),
+    );
+    await _pumpTour(tester);
+    blocked.value = false;
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsNothing);
+    final navigator = Navigator.of(key.currentContext!);
+    navigator.push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    visible.value = true;
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip, skipOffstage: false), findsNothing);
+    navigator.pop();
+    await _pumpTour(tester);
+    expect(find.byType(AppTourTooltip), findsOneWidget);
+    key.currentState!.stopActiveTour();
+    await _pumpTour(tester);
+    expect(service.isCompleted('screen'), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'completed tour replays repeatedly without resetting other flags',
     (tester) async {

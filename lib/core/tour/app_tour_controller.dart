@@ -1,5 +1,24 @@
 import 'package:flutter/material.dart';
 
+/// Blocks walkthroughs without pausing the underlying route or its animations.
+class AppTourBlocker extends InheritedWidget {
+  const AppTourBlocker({
+    super.key,
+    required this.blocking,
+    required super.child,
+  });
+
+  final bool blocking;
+
+  static bool isBlocking(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppTourBlocker>()?.blocking ??
+      false;
+
+  @override
+  bool updateShouldNotify(AppTourBlocker oldWidget) =>
+      blocking != oldWidget.blocking;
+}
+
 /// A screen owns its replay action; headers only observe its availability.
 class AppTourController extends ChangeNotifier {
   VoidCallback? onReplay;

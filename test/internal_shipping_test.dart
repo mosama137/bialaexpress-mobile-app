@@ -22,6 +22,8 @@ import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/services/user_profile_service.dart';
 import 'package:tawseel/core/theme/app_colors.dart';
+import 'package:tawseel/core/tour/app_tour_help_button.dart';
+import 'package:tawseel/core/tour/app_tour_tooltip.dart';
 import 'package:tawseel/core/widgets/internal_shipment_card.dart';
 import 'package:tawseel/features/customer_history/data/datasources/order_remote_datasource.dart';
 import 'package:tawseel/features/customer_history/data/models/order_summary_model.dart';
@@ -217,11 +219,17 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(390, 844),
     double scale = 1,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    if (!getIt.isRegistered<AppTourService>()) {
+      final tours = AppTourService(prefs);
+      await tours.markCompleted('internal_shipping_request_screen_tour');
+      getIt.registerSingleton<AppTourService>(tours);
+    }
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(
@@ -241,7 +249,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   Finder field(String label) => find.descendant(
@@ -971,14 +979,7 @@ void main() {
     tester,
   ) async {
     remote.pendingCatalog = Completer<ShippingVehicleCatalog>();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider.value(
-          value: pricing,
-          child: const InternalShippingScreen(),
-        ),
-      ),
-    );
+    await pumpForm(tester, settle: false);
     await tester.pump();
     expect(
       tester
@@ -1080,6 +1081,73 @@ void main() {
   );
 
   testWidgets(
+    'internal auto tour waits for catalog and replays after first child removal',
+    (tester) async {
+      final tours = AppTourService(prefs);
+      getIt.registerSingleton<AppTourService>(tours);
+      remote.pendingCatalog = Completer<ShippingVehicleCatalog>();
+      await pumpForm(tester, settle: false);
+      Future<void> pumpTour() async {
+        for (var i = 0; i < 25; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await pumpTour();
+      expect(find.byType(AppTourTooltip), findsNothing);
+      remote.pendingCatalog!.complete(remote.catalog);
+      await pumpTour();
+      expect(
+        tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
+        'بيانات الراسل',
+      );
+      await tester.tap(find.text('تخطي'));
+      await tester.pumpAndSettle();
+      expect(
+        tours.isCompleted('internal_shipping_request_screen_tour'),
+        isTrue,
+      );
+      for (var i = 0; i < 5; i++) {
+        await tapText(tester, 'إضافة شحنة');
+      }
+      final remove = find.byTooltip('حذف الشحنة').first;
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await enter(tester, 'اسم المستلم', 'المستلم المتبقي');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(AppTourHelpButton));
+      for (var i = 0; i < 6; i++) {
+        await pumpTour();
+        final tooltip = tester.widget<AppTourTooltip>(
+          find.byType(AppTourTooltip),
+        );
+        expect(tooltip.stepIndex, i);
+        expect(tooltip.stepCount, 6);
+        expect(find.byKey(tooltip.step.targetKey), findsOneWidget);
+        if (i == 1) {
+          expect(tooltip.step.title, 'الشحنة ١');
+          expect(
+            find.descendant(
+              of: find.byKey(tooltip.step.targetKey),
+              matching: find.text('المستلم المتبقي'),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(find.text(i == 5 ? 'إنهاء' : 'التالي'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(field('اسم المستلم'), findsNWidgets(5));
+      expect(remote.creates, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'three children price and promo once; authoritative confirmation cached with fixed numbers',
     (tester) async {
       await pumpForm(tester);
@@ -1125,6 +1193,8 @@ void main() {
       expect(details.shipments.map((s) => s.sequence), [1, 2, 3]);
       expect(find.text('إضافة شحنة'), findsNothing);
       expect(find.byTooltip('حذف الشحنة'), findsNothing);
+      expect(find.byType(AppTourHelpButton), findsNothing);
+      expect(find.byType(AppTourTooltip), findsNothing);
       expect(
         (OrdersHistoryStore(prefs).detailFor(41)!.details
                 as ShippingOrderDetails)
@@ -1181,6 +1251,13 @@ void main() {
       submit();
       await tester.pump();
       expect(remote.creates, 1);
+      expect(
+        tester
+            .widget<AppTourHelpButton>(find.byType(AppTourHelpButton))
+            .controller!
+            .onReplay,
+        isNull,
+      );
       expect(deletes, findsNWidgets(2));
       for (final button in tester.widgetList<IconButton>(deletes)) {
         expect(button.onPressed, isNull);

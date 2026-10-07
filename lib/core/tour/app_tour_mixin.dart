@@ -54,6 +54,8 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
   bool _available = true;
   bool _pending = false;
   bool _publishing = false;
+  bool _replaying = false;
+  bool? _blockedReplay;
   int _request = 0;
   Timer? _delayTimer;
   Completer<void>? _delayCompleter;
@@ -66,6 +68,7 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
   /// user is really looking at. Guards every tour start against that.
   bool get _isRouteCurrent =>
       mounted &&
+      !AppTourBlocker.isBlocking(context) &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       TickerMode.valuesOf(context).enabled &&
       (AppTourScope.maybeOf(context)?.isCurrent() ?? true);
@@ -76,9 +79,18 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _publishing = false;
       if (!mounted) return;
+      if (_blockedReplay case final replay?
+          when _available && _isRouteCurrent) {
+        _blockedReplay = null;
+        _scheduleTour(replay: replay);
+      }
       tourController.update(
         replay:
-            _tourId != null && _available && !_pending && _activeTour == null
+            _tourId != null &&
+                _available &&
+                _isRouteCurrent &&
+                !_pending &&
+                _activeTour == null
             ? replayTour
             : null,
         cancel: stopActiveTour,
@@ -139,11 +151,18 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
       return;
     }
     _pending = true;
+    _replaying = replay;
     tourPreparing.value = !replay && _startDelay > Duration.zero;
     final request = ++_request;
     _publishReplay();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
+        if (mounted &&
+            request == _request &&
+            AppTourBlocker.isBlocking(context)) {
+          _blockedReplay = replay;
+          return;
+        }
         if (!_canContinue(request)) return;
         await _waitForRouteTransition();
         if (!_canContinue(request)) return;
@@ -177,7 +196,12 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if ((_pending || _activeTour != null) && !_isRouteCurrent) stopActiveTour();
+    if ((_pending || _activeTour != null) && !_isRouteCurrent) {
+      final replay = AppTourBlocker.isBlocking(context) ? _replaying : null;
+      stopActiveTour();
+      _blockedReplay = replay;
+    }
+    _publishReplay();
   }
 
   /// Waits for this screen's enter transition (the push/pop animation) to
@@ -296,6 +320,8 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
         TargetFocus(
           identify: '${tourId}_$index',
           keyTarget: step.targetKey,
+          // Only Next scrolls and measures the following target safely.
+          enableTargetTab: false,
           shape: step.shape == TourShape.circle
               ? ShapeLightFocus.Circle
               : ShapeLightFocus.RRect,
@@ -374,6 +400,7 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
   /// or skip it — call from `dispose()` if the screen can be popped mid-tour.
   void stopActiveTour() {
     _request++;
+    _blockedReplay = null;
     _pending = false;
     tourPreparing.value = false;
     _delayTimer?.cancel();

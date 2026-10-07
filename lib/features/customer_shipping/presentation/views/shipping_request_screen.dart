@@ -134,9 +134,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     ]) {
       c.addListener(_onFieldChanged);
     }
+  }
 
+  void _startFormTour() {
     startTourOnce(
-      tourId: 'shipping_request_screen_tour',
+      // The legacy ID was also completed by the old internal form.
+      tourId: 'external_shipping_request_screen_tour',
       steps: () => [
         if (widget.isOutsideType) ...[
           AppTourStep(
@@ -509,6 +512,15 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                       .roundToDouble()
                 : (resolvedDeliveryCost ?? 0.0).roundToDouble();
             final isLoading = state is ShippingLoading;
+            final tourReady =
+                isOutside &&
+                pricingState is PricingLoaded &&
+                pricingState.pricing.external.isNotEmpty &&
+                !isLoading &&
+                state is! ShippingSuccess &&
+                _promoStatus != _PromoStatus.checking;
+            setTourAvailable(tourReady);
+            if (tourReady) _startFormTour();
 
             return CheckoutLayout(
               content: Column(

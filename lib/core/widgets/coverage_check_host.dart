@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../network/maintenance_notifier.dart';
 import '../network/update_required_notifier.dart';
 import '../services/coverage_controller.dart';
+import '../tour/app_tour_controller.dart';
 import 'app_snackbar.dart';
 import 'coverage_check_screen.dart';
 
@@ -205,7 +206,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                   ).dispatch(context);
                   return true;
                 },
-                child: widget.child,
+                child: AppTourBlocker(blocking: visible, child: widget.child),
               ),
             ),
           ),

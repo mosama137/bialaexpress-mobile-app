@@ -58,6 +58,8 @@ void main() {
     await getIt.reset();
     SharedPreferences.setMockInitialValues({
       'tour_completed_shipping_request_screen_tour': true,
+      'tour_completed_external_shipping_request_screen_tour': true,
+      'tour_completed_internal_shipping_request_screen_tour': true,
       'tour_completed_shop_cart_screen_tour': true,
     });
     final prefs = await SharedPreferences.getInstance();
@@ -128,6 +130,7 @@ void main() {
     Widget screen, {
     Size size = const Size(430, 2400),
     double scale = 1,
+    bool settle = true,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -153,7 +156,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   final routeDropdown = find.byType(DropdownButtonFormField<ShippingRoute>);
@@ -565,6 +568,67 @@ void main() {
     expect(text(tester, field('أدخل العنوان')), 'Refreshed address');
   });
 
+  testWidgets(
+    'external auto tour waits for pricing despite legacy completion',
+    (tester) async {
+      final tours = getIt<AppTourService>();
+      await tours.reset('external_shipping_request_screen_tour');
+      final updates = StreamController<PricingState>();
+      addTearDown(updates.close);
+      whenListen(pricing, updates.stream, initialState: PricingLoading());
+      await mount(
+        tester,
+        const ShippingRequestScreen(isOutsideType: true),
+        size: const Size(390, 844),
+        settle: false,
+      );
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(AppTourTooltip), findsNothing);
+      updates.add(const PricingError('offline'));
+      await tester.pump();
+      updates.add(
+        const PricingLoaded(
+          ClientPricing(shopping: [], internal: null, external: [route]),
+        ),
+      );
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      final tooltip = tester.widget<AppTourTooltip>(
+        find.byType(AppTourTooltip),
+      );
+      expect(tooltip.step.title, 'بيانات المسار');
+      expect(tooltip.stepCount, 7);
+      expect(tours.isCompleted('shipping_request_screen_tour'), isTrue);
+      expect(
+        tours.isCompleted('external_shipping_request_screen_tour'),
+        isFalse,
+      );
+      // Spotlight taps must not bypass Next's scroll/measurement path.
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(tooltip.step.targetKey)) +
+            const Offset(20, 20),
+      );
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).stepIndex,
+        0,
+      );
+      await tester.tap(find.text('تخطي'));
+      await tester.pumpAndSettle();
+      expect(
+        tours.isCompleted('external_shipping_request_screen_tour'),
+        isTrue,
+      );
+      verifyNever(() => create.call(any()));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final outside in [false, true]) {
     testWidgets(
       '${outside ? 'external' : 'internal'} shipping fills sender only and submits edited address',
@@ -882,19 +946,24 @@ void main() {
         expect(find.text('بيانات المسار'), findsNothing);
         expect(find.text('مكان الراسل'), findsNothing);
         expect(find.text('مكان المستلم'), findsNothing);
-        // The numbered form replaced the legacy internal tour, not its fields.
-        expect(find.byType(AppTourHelpButton), findsNothing);
-        expect(find.text('بيانات الراسل المشتركة'), findsOneWidget);
+        expect(find.byType(AppTourHelpButton), findsOneWidget);
+        expect(find.text('بيانات الراسل'), findsOneWidget);
         expect(find.text('الشحنة ١'), findsOneWidget);
         expect(find.text('إضافة شحنة'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        return;
       }
       final titles = [
         if (outside) ...['بيانات المسار', 'مكان الراسل', 'مكان المستلم'],
         'بيانات الراسل',
-        'بيانات المستلم',
-        'بيانات الشحنة',
+        if (outside) ...[
+          'بيانات المستلم',
+          'بيانات الشحنة',
+        ] else ...[
+          'الشحنة ١',
+          'إضافة شحنة',
+          'اختيار المركبة',
+          'كود الخصم (اختياري)',
+        ],
         'تأكيد الشحن',
       ];
       await tester.tap(find.byTooltip('إعادة عرض الإرشادات'));
@@ -912,7 +981,14 @@ void main() {
         final target = find.byKey(tooltip.step.targetKey);
         expect(target, findsOneWidget);
         expect(
-          find.descendant(of: target, matching: find.text(titles[i])),
+          find.descendant(
+            of: target,
+            matching: find.text(
+              titles[i] == 'اختيار المركبة'
+                  ? 'اختار المركبة المناسبة للشحنة'
+                  : titles[i],
+            ),
+          ),
           findsOneWidget,
         );
         if (outside && (i == 1 || i == 2)) {
