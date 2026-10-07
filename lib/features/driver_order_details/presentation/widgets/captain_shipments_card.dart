@@ -117,26 +117,28 @@ class CaptainShipmentsCard extends StatelessWidget {
                         value == null ? 'اختر سبب الإلغاء' : null,
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
+                  Row(
                     children: [
-                      OutlinedButton(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        child: const Text('تراجع'),
-                      ),
-                      ElevatedButton(
-                        onPressed: () {
-                          if (form.currentState!.validate()) {
-                            Navigator.pop(dialogContext, true);
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.error,
-                          foregroundColor: AppColors.white,
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          child: const Text('تراجع'),
                         ),
-                        child: const Text('تأكيد'),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            if (form.currentState!.validate()) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                            foregroundColor: AppColors.white,
+                          ),
+                          child: const Text('تأكيد'),
+                        ),
                       ),
                     ],
                   ),
