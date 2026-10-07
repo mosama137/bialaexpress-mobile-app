@@ -221,6 +221,9 @@ Native Android/iOS device behavior has not been verified for this change.
   respects reduced-motion settings. Playback loops its first 60 frames because
   Flutter does not evaluate the export's `loopOut()` expressions; the original
   asset is unchanged. No animation network request is needed.
+  The enlarged checking illustration stays visible for at least three seconds;
+  this is presentation-only and does not delay location work or order submission.
+  Disabled coverage, session changes and blocking app gates bypass that minimum.
   Permission denial, location services off, poor accuracy, connection failures
   and outside coverage have distinct messages and retry/settings guidance.
 - Coverage success at startup waits for Continue; success on the original order

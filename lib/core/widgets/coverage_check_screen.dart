@@ -138,8 +138,8 @@ class CoverageCheckScreen extends StatelessWidget {
                         ExcludeSemantics(
                           child: Center(
                             child: SizedBox(
-                              width: busy ? 240 : 168,
-                              height: 160,
+                              width: busy ? 320 : 168,
+                              height: busy ? 240 : 160,
                               child: busy
                                   ? Lottie.asset(
                                       'assets/lottie/Map location on smartphone.json',
@@ -151,6 +151,15 @@ class CoverageCheckScreen extends StatelessWidget {
                                         context,
                                       ),
                                       fit: BoxFit.contain,
+                                      // Zoom past the export's empty canvas margins.
+                                      frameBuilder:
+                                          (context, child, composition) =>
+                                              ClipRect(
+                                                child: Transform.scale(
+                                                  scale: 2,
+                                                  child: child,
+                                                ),
+                                              ),
                                       errorBuilder:
                                           (context, error, stackTrace) =>
                                               Center(child: illustration),

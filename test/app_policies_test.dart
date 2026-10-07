@@ -368,10 +368,16 @@ void main() {
     return router;
   }
 
-  Future<void> settleCoverage(WidgetTester tester) async {
+  Future<void> settleCoverage(
+    WidgetTester tester, {
+    bool waitForPresentation = true,
+  }) async {
     for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 10));
       if (controller.status != CoverageStatus.checking) {
+        if (waitForPresentation) {
+          await tester.pump(const Duration(seconds: 3));
+        }
         await tester.pump();
         return;
       }
@@ -405,6 +411,42 @@ void main() {
     expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets(
+    'checking presentation lasts three seconds without delaying the result',
+    (tester) async {
+      await pumpCoverageApp(tester);
+      await settleCoverage(tester, waitForPresentation: false);
+      expect(controller.status, CoverageStatus.available);
+      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+      expect(server.orders, isEmpty);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
+
+  testWidgets(
+    'slow checks do not acquire another three-second presentation delay',
+    (tester) async {
+      final position = Completer<Position>();
+      when(() => location.current()).thenAnswer((_) => position.future);
+      await pumpCoverageApp(tester);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
+      position.complete(_fix());
+      await settleCoverage(tester, waitForPresentation: false);
+      await tester.pump();
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets(
     'startup screen waits for customer route, including splash resume',
@@ -503,10 +545,12 @@ void main() {
       await tester.pump();
       expect(router.canPop(), isTrue);
       position.complete(_fix());
-      await settleCoverage(tester);
+      await settleCoverage(tester, waitForPresentation: false);
       await tester.pump(const Duration(milliseconds: 10));
       expect(orderId, 7);
       await submission;
+      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
       await tester.pump();
       await tester.pump();
       expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
@@ -566,7 +610,7 @@ void main() {
     (tester) async {
       server.coverage = 'OUTSIDE_COVERAGE';
       await pumpCoverageApp(tester);
-      await settleCoverage(tester);
+      await settleCoverage(tester, waitForPresentation: false);
       await tester.pump();
       await tester.pump();
       for (final gate in ['update', 'maintenance']) {

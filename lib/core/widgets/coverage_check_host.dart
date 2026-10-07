@@ -52,6 +52,8 @@ class CoverageCheckHost extends StatefulWidget {
 class _CoverageCheckHostState extends State<CoverageCheckHost> {
   late final ChildBackButtonDispatcher _backDispatcher;
   Timer? _successTimer;
+  Timer? _minimumCheckTimer;
+  CoverageStatus _lastStatus = CoverageStatus.idle;
   bool _requested = false;
   bool _ordering = false;
   bool _scheduled = false;
@@ -66,6 +68,10 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   }
 
   bool get _visible => _eligible && _requested;
+
+  CoverageStatus get _presentedStatus => _minimumCheckTimer?.isActive == true
+      ? CoverageStatus.checking
+      : widget.controller.status;
 
   @override
   void initState() {
@@ -89,6 +95,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   }
 
   void _routeChanged() {
+    if (!_eligible) _minimumCheckTimer?.cancel();
     widget.controller.setAutomaticChecksEnabled(_eligible);
     _scheduleRefresh();
   }
@@ -98,10 +105,20 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
     final controller = widget.controller;
     if (!_eligible) controller.setAutomaticChecksEnabled(false);
     final status = controller.status;
+    if (_eligible &&
+        status == CoverageStatus.checking &&
+        _lastStatus != CoverageStatus.checking) {
+      _minimumCheckTimer?.cancel();
+      // Only hold the presentation; location checks and submission stay immediate.
+      _minimumCheckTimer = Timer(const Duration(seconds: 3), _coverageChanged);
+    }
+    _lastStatus = status;
+    if (!_eligible) _minimumCheckTimer?.cancel();
     if (!controller.isCustomer ||
         status == CoverageStatus.idle ||
         status == CoverageStatus.disabled ||
         status == CoverageStatus.sessionEnded) {
+      _minimumCheckTimer?.cancel();
       _requested = false;
       _ordering = false;
     } else {
@@ -111,7 +128,8 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
       _requested = true;
       // The original submit continues itself. Retry/settings checks never replay
       // an order, and their success screen waits for the user to return instead.
-      if (status == CoverageStatus.available && controller.checkingOrder) {
+      if (_presentedStatus == CoverageStatus.available &&
+          controller.checkingOrder) {
         _successTimer = Timer(const Duration(milliseconds: 900), _dismiss);
       }
     }
@@ -141,12 +159,13 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
 
   Future<bool> _onBack() async {
     if (!_visible) return false;
-    if (widget.controller.status != CoverageStatus.checking) _dismiss();
+    if (_presentedStatus != CoverageStatus.checking) _dismiss();
     return true;
   }
 
   void _dismiss() {
     _successTimer?.cancel();
+    _minimumCheckTimer?.cancel();
     _requested = false;
     _ordering = false;
     _scheduleRefresh();
@@ -155,6 +174,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   @override
   void dispose() {
     _successTimer?.cancel();
+    _minimumCheckTimer?.cancel();
     widget.navigationObserver.setBlocking(false);
     widget.controller.removeListener(_coverageChanged);
     widget.router.routerDelegate.removeListener(_routeChanged);
@@ -195,7 +215,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
             child: ScaffoldMessenger(
               child: Builder(
                 builder: (screenContext) => CoverageCheckScreen(
-                  status: widget.controller.status,
+                  status: _presentedStatus,
                   ordering: _ordering,
                   onContinue: _dismiss,
                   onRetry: () async {
