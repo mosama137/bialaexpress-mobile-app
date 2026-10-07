@@ -216,9 +216,11 @@ Native Android/iOS device behavior has not been verified for this change.
 - `CoverageCheckHost` presents a full-screen Arabic location check after the
   customer reaches a customer route on cold start/login, and on every order
   check. Splash, login, captain sessions, maintenance and mandatory updates do
-  not start automatic location work. The screen uses the bundled original
-  `assets/lottie/location_check.json` animation in the app's green palette and
-  respects reduced-motion settings. No animation network request is needed.
+  not start automatic location work. The compact screen uses the bundled
+  `assets/lottie/Map location on smartphone.json` animation while checking and
+  respects reduced-motion settings. Playback loops its first 60 frames because
+  Flutter does not evaluate the export's `loopOut()` expressions; the original
+  asset is unchanged. No animation network request is needed.
   Permission denial, location services off, poor accuracy, connection failures
   and outside coverage have distinct messages and retry/settings guidance.
 - Coverage success at startup waits for Continue; success on the original order

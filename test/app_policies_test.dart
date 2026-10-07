@@ -24,6 +24,7 @@ import 'package:tawseel/core/network/update_required_notifier.dart';
 import 'package:tawseel/core/services/coverage_controller.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
+import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/widgets/coverage_banner.dart';
 import 'package:tawseel/core/widgets/coverage_check_host.dart';
 import 'package:tawseel/core/widgets/coverage_check_screen.dart';
@@ -107,7 +108,7 @@ class _CoverageAssets extends CachingAssetBundle {
     if (key == 'AssetManifest.bin') {
       return const StandardMessageCodec().encodeMessage(<String, Object>{})!;
     }
-    if (key != 'assets/lottie/location_check.json' &&
+    if (key != 'assets/lottie/Map location on smartphone.json' &&
         key != 'assets/images/logo.png') {
       throw StateError(
         'Only the location illustration and app logo are allowed in this test',
@@ -418,7 +419,7 @@ void main() {
       await settleCoverage(tester);
       await tester.pump();
       await tester.pump();
-      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
       expect(server.orders, isEmpty);
       await tester.ensureVisible(find.text('متابعة التصفح'));
       await tester.tap(find.text('متابعة التصفح'));
@@ -475,7 +476,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
       await tester.pump();
       await tester.pump();
-      expect(find.text('نتحقق من موقعك'), findsOneWidget);
+      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
       expect(server.orders, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pump();
@@ -508,7 +509,7 @@ void main() {
       await submission;
       await tester.pump();
       await tester.pump();
-      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
       expect(server.orders, hasLength(1));
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
@@ -540,10 +541,7 @@ void main() {
       await tester.pump();
       expect(find.text('خارج نطاق الخدمة'), findsOneWidget);
       expect(
-        find.text(
-          'موقعك الحالي خارج نطاق التغطية 🚚\n'
-          'مش متاح حاليًا إرسال طلب جديد من منطقتك، لكن تقدر تكمّل تصفح التطبيق',
-        ),
+        find.text('الطلب مش متاح من موقعك الحالي، لكن تقدر تتصفح.'),
         findsOneWidget,
       );
       expect(server.orders, isEmpty);
@@ -553,7 +551,7 @@ void main() {
       await settleCoverage(tester);
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text('موقعك داخل نطاق الخدمة'), findsOneWidget);
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
       expect(server.orders, isEmpty);
       await tester.binding.handlePopRoute();
       await tester.pump();
@@ -634,7 +632,7 @@ void main() {
       await settleCoverage(tester);
       await tester.pump();
       await tester.pump();
-      expect(find.text('خدمات الموقع مغلقة'), findsOneWidget);
+      expect(find.text('فعّل خدمة الموقع'), findsOneWidget);
       expect(find.text('إعادة المحاولة'), findsOneWidget);
       expect(find.text('فتح إعدادات الموقع'), findsNothing);
       expect(find.text('فتح إعدادات التطبيق'), findsNothing);
@@ -661,6 +659,89 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('compact coverage keeps actions visible and callbacks unchanged', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      final font = FontLoader('Cairo')
+        ..addFont(rootBundle.load('assets/fonts/Cairo-Variable.ttf'));
+      await font.load();
+    });
+    for (final ordering in [false, true]) {
+      for (final status in CoverageStatus.values) {
+        var retries = 0;
+        var continues = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: DefaultAssetBundle(
+              bundle: _CoverageAssets(),
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(320, 640),
+                  padding: EdgeInsets.only(top: 24, bottom: 24),
+                  viewPadding: EdgeInsets.only(top: 24, bottom: 24),
+                  disableAnimations: true,
+                ),
+                child: CoverageCheckScreen(
+                  status: status,
+                  ordering: ordering,
+                  onRetry: () => retries++,
+                  onContinue: () => continues++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('نطاق الخدمة'), findsNothing);
+        expect(find.byIcon(Icons.privacy_tip_outlined), findsNothing);
+        expect(
+          find.text(
+            'موقعك للفحص فقط، بدون تتبّع بالخلفية.\nعنوان التوصيل بتكتبه بنفسك.',
+          ),
+          findsOneWidget,
+        );
+        final primary = find.byType(FilledButton);
+        final secondary = find.byType(TextButton);
+        if (status == CoverageStatus.checking) {
+          expect(primary, findsNothing);
+          expect(secondary, findsNothing);
+          continue;
+        }
+        expect(primary.hitTestable(), findsOneWidget, reason: '$status');
+        final bounds = tester.getRect(primary);
+        expect(bounds.top, greaterThanOrEqualTo(24));
+        expect(bounds.bottom, lessThanOrEqualTo(616));
+        expect(bounds.height, greaterThanOrEqualTo(48));
+        await tester.tap(primary);
+        final allowed =
+            status == CoverageStatus.available ||
+            status == CoverageStatus.disabled;
+        expect(retries, allowed ? 0 : 1);
+        expect(continues, allowed ? 1 : 0);
+        if (allowed) {
+          expect(secondary, findsNothing);
+        } else {
+          expect(
+            find.text(ordering ? 'العودة إلى الطلب' : 'متابعة التصفح'),
+            findsOneWidget,
+          );
+          expect(secondary.hitTestable(), findsOneWidget);
+          await tester.tap(secondary);
+          expect(continues, 1);
+        }
+        expect(tester.takeException(), isNull, reason: '$status');
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets(
     'coverage screens fit narrow RTL large text and render local Lottie',
@@ -694,17 +775,47 @@ void main() {
         expect(tester.takeException(), isNull, reason: '$status');
         if (status == CoverageStatus.checking) {
           expect(find.byType(Lottie), findsOneWidget);
-          expect(tester.widget<Lottie>(find.byType(Lottie)).animate, isFalse);
+          final animation = tester.widget<Lottie>(find.byType(Lottie));
+          expect(animation.animate, isFalse);
+          expect(animation.repeat, isFalse);
+          expect(animation.composition, isNotNull);
+          expect(
+            animation.composition!.duration.inMilliseconds,
+            closeTo(2000, 1),
+          );
+          expect(animation.composition!.images, isEmpty);
         }
       }
       final composition = await tester.runAsync(
         () => LottieComposition.fromByteData(
           ByteData.sublistView(
-            File('assets/lottie/location_check.json').readAsBytesSync(),
+            File(
+              'assets/lottie/Map location on smartphone.json',
+            ).readAsBytesSync(),
           ),
         ),
       );
       expect(composition!.layers, isNotEmpty);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DefaultAssetBundle(
+            bundle: _CoverageAssets(),
+            child: CoverageCheckScreen(
+              status: CoverageStatus.checking,
+              onRetry: () {},
+              onContinue: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      final animation = tester.widget<Lottie>(find.byType(Lottie));
+      expect(animation.animate, isTrue);
+      expect(animation.repeat, isTrue);
+      expect(animation.composition, isNotNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
       debugDefaultTargetPlatformOverride = null;
     },
   );

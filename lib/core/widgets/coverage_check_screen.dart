@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
@@ -20,81 +23,98 @@ class CoverageCheckScreen extends StatelessWidget {
   final VoidCallback onContinue;
   final bool ordering;
 
+  static Future<LottieComposition> _decodeLocationAnimation(
+    List<int> bytes,
+  ) async {
+    final json = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    // Flutter ignores loopOut(); repeat the artwork's keyframed two-second cycle.
+    json['op'] = 60;
+    return LottieComposition.parseJsonBytes(utf8.encode(jsonEncode(json)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final busy = status == CoverageStatus.checking;
     final allowed =
         status == CoverageStatus.available || status == CoverageStatus.disabled;
-    final (title, icon) = switch (status) {
-      CoverageStatus.idle => ('نتحقق من نطاق الخدمة', Icons.radar_rounded),
+    final (title, message, icon) = switch (status) {
+      CoverageStatus.idle => (
+        'الخدمة عندك؟',
+        'نتأكد من موقعك قبل إرسال الطلب.',
+        Icons.radar_rounded,
+      ),
       CoverageStatus.checking => (
-        'نتحقق من موقعك',
+        'بنشوف الخدمة عندك',
+        'لحظات ونتأكد من نطاق التوصيل.',
         Icons.location_searching_rounded,
       ),
       CoverageStatus.available => (
-        'موقعك داخل نطاق الخدمة',
+        'بنوصّل لحد عندك',
+        'موقعك داخل نطاق الخدمة.',
         Icons.where_to_vote_rounded,
       ),
-      CoverageStatus.disabled => ('يمكنك المتابعة', Icons.explore_outlined),
+      CoverageStatus.disabled => (
+        'جاهز تبدأ؟',
+        'تقدر تتصفح وتطلب دلوقتي.',
+        Icons.explore_outlined,
+      ),
       CoverageStatus.outside => (
         'خارج نطاق الخدمة',
+        'الطلب مش متاح من موقعك الحالي، لكن تقدر تتصفح.',
         Icons.wrong_location_rounded,
       ),
       CoverageStatus.uncertain => (
-        'نحتاج موقعاً أدق',
+        'نحتاج موقع أدق',
+        'فعّل الموقع الدقيق وجرّب من مكان مفتوح.',
         Icons.gps_not_fixed_rounded,
       ),
-      CoverageStatus.denied => ('نحتاج إذن الموقع', Icons.location_on_outlined),
+      CoverageStatus.denied => (
+        'اسمح بالوصول لموقعك',
+        'اختار السماح أثناء استخدام التطبيق عشان نحدد التغطية.',
+        Icons.location_on_outlined,
+      ),
       CoverageStatus.deniedForever => (
-        'إذن الموقع مغلق',
+        'إذن الموقع مقفول',
+        'اسمح بالموقع أثناء الاستخدام من إعدادات التطبيق.',
         Icons.location_disabled_rounded,
       ),
       CoverageStatus.locationOff => (
-        'خدمات الموقع مغلقة',
+        'فعّل خدمة الموقع',
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+            ? 'من الإعدادات > الخصوصية والأمان > خدمات الموقع.'
+            : 'شغّل الموقع من الإعدادات وجرّب تاني.',
         Icons.location_off_outlined,
       ),
       CoverageStatus.locationRequired => (
-        'تعذر تحديد موقعك',
+        'موقعك مش واضح',
+        'جرّب تاني من مكان مفتوح.',
         Icons.location_searching_rounded,
       ),
-      CoverageStatus.offline => ('تحقق من اتصالك', Icons.wifi_off_rounded),
+      CoverageStatus.offline => (
+        'مفيش اتصال بالإنترنت',
+        'اتأكد من اتصالك وجرّب تاني.',
+        Icons.wifi_off_rounded,
+      ),
       CoverageStatus.unavailable => (
-        'تعذر فحص التغطية',
+        'الفحص مش متاح دلوقتي',
+        'جرّب بعد شوية، أو كمّل التصفح.',
         Icons.cloud_off_rounded,
       ),
       CoverageStatus.metadataUnavailable => (
         'تعذر التحقق من التطبيق',
+        'اقفل التطبيق وافتحه تاني، ثم أعد المحاولة.',
         Icons.phonelink_setup_rounded,
       ),
       CoverageStatus.sessionEnded => (
-        'تغيرت الجلسة',
+        'الجلسة اتغيّرت',
+        'ارجع وافتح الطلب من حسابك الحالي.',
         Icons.account_circle_outlined,
       ),
     };
-    final message = switch (status) {
-      CoverageStatus.checking =>
-        'نستخدم موقعك أثناء استخدام التطبيق للتحقق من حدود منطقة الخدمة.',
-      CoverageStatus.available => 'الخدمة متاحة في موقعك الحالي.',
-      CoverageStatus.outside =>
-        'موقعك الحالي خارج نطاق التغطية 🚚\n'
-            'مش متاح حاليًا إرسال طلب جديد من منطقتك، لكن تقدر تكمّل تصفح التطبيق',
-      _ => status.message,
-    };
-    final primaryLabel = allowed
-        ? (ordering ? 'متابعة' : 'متابعة التصفح')
-        : 'إعادة المحاولة';
-    const bodyStyle = TextStyle(
-      fontFamily: 'Cairo',
-      fontSize: 15,
-      height: 1.8,
-      color: AppColors.textSecondary,
-    );
-    const buttonStyle = TextStyle(
-      fontFamily: 'Cairo',
-      fontSize: 16,
-      fontWeight: FontWeight.w700,
-    );
-    final illustration = Icon(icon, size: 80, color: AppColors.primaryDark);
+    final accent = allowed || busy || status == CoverageStatus.idle
+        ? AppColors.primaryDark
+        : AppColors.busy;
+    final illustration = Icon(icon, size: 48, color: accent);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -105,50 +125,25 @@ class CoverageCheckScreen extends StatelessWidget {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
+                  constraints: const BoxConstraints(maxWidth: 420),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
-                      vertical: 32,
+                      vertical: 24,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.white70,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: AppColors.primaryLightTint,
-                              ),
-                            ),
-                            child: const Text(
-                              'نطاق الخدمة',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 28),
                         ExcludeSemantics(
                           child: Center(
                             child: SizedBox(
-                              width: 216,
-                              height: 216,
+                              width: busy ? 240 : 168,
+                              height: 160,
                               child: busy
                                   ? Lottie.asset(
-                                      'assets/lottie/location_check.json',
+                                      'assets/lottie/Map location on smartphone.json',
+                                      decoder: _decodeLocationAnimation,
                                       animate: !MediaQuery.disableAnimationsOf(
                                         context,
                                       ),
@@ -158,37 +153,42 @@ class CoverageCheckScreen extends StatelessWidget {
                                       fit: BoxFit.contain,
                                       errorBuilder:
                                           (context, error, stackTrace) =>
-                                              illustration,
+                                              Center(child: illustration),
                                     )
-                                  : Container(
-                                      margin: const EdgeInsets.all(12),
-                                      padding: const EdgeInsets.all(16),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AppColors.primaryFaintTint,
-                                        border: Border.all(
-                                          color: AppColors.primaryLightTint,
+                                  : Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.map_rounded,
+                                          size: 156,
+                                          color: accent.withValues(alpha: 0.12),
                                         ),
-                                      ),
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: AppColors.white,
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: AppColors.primaryShadow,
-                                              blurRadius: 24,
-                                              offset: Offset(0, 8),
+                                        Container(
+                                          width: 80,
+                                          height: 80,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              24,
                                             ),
-                                          ],
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: accent.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                                blurRadius: 24,
+                                                offset: const Offset(0, 8),
+                                              ),
+                                            ],
+                                          ),
+                                          child: illustration,
                                         ),
-                                        child: illustration,
-                                      ),
+                                      ],
                                     ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
                         Semantics(
                           liveRegion: true,
                           child: Column(
@@ -200,87 +200,81 @@ class CoverageCheckScreen extends StatelessWidget {
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
-                                    fontSize: 25,
-                                    height: 1.5,
+                                    fontSize: 24,
+                                    height: 1.4,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.primaryDeep,
+                                    color: AppColors.textPrimary,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 8),
                               Text(
                                 message,
                                 textAlign: TextAlign.center,
-                                style: bodyStyle,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryFaintTint,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Column(
-                            children: [
-                              Icon(
-                                Icons.privacy_tip_outlined,
-                                color: AppColors.primaryDark,
-                                size: 22,
-                              ),
-                              SizedBox(height: 8),
-                              Text(
-                                'فحص التغطية لا يحدد عنوان التوصيل، ولا يتتبع موقعك في الخلفية.',
-                                textAlign: TextAlign.center,
-                                style: bodyStyle,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 14,
+                                  height: 1.6,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         if (!busy) ...[
-                          const SizedBox(height: 28),
+                          const SizedBox(height: 24),
                           FilledButton(
                             onPressed: allowed ? onContinue : onRetry,
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               foregroundColor: AppColors.primaryDeep,
-                              minimumSize: const Size(0, 56),
+                              minimumSize: const Size(0, 52),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 20,
-                                vertical: 14,
+                                vertical: 12,
                               ),
-                              textStyle: buttonStyle,
+                              textStyle: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
                             child: Text(
-                              primaryLabel,
+                              allowed
+                                  ? (ordering ? 'متابعة' : 'متابعة التصفح')
+                                  : 'إعادة المحاولة',
                               textAlign: TextAlign.center,
                             ),
                           ),
-                          if (!allowed) ...[
-                            const SizedBox(height: 8),
+                          if (!allowed)
                             TextButton(
                               onPressed: onContinue,
                               style: TextButton.styleFrom(
                                 foregroundColor: AppColors.textSecondary,
                                 minimumSize: const Size(0, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                textStyle: buttonStyle,
                               ),
                               child: Text(
                                 ordering ? 'العودة إلى الطلب' : 'متابعة التصفح',
                                 textAlign: TextAlign.center,
+                                style: const TextStyle(fontFamily: 'Cairo'),
                               ),
                             ),
-                          ],
                         ],
+                        const SizedBox(height: 20),
+                        const Text(
+                          'موقعك للفحص فقط، بدون تتبّع بالخلفية.\n'
+                          'عنوان التوصيل بتكتبه بنفسك.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            height: 1.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ],
                     ),
                   ),
