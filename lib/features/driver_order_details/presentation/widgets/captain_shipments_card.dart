@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -39,22 +40,16 @@ class CaptainShipmentsCard extends StatelessWidget {
     await cubit.completeShipment(order.id, shipment.id);
   }
 
-  Future<void> _finishPhase(
-    BuildContext context, {
-    required bool returns,
-  }) async {
+  Future<void> _finishPickup(BuildContext context) async {
     final cubit = context.read<DriverSessionCubit>();
     final identity = cubit.deliveryIdentity;
     final pickupRevision = cubit.state.activeOrder?.workflow.pickupRevision;
     final confirmed = await AppDialog.confirm(
       context,
-      title: returns ? 'تأكيد إرجاع الشحنات' : 'تأكيد إنهاء الاستلام',
-      message: returns
-          ? 'هل أرجعت كل الشحنات الملغاة إلى الراسل في عنوانه الأصلي: ${order.senderAddress ?? 'غير محدد'}؟'
-          : 'سيتم تثبيت قرارات الاستلام ولا يمكن تعديلها بعدها. إذا رفضت كل الشحنات سيُلغى الطلب برسوم صفر. هل تريد المتابعة؟',
-      primaryLabel: returns
-          ? 'تأكيد الإرجاع وإنهاء الطلب'
-          : 'تأكيد والخروج للتوصيل',
+      title: 'تأكيد إنهاء الاستلام',
+      message:
+          'سيتم تثبيت قرارات الاستلام ولا يمكن تعديلها بعدها. إذا رفضت كل الشحنات سيُلغى الطلب برسوم صفر. هل تريد المتابعة؟',
+      primaryLabel: 'تأكيد والخروج للتوصيل',
       secondaryLabel: 'تراجع',
     );
     if (confirmed != true ||
@@ -62,18 +57,14 @@ class CaptainShipmentsCard extends StatelessWidget {
         cubit.deliveryIdentity != identity) {
       return;
     }
-    if (!returns &&
-        cubit.state.activeOrder?.workflow.pickupRevision != pickupRevision) {
+    if (cubit.state.activeOrder?.workflow.pickupRevision != pickupRevision) {
       AppSnackbar.error(
         context,
         'تغيرت قرارات الاستلام. راجع الشحنات وأكد من جديد.',
       );
       return;
     }
-    await cubit.updateShipmentWorkflow(
-      order.id,
-      returns ? ShipmentAction.confirmReturns : ShipmentAction.finalizePickup,
-    );
+    await cubit.updateShipmentWorkflow(order.id, ShipmentAction.finalizePickup);
   }
 
   Future<void> _cancel(BuildContext context, CaptainShipment shipment) async {
@@ -578,7 +569,7 @@ class CaptainShipmentsCard extends StatelessWidget {
             ElevatedButton(
               onPressed: busy || !order.canFinalizePickup
                   ? null
-                  : () => _finishPhase(context, returns: false),
+                  : () => _finishPickup(context),
               child: const Text(
                 'تم، الخروج للتوصيل',
                 textAlign: TextAlign.center,
@@ -591,7 +582,9 @@ class CaptainShipmentsCard extends StatelessWidget {
             ElevatedButton(
               onPressed: busy
                   ? null
-                  : () => _finishPhase(context, returns: true),
+                  : () => context.push(
+                      '/driver/order_details/${order.id}/complete',
+                    ),
               child: const Text('تم', textAlign: TextAlign.center),
             ),
         ],

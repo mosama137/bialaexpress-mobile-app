@@ -5,12 +5,14 @@ import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_content.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
 import '../widgets/order_info_card.dart';
 import '../widgets/captain_shipments_card.dart';
 
-/// Shopping delivery confirmation and archived shipment collection summary.
+/// Delivery confirmation and shipment collection/return completion.
 class OrderCompletionScreen extends StatelessWidget {
   final String orderId;
 
@@ -59,7 +61,30 @@ class OrderCompletionScreen extends StatelessWidget {
       body: AppContent(
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: BlocBuilder<DriverSessionCubit, DriverSessionState>(
+          child: BlocConsumer<DriverSessionCubit, DriverSessionState>(
+            listenWhen: (previous, current) =>
+                (previous.activeOrder?.id == int.tryParse(orderId) &&
+                    current.activeOrder?.id != int.tryParse(orderId) &&
+                    current.completedOrders.any(
+                      (order) =>
+                          order.id == int.tryParse(orderId) &&
+                          order.hasShipments &&
+                          order.isConfirmedTerminal,
+                    )) ||
+                (current is DriverSessionReady &&
+                    current.activeOrder?.id == int.tryParse(orderId) &&
+                    current.snackbarMessage != null &&
+                    (previous is! DriverSessionReady ||
+                        previous.snackbarToken != current.snackbarToken)),
+            listener: (context, state) {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              if (state.activeOrder?.id != int.tryParse(orderId)) {
+                context.go('/driver/home');
+              } else if (state is DriverSessionReady &&
+                  state.snackbarMessage != null) {
+                AppSnackbar.error(context, state.snackbarMessage!);
+              }
+            },
             builder: (context, state) {
               final order = context.read<DriverSessionCubit>().getOrderById(
                 orderId,
@@ -76,11 +101,14 @@ class OrderCompletionScreen extends StatelessWidget {
               }
 
               if (order.hasShipments) {
-                if (order.isConfirmedTerminal &&
-                    state.activeOrder?.id != order.id &&
-                    state.completedOrders.any(
-                      (saved) => saved.id == order.id,
-                    )) {
+                final isActive = state.activeOrder?.id == order.id;
+                final needsReturns =
+                    isActive &&
+                    order.isInProgress &&
+                    order.workflow.isV2 &&
+                    order.workflow.phase == 'RETURNS';
+                final busy = state is DriverSessionReady && state.isDelivering;
+                if (needsReturns || order.isConfirmedTerminal) {
                   ({int collection, int delivery, int total})? amounts;
                   try {
                     final collection = order.shipments
@@ -178,10 +206,52 @@ class OrderCompletionScreen extends StatelessWidget {
                           'لا يشمل التحصيل مبالغ الشحنات الملغاة أو غير المستلمة. سعر التوصيل هو السعر النهائي للطلب.',
                           style: TextStyle(color: AppColors.textSecondary),
                         ),
+                        if (needsReturns) ...[
+                          const SizedBox(height: 24),
+                          const Text(
+                            'بالضغط على «إنهاء» تؤكد إرجاع كل الشحنات الملغاة إلى الراسل في عنوانه الأصلي:',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(order.senderName ?? 'غير محدد'),
+                          Text(order.senderAddress ?? 'غير محدد'),
+                        ],
+                        if (isActive && order.isConfirmedTerminal) ...[
+                          const SizedBox(height: 24),
+                          const Text(
+                            'تم تأكيد إنهاء الطلب. اضغط «إنهاء» لإعادة محاولة حفظ النتيجة.',
+                          ),
+                        ],
                         const SizedBox(height: 24),
-                        ElevatedButton(
-                          onPressed: () => context.go('/driver/home'),
-                          child: const Text('تم'),
+                        SafeArea(
+                          top: false,
+                          child: ElevatedButton(
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    final cubit = context
+                                        .read<DriverSessionCubit>();
+                                    if (!isActive) {
+                                      context.go('/driver/home');
+                                    } else if (order.isConfirmedTerminal) {
+                                      cubit.refreshNow();
+                                    } else {
+                                      cubit.updateShipmentWorkflow(
+                                        order.id,
+                                        ShipmentAction.confirmReturns,
+                                      );
+                                    }
+                                  },
+                            child: busy
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('إنهاء'),
+                          ),
                         ),
                       ],
                     ),
@@ -189,7 +259,7 @@ class OrderCompletionScreen extends StatelessWidget {
                 }
                 return SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  child: CaptainShipmentsCard(order: order),
+                  child: CaptainShipmentsCard(order: order, showErrors: false),
                 );
               }
 

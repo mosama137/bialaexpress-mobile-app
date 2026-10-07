@@ -152,7 +152,14 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                 ),
             listener: (context, state) {
               if (ModalRoute.of(context)?.isCurrent == true) {
-                context.push('/driver/order_details/$orderId/complete');
+                final completed = state.completedOrders.firstWhere(
+                  (order) => order.id == int.tryParse(orderId),
+                );
+                if (completed.workflow.returnsConfirmedAt != null) {
+                  context.go('/driver/home');
+                } else {
+                  context.push('/driver/order_details/$orderId/complete');
+                }
               }
             },
             builder: (context, state) {
