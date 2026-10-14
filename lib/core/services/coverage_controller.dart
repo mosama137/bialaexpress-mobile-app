@@ -93,6 +93,16 @@ class ForegroundLocation {
         _acquisition = null;
       });
 
+  /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
+  /// null when the platform holds nothing usable; never throws.
+  Future<Position?> lastKnown() async {
+    try {
+      return await Geolocator.getLastKnownPosition();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Position> _acquire(Duration timeout) async {
     final result = Completer<Position>();
     StreamSubscription<Position>? subscription;
@@ -316,7 +326,21 @@ class CoverageController extends ChangeNotifier {
           permission != LocationPermission.whileInUse) {
         return finish(CoverageStatus.denied);
       }
-      final position = await _location.current();
+      final position = await () async {
+        try {
+          return await _location.current();
+        } on TimeoutException {
+          // The live stream produced nothing in time (indoors, cold start,
+          // throttled GPS). Reuse the OS-cached fix when it is still fresh
+          // and accurate; the checks below reject stale fixes, so this can
+          // only upgrade a timeout, never accept a bad location.
+          final cached = await _location.lastKnown();
+          if (cached == null) {
+            throw const CoverageBlocked(CoverageStatus.locationRequired);
+          }
+          return cached;
+        }
+      }();
       guard();
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||

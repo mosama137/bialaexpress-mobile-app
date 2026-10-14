@@ -1179,6 +1179,24 @@ void main() {
   );
 
   test(
+    'stream timeout falls back to a fresh cached fix instead of rejecting',
+    () async {
+      when(() => location.current()).thenThrow(TimeoutException('test'));
+      when(() => location.lastKnown()).thenAnswer((_) async => _fix());
+      expect((await controller.check()).status, CoverageStatus.available);
+      // A stale cached fix still rejects instead of sending old coordinates.
+      when(() => location.lastKnown()).thenAnswer(
+        (_) async =>
+            _fix(timestamp: DateTime.now().subtract(const Duration(minutes: 3))),
+      );
+      expect(
+        (await controller.check()).status,
+        CoverageStatus.locationRequired,
+      );
+    },
+  );
+
+  test(
     'offline and server lookup failure are distinct; neither prompts nor gates navigation',
     () async {
       server.offline = true;
