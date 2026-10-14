@@ -256,22 +256,16 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     // A final child may already be committed while its PATCH reply is still
     // pending. Keep the snapshot until that reply can archive it; the next
     // reconciliation reads the new assignment instead of invalidating delivery.
+    // Failed reads also keep the snapshot: only a positive GET (Success with
+    // null/different/non-IN_PROGRESS) proves the assignment is gone.
     if (_deliveryRequest != null && activeOrder.hasShipments) {
       emit(_ready().copyWith(availabilitySync: AvailabilitySync.failed));
       return;
     }
-    if (!activeOrder.workflow.isLegacy) {
-      // A missing assignment is not a terminal shipment DTO. Keep custody and
-      // allow an idempotent retry when a final mutation reply was lost.
-      emit(
-        _ready().copyWith(
-          availabilitySync: AvailabilitySync.failed,
-          snackbarMessage:
-              'تعذر تأكيد انتهاء الطلب. حدّث الحالة أو أعد تأكيد آخر إجراء.',
-        ),
-      );
-      return;
-    }
+    // V1 internal (workflow v2) mirrors shopping here: a positive assignment
+    // loss after admin handover clears the stale card via poll/resume/pull,
+    // without logout/login. Failure and in-flight delivery above still keep
+    // custody so a lost terminal reply can be retried.
     await _releaseStaleOrder(epoch);
   }
 
