@@ -67,7 +67,7 @@ class OtpVerifyScreen extends StatelessWidget {
                                 ? 'أعد إرسال رمز تحقق جديد بعد انتهاء المهلة'
                                 : state is OtpSendError
                                 ? 'أدخل رمز التحقق أو أعد الإرسال بعد انتهاء المهلة'
-                                : 'أدخل الرمز الذي تم إرساله عبر واتساب',
+                                : 'أدخل الكود الذي تم إرساله إلى رقمك',
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                               fontFamily: 'Cairo',

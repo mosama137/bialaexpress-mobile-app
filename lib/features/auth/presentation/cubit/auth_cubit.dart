@@ -37,7 +37,10 @@ class AuthCubit extends Cubit<AuthState> {
   bool get needsOtpResend => _needsOtpResend;
   bool get isBusy =>
       state is AuthLoading || state is OtpSending || state is OtpVerifying;
-  final Map<String, DateTime> _retryDeadlines = {};
+  // Global resend cooldown (V1): a single 15-minute deadline shared across all
+  // phone numbers in this login session, matching the server's per-number
+  // COOLDOWN. Entering a different number must not bypass the wait.
+  DateTime? _globalRetryAt;
 
   AuthCubit(
     this._completeRegistration,
@@ -53,6 +56,8 @@ class AuthCubit extends Cubit<AuthState> {
     _registrationToken = null;
     _otpRetryAt = null;
     _needsOtpResend = false;
+    // Intentionally keep _globalRetryAt: going back and entering a different
+    // number must still respect the 15-minute cooldown.
     emit(const AuthInitial());
   }
 
@@ -130,7 +135,7 @@ class AuthCubit extends Cubit<AuthState> {
           }.contains(code);
           if (retryAfter != null && retryAfter >= 0 && retryAfter <= 86400) {
             _otpRetryAt = clock.now().add(Duration(seconds: retryAfter));
-            _retryDeadlines[_phoneNumber!] = _otpRetryAt!;
+            _globalRetryAt = _latestDeadline(_globalRetryAt, _otpRetryAt);
           }
           emit(
             OtpVerifyError(message, code: code, retryAfterSeconds: retryAfter),
@@ -152,13 +157,14 @@ class AuthCubit extends Cubit<AuthState> {
     }
     _phoneNumber = phoneNumber;
     final now = clock.now();
-    _otpRetryAt = _retryDeadlines[phoneNumber];
-    if (_otpRetryAt != null && now.isBefore(_otpRetryAt!)) {
+    if (_globalRetryAt != null && now.isBefore(_globalRetryAt!)) {
+      // Global cooldown active: a different number must still wait.
+      _otpRetryAt = _globalRetryAt;
       emit(const OtpSent());
       return;
     }
-    _otpRetryAt = now.add(const Duration(minutes: 2));
-    _retryDeadlines[phoneNumber] = _otpRetryAt!;
+    _otpRetryAt = now.add(const Duration(minutes: 15));
+    _globalRetryAt = _otpRetryAt;
     emit(const OtpSending());
     try {
       final result = await _requestOtp.call(phoneNumber);
@@ -176,12 +182,15 @@ class AuthCubit extends Cubit<AuthState> {
             try {
               if (delay.inSeconds == retryAfter) {
                 _otpRetryAt = clock.now().add(delay);
+                _globalRetryAt = _latestDeadline(
+                  _globalRetryAt,
+                  _otpRetryAt,
+                );
               }
             } on ArgumentError {
               // An invalid server deadline must not hide the original send error.
             }
           }
-          _retryDeadlines[phoneNumber] = _otpRetryAt!;
           emit(OtpSendError(message));
       }
     } catch (_) {
@@ -241,5 +250,13 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> logout() async {
     await getIt<ApiClient>().logout();
     if (!isClosed) emit(const AuthInitial());
+  }
+
+  /// Keeps the longest active deadline so a shorter server Retry-After can
+  /// never shrink the 15-minute global cooldown.
+  DateTime? _latestDeadline(DateTime? current, DateTime? next) {
+    if (current == null) return next;
+    if (next == null) return current;
+    return next.isAfter(current) ? next : current;
   }
 }

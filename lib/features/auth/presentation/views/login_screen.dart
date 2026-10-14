@@ -75,7 +75,7 @@ class _PhoneEntryState extends State<_PhoneEntry> {
       ),
       const SizedBox(height: 8),
       const Text(
-        'أدخل رقم هاتفك للمتابعة عبر واتساب',
+        'أدخل رقم هاتفك للمتابعة',
         textAlign: TextAlign.center,
         style: TextStyle(fontFamily: 'Cairo', color: AppColors.textSecondary),
       ),

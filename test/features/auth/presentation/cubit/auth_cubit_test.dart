@@ -248,7 +248,7 @@ void main() {
   });
 
   test(
-    'cooldown is 120 seconds, respects Retry-After and survives changing phone',
+    'cooldown is 15 minutes globally and survives changing phone',
     () async {
       var now = DateTime.utc(2026);
       await withClock(Clock(() => now), () async {
@@ -258,14 +258,21 @@ void main() {
         await cubit.requestOtp('01000000000');
         expect(cubit.otpRetryAt, now.add(const Duration(seconds: 180)));
         cubit.restart();
+        // A different number must still wait: no new provider call and the
+        // shared 15-minute deadline applies.
         await cubit.requestOtp('01100000000');
-        expect(cubit.otpRetryAt, now.add(const Duration(seconds: 120)));
+        verifyNever(() => repository.requestOtp('01100000000'));
+        expect(cubit.otpRetryAt, now.add(const Duration(minutes: 15)));
         cubit.restart();
         await cubit.requestOtp('01000000000');
         verify(() => repository.requestOtp('01000000000')).called(1);
         now = now.add(const Duration(seconds: 181));
         await cubit.requestOtp('01000000000');
         verify(() => repository.requestOtp('01000000000')).called(1);
+        verifyNever(() => repository.requestOtp('01100000000'));
+        now = now.add(const Duration(seconds: 720));
+        await cubit.requestOtp('01000000000');
+        verify(() => repository.requestOtp('01000000000')).called(2);
       });
     },
   );
@@ -313,12 +320,18 @@ void main() {
           expect(cubit.needsOtpResend, isTrue);
           await cubit.verifyOtp('654321');
           verify(() => repository.verifyOtp(any(), any())).called(1);
+          // The initial successful request sets a global 15-minute cooldown,
+          // so resending is still blocked after the shorter server window.
           await cubit.requestOtp('01000000000');
           verify(() => repository.requestOtp(any())).called(1);
           expect(cubit.needsOtpResend, isTrue);
           now = now.add(const Duration(seconds: 181));
           await cubit.requestOtp('01000000000');
           verify(() => repository.requestOtp(any())).called(1);
+          expect(cubit.needsOtpResend, isTrue);
+          now = now.add(const Duration(seconds: 720));
+          await cubit.requestOtp('01000000000');
+          verify(() => repository.requestOtp(any())).called(2);
           expect(cubit.needsOtpResend, isFalse);
           expect(cubit.state, isA<OtpSent>());
           expect(storage.getUserRole(), isNull);
