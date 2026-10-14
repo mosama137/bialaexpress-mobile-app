@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/fcm_service.dart';
+import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:tawseel/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:tawseel/features/auth/domain/entities/otp_result.dart';
@@ -13,6 +14,8 @@ import 'package:tawseel/features/auth/domain/entities/otp_result.dart';
 class MockApiClient extends Mock implements ApiClient {}
 
 class MockFcm extends Mock implements FcmService {}
+
+class MockStorage extends Mock implements StorageService {}
 
 class RecordingAdapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
@@ -61,6 +64,7 @@ void main() {
   late RecordingAdapter adapter;
   late AuthRemoteDataSourceImpl remote;
   late MockFcm fcm;
+  late MockStorage storage;
   setUp(() {
     adapter = RecordingAdapter();
     dio = Dio(
@@ -71,8 +75,12 @@ void main() {
     )..httpClientAdapter = adapter;
     final api = MockApiClient();
     fcm = MockFcm();
+    storage = MockStorage();
+    when(() => storage.getDeviceId()).thenAnswer(
+      (_) async => '123e4567-e89b-42d3-a456-426614174000',
+    );
     when(() => api.dio).thenReturn(dio);
-    remote = AuthRemoteDataSourceImpl(api, fcm);
+    remote = AuthRemoteDataSourceImpl(api, fcm, storage);
   });
   tearDown(() => dio.close(force: true));
 
@@ -84,10 +92,25 @@ void main() {
       'clientType': 'mobile',
     });
     expect(
+      adapter.requests.single.headers['X-Device-Id'],
+      '123e4567-e89b-42d3-a456-426614174000',
+    );
+    expect(
       adapter.requests.single.receiveTimeout,
       const Duration(seconds: 130),
     );
     expect(dio.options.receiveTimeout, const Duration(seconds: 15));
+  });
+  test('request forwards the stored install ID for the resend cooldown', () async {
+    when(() => storage.getDeviceId()).thenAnswer(
+      (_) async => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    );
+    await remote.requestOtp('01100000000');
+    expect(
+      adapter.requests.single.headers['X-Device-Id'],
+      'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    );
+    expect(adapter.requests.single.data['phoneNumber'], '01100000000');
   });
   test(
     'verify decodes HOME including nullable address and optional cached FCM',

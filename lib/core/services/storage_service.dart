@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:injectable/injectable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +30,10 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientAddressKey = 'shop_cart_recipient_address';
   static const String _cartRecipientNotesKey = 'shop_cart_recipient_notes';
   static const String _customerServicePhoneKey = 'customer_service_phone';
+  static const String _deviceIdKey = 'device_install_id';
+  static final _deviceIdPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  );
 
   bool isCurrentSession(int generation) =>
       !_isLoggingOut && generation == _sessionGeneration;
@@ -149,6 +155,33 @@ class StorageService extends ChangeNotifier {
 
   String? getCustomerServicePhone() =>
       _prefs.getString(_customerServicePhoneKey);
+
+  /// Stable opaque install ID for the server-side OTP resend cooldown. It is
+  /// generated once, survives app restarts, and is intentionally preserved by
+  /// [clearSession] and logout — rotating it (reinstall/clear-data) starts a
+  /// fresh cooldown. Stored values that fail validation are replaced.
+  Future<String> getDeviceId() async {
+    final stored = _prefs.getString(_deviceIdKey);
+    if (stored != null && _deviceIdPattern.hasMatch(stored)) return stored;
+    final id = _newUuidV4();
+    await _prefs.setString(_deviceIdKey, id);
+    return id;
+  }
+
+  /// RFC 4122 version-4 UUID from a cryptographically secure RNG, without a
+  /// new package dependency.
+  static String _newUuidV4() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20, 32)}';
+  }
 
   /// Clear user login session data while preserving onboarding completion.
   Future<bool> clearSession() async {

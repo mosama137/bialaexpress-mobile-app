@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/services/fcm_service.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../domain/entities/otp_result.dart';
 import '../models/auth_response_model.dart';
 
@@ -21,14 +23,26 @@ abstract class AuthRemoteDataSource {
 class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   final ApiClient _apiClient;
   final FcmService _fcmService;
-  AuthRemoteDataSourceImpl(this._apiClient, this._fcmService);
+  final StorageService _storageService;
+  // The optional third parameter keeps the generated factory
+  // (api, fcm) source-compatible while letting tests inject a fake.
+  AuthRemoteDataSourceImpl(this._apiClient, this._fcmService,
+      [StorageService? storageService])
+      : _storageService = storageService ?? getIt<StorageService>();
 
   @override
   Future<void> requestOtp(String phoneNumber) async {
+    // Stable install ID for the server-side resend cooldown: entering a
+    // different number from this install still waits. Missing/invalid IDs
+    // are rejected server-side for mobile resends.
+    final deviceId = await _storageService.getDeviceId();
     await _apiClient.dio.post(
       ApiEndpoints.requestOtp,
       data: {'phoneNumber': phoneNumber, 'clientType': 'mobile'},
-      options: Options(receiveTimeout: const Duration(seconds: 130)),
+      options: Options(
+        headers: {'X-Device-Id': deviceId},
+        receiveTimeout: const Duration(seconds: 130),
+      ),
     );
   }
 
