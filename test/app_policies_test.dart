@@ -1156,7 +1156,7 @@ void main() {
       when(() => location.isEnabled()).thenAnswer((_) async => true);
       when(
         () => location.current(),
-      ).thenAnswer((_) async => _fix(accuracy: 101));
+      ).thenAnswer((_) async => _fix(accuracy: 201));
       expect((await controller.check()).status, CoverageStatus.uncertain);
       for (final time in [
         DateTime.now().subtract(const Duration(minutes: 3)),
@@ -1183,6 +1183,11 @@ void main() {
     () async {
       when(() => location.current()).thenThrow(TimeoutException('test'));
       when(() => location.lastKnown()).thenAnswer((_) async => _fix());
+      expect((await controller.check()).status, CoverageStatus.available);
+      // A 150 m cached fix is accepted under the 200 m gate.
+      when(
+        () => location.lastKnown(),
+      ).thenAnswer((_) async => _fix(accuracy: 150));
       expect((await controller.check()).status, CoverageStatus.available);
       // A stale cached fix still rejects instead of sending old coordinates.
       when(() => location.lastKnown()).thenAnswer(

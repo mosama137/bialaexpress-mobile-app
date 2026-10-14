@@ -198,8 +198,9 @@ Native Android/iOS device behavior has not been verified for this change.
   coverage, disabled enforcement, maintenance or an obsolete app.
 - Every new SHOPPING/SHIPPING submission, including an existing repository retry,
   obtains its own fresh fix and coverage check, then adds `location` containing
-  `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never uses the banner's
-  previous fix or last-known-position API. Local checks reject accuracy over 100 m,
+  `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never reuses the banner's
+  previous fix; only a live-stream timeout takes one best-effort OS last-known
+  read, still under the same gates. Local checks reject accuracy over 200 m,
   nonpositive accuracy, fixes older than two minutes or over 30 seconds in the future.
   Server geometry/accuracy and final order enforcement remain authoritative.
 - Only NEW order submission is blocked. Browsing, checkout forms, existing orders,
