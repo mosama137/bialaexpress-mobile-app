@@ -16,6 +16,7 @@ enum CoverageStatus {
   checking,
   disabled,
   available,
+  receptionClosed,
   outside,
   uncertain,
   denied,
@@ -36,6 +37,8 @@ extension CoverageMessage on CoverageStatus {
       'يمكنك إرسال طلب جديد دون التحقق من الموقع حالياً.',
     CoverageStatus.available =>
       'الخدمة متاحة في موقعك. سنعيد التحقق عند إرسال الطلب.',
+    CoverageStatus.receptionClosed =>
+      'لا يوجد كباتن متاحين الآن، نعتذر عن استقبال طلبك حاليًا. حاول مرة أخرى لاحقًا.',
     CoverageStatus.outside => 'خارج نطاق الخدمة',
     CoverageStatus.uncertain =>
       'دقة الموقع لا تكفي لتأكيد التغطية. انتقل إلى مكان مفتوح وفعل الموقع الدقيق ثم أعد المحاولة.',
@@ -398,6 +401,13 @@ class CoverageController extends ChangeNotifier {
   static CoverageStatus? statusForError(DioException error) {
     if (error.error == InstalledAppHeaders.unavailableCode) {
       return CoverageStatus.metadataUnavailable;
+    }
+    // Genuine closed reception: the order-reception guard answers 503 with
+    // UNAVAILABLE_CAPTAINS. A stale 500 mislabelled with the same code keeps
+    // the old behaviour (silent repository retry, no full-screen message).
+    if (_code(error) == 'UNAVAILABLE_CAPTAINS' &&
+        error.response?.statusCode == 503) {
+      return CoverageStatus.receptionClosed;
     }
     final status = switch (_code(error)) {
       'OUTSIDE_COVERAGE' => CoverageStatus.outside,

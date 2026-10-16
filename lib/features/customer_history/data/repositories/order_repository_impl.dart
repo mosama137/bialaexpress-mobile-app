@@ -45,7 +45,10 @@ class OrderRepositoryImpl implements OrderRepository {
   /// `UNAVAILABLE_CAPTAINS` error code from the old blocking behavior. Since
   /// the transaction guarantees nothing was committed on that error, one
   /// silent retry is safe and turns most of those transients into a
-  /// successful order instead of a misleading "no captains" message.
+  /// successful order instead of a misleading "no captains" message. A 503
+  /// with the same code is the genuine closed-reception signal from the
+  /// order-reception guard; it is never retried so the full-screen message
+  /// surfaces immediately.
   @override
   Future<Result<int>> createOrder(Map<String, dynamic> body) async {
     try {
@@ -64,6 +67,7 @@ class OrderRepositoryImpl implements OrderRepository {
 
   bool _isStaleUnavailableCaptainsError(Object e) =>
       e is DioException &&
+      e.response?.statusCode != 503 &&
       (e.response?.data is Map) &&
       (e.response!.data as Map)['error'] == 'UNAVAILABLE_CAPTAINS';
 

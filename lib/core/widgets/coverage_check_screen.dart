@@ -53,6 +53,11 @@ class CoverageCheckScreen extends StatelessWidget {
         'موقعك داخل نطاق الخدمة.',
         Icons.where_to_vote_rounded,
       ),
+      CoverageStatus.receptionClosed => (
+        'استقبال الطلبات متوقف مؤقتاً',
+        'لا يوجد كباتن متاحين الآن، نعتذر عن استقبال طلبك حاليًا. حاول مرة أخرى لاحقًا.',
+        Icons.group_off_outlined,
+      ),
       CoverageStatus.disabled => (
         'جاهز تبدأ؟',
         'تقدر تتصفح وتطلب دلوقتي.',

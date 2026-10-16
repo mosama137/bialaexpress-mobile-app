@@ -111,7 +111,8 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
         _lastStatus != CoverageStatus.checking) {
       _minimumCheckTimer?.cancel();
       // Only hold the presentation; location checks and submission stay immediate.
-      _minimumCheckTimer = Timer(const Duration(seconds: 3), _coverageChanged);
+      _minimumCheckTimer =
+          Timer(const Duration(milliseconds: 1500), _coverageChanged);
     }
     _lastStatus = status;
     if (!_eligible) _minimumCheckTimer?.cancel();

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
+import '../../../../core/services/coverage_controller.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -491,7 +492,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
               AppSnackbar.success(context, 'جار تحضير الشحن');
               context.go('/customer/history');
             } else if (state is ShippingError) {
-              AppSnackbar.error(context, state.message);
+              // Closed reception is presented full-screen by CoverageCheckHost
+              // after the location check; it must not also snackbar here.
+              if (getIt<CoverageController>().status !=
+                  CoverageStatus.receptionClosed) {
+                AppSnackbar.error(context, state.message);
+              }
             }
           },
           builder: (context, state) {

@@ -10,6 +10,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/models/shipment_workflow.dart';
 import '../../../../core/network/map_dio_error.dart';
+import '../../../../core/services/coverage_controller.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -336,7 +337,12 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                 'تعذر تأكيد الطلب. راجع سجل الطلبات قبل المحاولة مجددًا.',
               _ => mapDioError(error),
             };
-      AppSnackbar.error(context, message);
+      // Closed reception is presented full-screen by CoverageCheckHost
+      // after the location check; it must not also snackbar here.
+      if (getIt<CoverageController>().status !=
+          CoverageStatus.receptionClosed) {
+        AppSnackbar.error(context, message);
+      }
       if (received) {
         context.go('/customer/history');
       } else if (code == 'UNAVAILABLE_VEHICLE' ||
