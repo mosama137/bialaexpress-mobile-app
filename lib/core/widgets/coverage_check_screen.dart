@@ -37,6 +37,9 @@ class CoverageCheckScreen extends StatelessWidget {
     final busy = status == CoverageStatus.checking;
     final allowed =
         status == CoverageStatus.available || status == CoverageStatus.disabled;
+    // Closed reception offers no retry: rechecking the location cannot reopen
+    // it, so only the dismiss button stays.
+    final dismissOnly = status == CoverageStatus.receptionClosed;
     final (title, message, icon) = switch (status) {
       CoverageStatus.idle => (
         'الخدمة عندك؟',
@@ -238,7 +241,9 @@ class CoverageCheckScreen extends StatelessWidget {
                         if (!busy) ...[
                           const SizedBox(height: 24),
                           FilledButton(
-                            onPressed: allowed ? onContinue : onRetry,
+                            onPressed: allowed || dismissOnly
+                                ? onContinue
+                                : onRetry,
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               foregroundColor: AppColors.primaryDeep,
@@ -259,11 +264,15 @@ class CoverageCheckScreen extends StatelessWidget {
                             child: Text(
                               allowed
                                   ? (ordering ? 'متابعة' : 'متابعة التصفح')
-                                  : 'إعادة المحاولة',
+                                  : dismissOnly
+                                      ? (ordering
+                                          ? 'العودة إلى الطلب'
+                                          : 'متابعة التصفح')
+                                      : 'إعادة المحاولة',
                               textAlign: TextAlign.center,
                             ),
                           ),
-                          if (!allowed)
+                          if (!allowed && !dismissOnly)
                             TextButton(
                               onPressed: onContinue,
                               style: TextButton.styleFrom(
@@ -277,18 +286,6 @@ class CoverageCheckScreen extends StatelessWidget {
                               ),
                             ),
                         ],
-                        const SizedBox(height: 20),
-                        const Text(
-                          'موقعك للفحص فقط، بدون تتبّع بالخلفية.\n'
-                          'عنوان التوصيل بتكتبه بنفسك.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            height: 1.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
                       ],
                     ),
                   ),

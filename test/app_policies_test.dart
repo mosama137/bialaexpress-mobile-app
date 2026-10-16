@@ -805,7 +805,7 @@ void main() {
           find.text(
             'موقعك للفحص فقط، بدون تتبّع بالخلفية.\nعنوان التوصيل بتكتبه بنفسك.',
           ),
-          findsOneWidget,
+          findsNothing,
         );
         final primary = find.byType(FilledButton);
         final secondary = find.byType(TextButton);
@@ -823,9 +823,13 @@ void main() {
         final allowed =
             status == CoverageStatus.available ||
             status == CoverageStatus.disabled;
-        expect(retries, allowed ? 0 : 1);
-        expect(continues, allowed ? 1 : 0);
-        if (allowed) {
+        // Closed reception is dismiss-only: no retry button, the primary
+        // button continues like the allowed states.
+        final continuesOnly =
+            allowed || status == CoverageStatus.receptionClosed;
+        expect(retries, continuesOnly ? 0 : 1);
+        expect(continues, continuesOnly ? 1 : 0);
+        if (continuesOnly) {
           expect(secondary, findsNothing);
         } else {
           expect(
