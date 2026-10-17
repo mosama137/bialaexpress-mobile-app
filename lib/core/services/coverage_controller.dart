@@ -347,11 +347,11 @@ class CoverageController extends ChangeNotifier {
       guard();
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 200) {
+          position.accuracy > 2000) {
         return finish(CoverageStatus.uncertain);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 2) ||
+      if (age > const Duration(minutes: 5) ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||

@@ -200,8 +200,8 @@ Native Android/iOS device behavior has not been verified for this change.
   obtains its own fresh fix and coverage check, then adds `location` containing
   `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never reuses the banner's
   previous fix; only a live-stream timeout takes one best-effort OS last-known
-  read, still under the same gates. Local checks reject accuracy over 200 m,
-  nonpositive accuracy, fixes older than two minutes or over 30 seconds in the future.
+  read, still under the same gates. Local checks reject accuracy over 2 km,
+  nonpositive accuracy, fixes older than five minutes or over 30 seconds in the future.
   Server geometry/accuracy and final order enforcement remain authoritative.
 - Only NEW order submission is blocked. Browsing, checkout forms, existing orders,
   cancellation, support, profile and logout remain available. Arabic banners and
