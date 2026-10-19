@@ -74,7 +74,18 @@ class ShopPlace extends Equatable {
   /// submitted as an order yet, where there's nothing to track.
   final String? status;
 
-  const ShopPlace({required this.name, required this.items, this.status});
+  /// Title of the category this place was created under ('سوبرماركت',
+  /// 'صيدلية', ...). Null for legacy places saved before store names existed
+  /// and for custom `اخرى` places — callers then fall back to matching
+  /// [name] against the category titles. Never sent to the backend.
+  final String? category;
+
+  const ShopPlace({
+    required this.name,
+    required this.items,
+    this.status,
+    this.category,
+  });
 
   bool get isCompleted => status == 'COMPLETED';
 
@@ -82,6 +93,7 @@ class ShopPlace extends Equatable {
     'name': name,
     'items': items.map((item) => item.toJson()).toList(),
     'status': status,
+    'category': category,
   };
 
   factory ShopPlace.fromJson(Map<String, dynamic> json) => ShopPlace(
@@ -90,10 +102,11 @@ class ShopPlace extends Equatable {
         .map((item) => ShopItem.fromJson(item as Map<String, dynamic>))
         .toList(),
     status: json['status'] as String?,
+    category: json['category'] as String?,
   );
 
   @override
-  List<Object?> get props => [name, items, status];
+  List<Object?> get props => [name, items, status, category];
 }
 
 sealed class ShopState extends Equatable {

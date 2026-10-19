@@ -11,6 +11,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/connectivity_cubit.dart';
+import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/router/app_router.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/coverage_controller.dart';
@@ -41,6 +42,10 @@ import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dar
 import 'package:tawseel/features/customer_shop/presentation/shop_categories.dart';
 import 'package:tawseel/features/customer_shop/presentation/views/shop_category_screen.dart';
 import 'package:tawseel/features/customer_shop/presentation/views/shop_item_entry_screen.dart';
+import 'package:tawseel/features/customer_stores/domain/entities/shop_store.dart';
+import 'package:tawseel/features/customer_stores/domain/repositories/stores_repository.dart';
+import 'package:tawseel/features/customer_stores/domain/usecases/get_stores_usecase.dart';
+import 'package:tawseel/features/customer_stores/presentation/cubit/shop_stores_cubit.dart';
 
 class _HomeCubit extends MockCubit<HomeState> implements HomeCubit {}
 
@@ -64,6 +69,14 @@ class _Storage extends Mock implements StorageService {}
 class _Notifications extends Mock implements NotificationStore {}
 
 class _ImageCache extends Mock implements BaseCacheManager {}
+
+class _FakeStoresRepository implements StoresRepository {
+  final Result<List<ShopStore>> result;
+  _FakeStoresRepository(this.result);
+
+  @override
+  Future<Result<List<ShopStore>>> getStores() async => result;
+}
 
 void main() {
   setUp(() async {
@@ -162,6 +175,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     final shop = _ShopCubit();
     final ads = _AdsCubit();
+    final stores = ShopStoresCubit(
+      GetStoresUseCase(_FakeStoresRepository(const Success([]))),
+    );
     const items = [ShopItem(name: 'fixture rice', quantity: 2)];
     const cart = [
       ShopPlace(name: 'سوبرماركت', items: items),
@@ -176,6 +192,7 @@ void main() {
     whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
     addTearDown(shop.close);
     addTearDown(ads.close);
+    addTearDown(stores.close);
     Object? extra;
     String? destination;
     final router = GoRouter(
@@ -211,6 +228,7 @@ void main() {
         providers: [
           BlocProvider<ShopCubit>.value(value: shop),
           BlocProvider<AdsCubit>.value(value: ads),
+          BlocProvider<ShopStoresCubit>.value(value: stores),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -452,6 +470,11 @@ void main() {
     getIt.registerSingleton<ShopCubit>(shop);
     getIt.registerSingleton<HistoryCubit>(history);
     getIt.registerSingleton<ProfileCubit>(profile);
+    final stores = ShopStoresCubit(
+      GetStoresUseCase(_FakeStoresRepository(const Success([]))),
+    );
+    getIt.registerSingleton<ShopStoresCubit>(stores);
+    addTearDown(stores.close);
     addTearDown(shop.close);
     appRouter.go('/customer/home');
     await tester.pumpWidget(

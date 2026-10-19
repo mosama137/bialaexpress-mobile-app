@@ -19,6 +19,7 @@ import '../../features/customer_shipping/presentation/views/shipping_type_select
 import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../features/customer_shop/presentation/views/shop_item_entry_screen.dart';
 import '../../features/customer_shop/presentation/views/shop_cart_screen.dart';
+import '../../features/customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../features/customer_order_details/presentation/cubit/order_details_cubit.dart';
 import '../../features/customer_order_details/presentation/views/order_details_screen.dart';
 import '../../features/customer_pricing/presentation/cubit/pricing_cubit.dart';
@@ -178,12 +179,19 @@ final GoRouter appRouter = GoRouter(
         final existingPlaceName = extra is ShopItemEntryArgs
             ? extra.existingPlaceName
             : null;
-        return BlocProvider.value(
-          value: getIt<ShopCubit>(),
+        final existingPlaceCategory = extra is ShopItemEntryArgs
+            ? extra.existingPlaceCategory
+            : null;
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: getIt<ShopCubit>()),
+            BlocProvider.value(value: getIt<ShopStoresCubit>()),
+          ],
           child: ShopItemEntryScreen(
             category: category,
             existingItems: existingItems,
             existingPlaceName: existingPlaceName,
+            existingPlaceCategory: existingPlaceCategory,
           ),
         );
       },
@@ -252,6 +260,7 @@ final GoRouter appRouter = GoRouter(
           providers: [
             BlocProvider(create: (context) => getIt<AdsCubit>()),
             BlocProvider.value(value: getIt<ShopCubit>()),
+            BlocProvider.value(value: getIt<ShopStoresCubit>()),
           ],
           child: CustomerLayoutScreen(navigationShell: navigationShell),
         );

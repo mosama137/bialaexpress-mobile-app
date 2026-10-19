@@ -103,7 +103,8 @@ Keep `pubspec.lock` versioned. Generate `lib/core/di/injection.config.dart` afte
 changing Injectable annotations or constructor dependencies; do not hand-edit
 that generated graph. `RegisterModule` pre-resolves `SharedPreferences` and
 provides secure storage. Most use cases/screen Cubits are factories; `ShopCubit`,
-`PricingCubit`, `DriverSessionCubit` and shared stores/services are lazy singletons.
+`ShopStoresCubit`, `PricingCubit`, `DriverSessionCubit` and shared
+stores/services are lazy singletons.
 Routes use `BlocProvider.value` for those shared Cubits.
 
 ## Startup And Auth
@@ -254,6 +255,11 @@ Targeted offline verification (no `.env` asset or real HTTP/position provider):
 flutter test --no-pub --no-test-assets test/app_policies_test.dart
 ```
 
+Tests that render bundled images/lottie need the asset bundle, so
+`--no-test-assets` fails them with image errors. In a checkout without the
+private `.env`, temporarily drop only the `.env` line from `pubspec.yaml`,
+run `flutter test --no-pub <file>`, then restore `pubspec.yaml`.
+
 Manual Android/iOS device acceptance is still required: real login/registration
 and cold restoration, disabled policy with no prompt, precise/approximate and
 denied/permanently denied permissions, location services off, settings return,
@@ -269,7 +275,7 @@ geographic correctness, store approval or end-to-end production readiness.
 - Home loads ads and three recent orders. History fetches pages of 20 with load-more and pull-to-refresh. Order creation, cancellation, foreground FCM and app resume signal the shared history store to reload lists; there is no socket/GPS tracking feed.
 - New internal shipping uses the child-order contract below; external routes (`from`/`to`) retain the existing `ShippingCubit` form and payload. Legacy single-shipment orders remain readable.
 - External shipping starts with a Route Data card using the existing form styling. The route defaults pickup/dropoff to its original endpoints; changing either location swaps the other without changing the route price. Submission sends the selected pickup as `from` and dropoff as `to`. Changing to a different route clears recipient details only, while reversing or reselecting the same route preserves them. AppTour explains the card and both location fields; internal shipping keeps its address form.
-- Shopping groups item names, numeric quantities and units by `shopName`. Cart items and recipient drafts persist locally. The quoted checkout amount is the delivery fee, not a priced merchandise total; the UI says the captain confirms merchandise costs with the customer.
+- Shopping groups item names, numeric quantities and units by `shopName`. When the admin manages store names for a category, item entry requires choosing one from `GET /client/stores` (active only) and the cart groups by that store name; a category without managed names keeps grouping by the category title, and custom `اخرى` places keep their typed name. A local-only `category` tag keeps same-named stores of different categories apart. Cart items and recipient drafts persist locally. The quoted checkout amount is the delivery fee, not a priced merchandise total; the UI says the captain confirms merchandise costs with the customer.
 - Pricing comes from `/client/pricing`: `shopping` tiers by shop count, `internal` prices and `external` routes. Missing relevant pricing blocks submission. `PricingCubit` normally memoizes its first success; the new internal form can explicitly retry missing pricing. This is not a live subscription to admin changes.
 
 | Contract | Exact shape/meaning |

@@ -11,21 +11,25 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
+import '../shop_categories.dart';
 
 /// Opens the item-entry screen for an existing cart place, prefilled with
 /// what's already in it — used by both the category screen's cart preview
 /// and the cart screen's place cards so tapping a place always "re-enters"
 /// the same shop instead of starting a fresh one.
 void openShopPlace(BuildContext context, ShopPlace place) {
-  final isKnownCategory = kCategoryUnits.containsKey(place.name);
+  final meta = shopCategoryMetaFor(place.category ?? place.name);
+  final isKnownCategory = meta?.apiCategory != null;
   context.push(
     '/customer/shop/items',
     extra: ShopItemEntryArgs(
-      category: isKnownCategory ? place.name : 'اخرى',
+      category: isKnownCategory ? meta!.title : 'اخرى',
       existingItems: place.items,
-      existingPlaceName: isKnownCategory ? null : place.name,
+      existingPlaceName: place.name,
+      existingPlaceCategory: place.category,
     ),
   );
 }
@@ -35,11 +39,13 @@ class ShopItemEntryArgs {
   final String category;
   final List<ShopItem>? existingItems;
   final String? existingPlaceName;
+  final String? existingPlaceCategory;
 
   const ShopItemEntryArgs({
     required this.category,
     this.existingItems,
     this.existingPlaceName,
+    this.existingPlaceCategory,
   });
 }
 
@@ -51,16 +57,21 @@ class ShopItemEntryScreen extends StatefulWidget {
   /// they already added on top of adding more.
   final List<ShopItem>? existingItems;
 
-  /// The custom place name to reopen when [category] is "اخرى" and this
-  /// isn't a fresh entry — keeps `addOrMergePlace` matching the same place
-  /// instead of creating a second one.
+  /// The name of the place to reopen when this isn't a fresh entry — keeps
+  /// `addOrMergePlace` matching the same place instead of creating a second
+  /// one. Passed for store-name places and custom "اخرى" places alike.
   final String? existingPlaceName;
+
+  /// The category of the place being reopened — null for legacy places
+  /// saved before store names existed and for custom "اخرى" places.
+  final String? existingPlaceCategory;
 
   const ShopItemEntryScreen({
     super.key,
     required this.category,
     this.existingItems,
     this.existingPlaceName,
+    this.existingPlaceCategory,
   });
 
   @override
@@ -78,8 +89,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   final _quantityFocusNode = FocusNode();
   late String _selectedUnit = _units.first;
   final List<ShopItem> _draftItems = [];
+  String? _selectedStoreName;
   bool _productNameError = false;
   bool _placeNameError = false;
+  bool _storeError = false;
 
   final _productNameFieldKey = GlobalKey();
   final _quantityRowKey = GlobalKey();
@@ -94,6 +107,8 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   @override
   void initState() {
     super.initState();
+    // No-op when the shell already loaded the store names.
+    context.read<ShopStoresCubit>().load();
     startTourOnce(
       tourId: 'shop_item_entry_screen_tour',
       steps: () => [
@@ -127,8 +142,25 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     super.dispose();
   }
 
-  String get _effectivePlaceName =>
-      _isOther ? _placeNameController.text.trim() : widget.category;
+  ShopCategoryMeta? get _categoryMeta => shopCategoryMetaFor(widget.category);
+
+  /// Admin-managed store names for this category, in API order. Empty while
+  /// loading, after a failure, and for "اخرى" — the picker is then hidden
+  /// and the screen keeps the legacy category-as-place behavior.
+  List<String> _storeNames(BuildContext context) => context
+      .watch<ShopStoresCubit>()
+      .state
+      .namesFor(_categoryMeta?.apiCategory);
+
+  /// The store currently picked in the dropdown — an explicit selection, or
+  /// the existing place's store when reopening it.
+  String? _effectiveSelectedStore(List<String> storeNames) {
+    final selected = _selectedStoreName;
+    if (selected != null && storeNames.contains(selected)) return selected;
+    final existing = widget.existingPlaceName;
+    if (existing != null && storeNames.contains(existing)) return existing;
+    return null;
+  }
 
   bool get _isAddToCartEnabled =>
       _draftItems.isNotEmpty &&
@@ -212,7 +244,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     });
   }
 
-  String get _placeName => widget.existingPlaceName ?? widget.category;
+  String get _existingPlaceLookupName =>
+      widget.existingPlaceName ?? widget.category;
+
+  String? get _existingPlaceLookupCategory => widget.existingPlaceCategory;
 
   /// Reads the place's items straight from the live cart (instead of the
   /// [widget.existingItems] snapshot) so a removal here is reflected
@@ -221,13 +256,21 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   List<ShopItem> _liveExistingItems(BuildContext context) {
     if (!_isEditingExistingPlace) return const [];
     final cart = context.watch<ShopCubit>().state.cart;
-    final placeIndex = cart.indexWhere((p) => p.name == _placeName);
+    final placeIndex = cart.indexWhere(
+      (p) =>
+          p.name == _existingPlaceLookupName &&
+          p.category == _existingPlaceLookupCategory,
+    );
     return placeIndex >= 0 ? cart[placeIndex].items : const [];
   }
 
   void _removeExistingItem(BuildContext context, int itemIndex) {
     final cart = context.read<ShopCubit>().state.cart;
-    final placeIndex = cart.indexWhere((p) => p.name == _placeName);
+    final placeIndex = cart.indexWhere(
+      (p) =>
+          p.name == _existingPlaceLookupName &&
+          p.category == _existingPlaceLookupCategory,
+    );
     if (placeIndex < 0) return;
     context.read<ShopCubit>().removeItem(placeIndex, itemIndex);
   }
@@ -238,7 +281,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     int direction,
   ) {
     final cart = context.read<ShopCubit>().state.cart;
-    final placeIndex = cart.indexWhere((p) => p.name == _placeName);
+    final placeIndex = cart.indexWhere(
+      (p) =>
+          p.name == _existingPlaceLookupName &&
+          p.category == _existingPlaceLookupCategory,
+    );
     if (placeIndex < 0) return;
     context.read<ShopCubit>().updateItemQuantity(
       placeIndex,
@@ -248,18 +295,44 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   Future<void> _addToCart(BuildContext context) async {
+    final storeNames = context
+        .read<ShopStoresCubit>()
+        .state
+        .namesFor(_categoryMeta?.apiCategory);
+    final String placeName;
+    final String? placeCategory;
+
     if (_isOther) {
-      final placeName = _placeNameController.text.trim();
+      placeName = _placeNameController.text.trim();
       if (!AppRegex.lettersOnly.hasMatch(placeName)) {
         setState(() => _placeNameError = true);
         AppSnackbar.error(context, 'اسم المكان يجب أن يحتوي على حروف فقط');
         return;
       }
+      placeCategory = null;
+    } else if (storeNames.isNotEmpty) {
+      final selected = _effectiveSelectedStore(storeNames);
+      if (selected == null) {
+        setState(() => _storeError = true);
+        AppSnackbar.error(context, 'الرجاء اختيار المتجر أولاً');
+        return;
+      }
+      placeName = selected;
+      placeCategory = widget.category;
+    } else {
+      // No admin-managed store names for this category — keep grouping by
+      // the category itself (or the existing legacy place), as before.
+      placeName = _isEditingExistingPlace
+          ? _existingPlaceLookupName
+          : widget.category;
+      placeCategory = _isEditingExistingPlace
+          ? _existingPlaceLookupCategory
+          : null;
     }
-    context.read<ShopCubit>().addOrMergePlace(
-      _effectivePlaceName,
-      List.of(_draftItems),
-    );
+
+    context
+        .read<ShopCubit>()
+        .addOrMergePlace(placeName, List.of(_draftItems), category: placeCategory);
     final goToCart = await AppDialog.confirm(
       context,
       title: 'تم إضافة المنتجات إلى السلة',
@@ -323,6 +396,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   @override
   Widget build(BuildContext context) {
+    final storeNames = _storeNames(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -384,6 +458,42 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                       hintText: 'اكتب اسم المكان',
                       hasError: _placeNameError,
                     ),
+                  ),
+                  const SizedBox(height: 24),
+                ] else if (storeNames.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _effectiveSelectedStore(storeNames),
+                    isExpanded: true,
+                    icon: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                    decoration: _decoration(hintText: '', hasError: _storeError),
+                    hint: Text(
+                      _categoryMeta?.storePickerLabel ?? 'اختر المتجر',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                      ),
+                    ),
+                    items: storeNames.map((name) {
+                      return DropdownMenuItem<String>(
+                        value: name,
+                        child: Text(
+                          name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 15,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (name) => setState(() {
+                      _selectedStoreName = name;
+                      _storeError = false;
+                    }),
                   ),
                   const SizedBox(height: 24),
                 ],

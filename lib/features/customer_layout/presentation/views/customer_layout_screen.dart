@@ -14,6 +14,7 @@ import '../../../../core/widgets/offline_banner.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 
 class CustomerLayoutScreen extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -72,6 +73,10 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
     // instead of racing it against the shop/shipping screens a few taps later.
     // PricingCubit is a lazy singleton — this is a no-op after the first call.
     getIt<PricingCubit>();
+    // Same warm-up for the admin-managed store names, so the shop category
+    // cards can tell "pick a store" apart from "reopen the old place" before
+    // the first tap. Also a lazy singleton; no-op after the first call.
+    getIt<ShopStoresCubit>().load();
     // Subscribe to the shell route too: nested tab routes can remain current
     // while a root-navigator page is covering the whole customer shell.
     final route = ModalRoute.of(context);

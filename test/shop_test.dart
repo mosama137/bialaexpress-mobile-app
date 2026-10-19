@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
@@ -19,6 +20,10 @@ import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dar
 import 'package:tawseel/features/customer_shop/presentation/views/shop_item_entry_screen.dart';
 import 'package:tawseel/features/customer_shop/presentation/views/shop_category_screen.dart';
 import 'package:tawseel/features/customer_shop/presentation/shop_categories.dart';
+import 'package:tawseel/features/customer_stores/domain/entities/shop_store.dart';
+import 'package:tawseel/features/customer_stores/domain/repositories/stores_repository.dart';
+import 'package:tawseel/features/customer_stores/domain/usecases/get_stores_usecase.dart';
+import 'package:tawseel/features/customer_stores/presentation/cubit/shop_stores_cubit.dart';
 
 /// Never actually called by the kept tests below — they only exercise cart
 /// manipulation, which doesn't hit CreateOrderUseCase.
@@ -48,6 +53,14 @@ class FakeOrderRepository implements OrderRepository {
 
 class MockStorageService extends Mock implements StorageService {}
 
+class _FakeStoresRepository implements StoresRepository {
+  final Result<List<ShopStore>> result;
+  _FakeStoresRepository(this.result);
+
+  @override
+  Future<Result<List<ShopStore>>> getStores() async => result;
+}
+
 late SharedPreferences _prefs;
 
 ShopCubit _buildCubit() {
@@ -61,6 +74,11 @@ ShopCubit _buildCubit() {
     storageService,
   );
 }
+
+ShopStoresCubit _buildStoresCubit({List<ShopStore> stores = const []}) =>
+    ShopStoresCubit(
+      GetStoresUseCase(_FakeStoresRepository(Success(stores))),
+    );
 
 void main() {
   setUpAll(() async {
@@ -87,12 +105,17 @@ void main() {
       });
       final cubit = _buildCubit();
       addTearDown(cubit.close);
+      final storesCubit = _buildStoresCubit();
+      addTearDown(storesCubit.close);
       for (final category in kShopCategories) {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.lightTheme,
-            home: BlocProvider.value(
-              value: cubit,
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider.value(value: cubit),
+                BlocProvider.value(value: storesCubit),
+              ],
               child: ShopItemEntryScreen(
                 key: ValueKey(category.title),
                 category: category.title,
@@ -214,6 +237,8 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         final cubit = _buildCubit();
         addTearDown(cubit.close);
+        final storesCubit = _buildStoresCubit();
+        addTearDown(storesCubit.close);
         Widget host(Widget screen) => MaterialApp(
           theme: AppTheme.lightTheme,
           builder: (context, child) => MediaQuery(
@@ -225,7 +250,13 @@ void main() {
               child: child!,
             ),
           ),
-          home: BlocProvider.value(value: cubit, child: screen),
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: cubit),
+              BlocProvider.value(value: storesCubit),
+            ],
+            child: screen,
+          ),
         );
         await tester.pumpWidget(
           host(
@@ -368,6 +399,45 @@ void main() {
     );
 
     test(
+      'addOrMergePlace keeps same-named stores of different categories apart',
+      () {
+        final cubit = _buildCubit();
+        cubit.addOrMergePlace('الفهد', const [
+          ShopItem(name: 'أرز', quantity: 1),
+        ], category: 'سوبرماركت');
+        cubit.addOrMergePlace('الفهد', const [
+          ShopItem(name: 'كبدة', quantity: 1),
+        ], category: 'مطعم');
+
+        expect(cubit.state.cart, hasLength(2));
+        expect(cubit.state.cart.first.category, 'سوبرماركت');
+        expect(cubit.state.cart.last.category, 'مطعم');
+
+        cubit.addOrMergePlace('الفهد', const [
+          ShopItem(name: 'زيت', quantity: 1),
+        ], category: 'سوبرماركت');
+
+        expect(cubit.state.cart, hasLength(2));
+        expect(cubit.state.cart.first.items, hasLength(2));
+      },
+    );
+
+    test(
+      'cart edits preserve a place category and status',
+      () {
+        final cubit = _buildCubit();
+        cubit.addOrMergePlace('الفهد', const [
+          ShopItem(name: 'أرز', quantity: 2),
+        ], category: 'سوبرماركت');
+        cubit.updateItemQuantity(0, 0, 1);
+
+        expect(cubit.state.cart.single.category, 'سوبرماركت');
+        cubit.removeItem(0, 0);
+        expect(cubit.state.cart, isEmpty);
+      },
+    );
+
+    test(
       'removeItem removes just that item, keeps the place if others remain',
       () {
         final cubit = _buildCubit();
@@ -446,15 +516,20 @@ void main() {
 
   group('ShopItemEntryScreen Widget Tests', () {
     late ShopCubit shopCubit;
+    late ShopStoresCubit storesCubit;
 
     setUp(() {
       shopCubit = _buildCubit();
+      storesCubit = _buildStoresCubit();
     });
 
     Widget createWidgetUnderTest(String category) {
       return MaterialApp(
-        home: BlocProvider<ShopCubit>.value(
-          value: shopCubit,
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<ShopCubit>.value(value: shopCubit),
+            BlocProvider<ShopStoresCubit>.value(value: storesCubit),
+          ],
           child: ShopItemEntryScreen(category: category),
         ),
       );
@@ -487,6 +562,297 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.widget<ElevatedButton>(addToCartBtn).enabled, isTrue);
+      },
+    );
+  });
+
+  group('Shop store name picker', () {
+    const supermarketStores = [
+      ShopStore(id: 1, category: 'SUPERMARKET', name: 'بنده'),
+      ShopStore(id: 2, category: 'SUPERMARKET', name: 'الفهد'),
+    ];
+
+    Widget pickerApp({
+      required ShopCubit shop,
+      required ShopStoresCubit stores,
+      required ShopItemEntryScreen screen,
+    }) {
+      return MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<ShopCubit>.value(value: shop),
+            BlocProvider<ShopStoresCubit>.value(value: stores),
+          ],
+          child: screen,
+        ),
+      );
+    }
+
+    final productField = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == 'أدخل اسم المنتج',
+    );
+    final addToCartButton = find.widgetWithText(ElevatedButton, 'أضف للسلة');
+
+    testWidgets(
+      'picker lists store names and requires a selection before adding',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = _buildStoresCubit(stores: supermarketStores);
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('اختر الماركت'), findsOneWidget);
+
+        await tester.enterText(productField, 'أرز');
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(addToCartButton);
+        await tester.tap(addToCartButton);
+        await tester.pumpAndSettle();
+        expect(find.text('الرجاء اختيار المتجر أولاً'), findsOneWidget);
+        expect(shop.state.cart, isEmpty);
+
+        // Let the snackbar's auto-dismiss timer finish.
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'picking a store adds the items under the store name',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = _buildStoresCubit(stores: supermarketStores);
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(DropdownButtonFormField<String>, 'اختر الماركت'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('بنده').last);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(productField, 'أرز');
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(addToCartButton);
+        await tester.tap(addToCartButton);
+        await tester.pumpAndSettle();
+        expect(find.text('تم إضافة المنتجات إلى السلة'), findsOneWidget);
+        expect(shop.state.cart.single.name, 'بنده');
+        expect(shop.state.cart.single.category, 'سوبرماركت');
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'preselects the existing store and switching keeps the old place',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        shop.addOrMergePlace('بنده', const [
+          ShopItem(name: 'خبز', quantity: 1),
+        ], category: 'سوبرماركت');
+        final stores = _buildStoresCubit(stores: supermarketStores);
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(
+              category: 'سوبرماركت',
+              existingItems: [ShopItem(name: 'خبز', quantity: 1)],
+              existingPlaceName: 'بنده',
+              existingPlaceCategory: 'سوبرماركت',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('بنده'), findsOneWidget);
+        expect(find.text('اختر الماركت'), findsNothing);
+        expect(find.text('خبز'), findsOneWidget);
+
+        await tester.tap(
+          find.widgetWithText(DropdownButtonFormField<String>, 'بنده'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('الفهد').last);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(productField, 'تمر');
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(addToCartButton);
+        await tester.tap(addToCartButton);
+        await tester.pumpAndSettle();
+        expect(shop.state.cart, hasLength(2));
+        expect(shop.state.cart.first.name, 'بنده');
+        expect(shop.state.cart.first.items.single.name, 'خبز');
+        expect(shop.state.cart.last.name, 'الفهد');
+        expect(shop.state.cart.last.category, 'سوبرماركت');
+        expect(shop.state.cart.last.items.single.name, 'تمر');
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'without store names the screen keeps the legacy category place',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = _buildStoresCubit();
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('اختر الماركت'), findsNothing);
+
+        await tester.enterText(productField, 'أرز');
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(addToCartButton);
+        await tester.tap(addToCartButton);
+        await tester.pumpAndSettle();
+        expect(shop.state.cart.single.name, 'سوبرماركت');
+        expect(shop.state.cart.single.category, isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      'a failed store-name load hides the picker and keeps legacy behavior',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = ShopStoresCubit(
+          GetStoresUseCase(_FakeStoresRepository(const Failure('offline'))),
+        );
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('اختر الماركت'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'اخرى never shows the picker even when other categories have stores',
+      (tester) async {
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = _buildStoresCubit(stores: supermarketStores);
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          pickerApp(
+            shop: shop,
+            stores: stores,
+            screen: const ShopItemEntryScreen(category: 'اخرى'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+        expect(find.text('اختر الماركت'), findsNothing);
+        expect(find.text('اسم المكان'), findsOneWidget);
+      },
+    );
+
+    Future<Object?> tapCategory(WidgetTester tester, String category) async {
+      Object? extra;
+      final shop = _buildCubit();
+      addTearDown(shop.close);
+      final stores = _buildStoresCubit(stores: supermarketStores);
+      addTearDown(stores.close);
+      await stores.load();
+      shop.addOrMergePlace('بنده', const [
+        ShopItem(name: 'خبز', quantity: 1),
+      ], category: 'سوبرماركت');
+      shop.addOrMergePlace('سوبرماركت', const [
+        ShopItem(name: 'أرز', quantity: 1),
+      ]);
+      shop.addOrMergePlace('خضروات', const [
+        ShopItem(name: 'جزر', quantity: 1),
+      ]);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => MultiBlocProvider(
+              providers: [
+                BlocProvider<ShopCubit>.value(value: shop),
+                BlocProvider<ShopStoresCubit>.value(value: stores),
+              ],
+              child: const Scaffold(body: ShopCategoryGrid()),
+            ),
+          ),
+          GoRoute(
+            path: '/customer/shop/items',
+            builder: (context, state) {
+              extra = state.extra;
+              return const Scaffold();
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text(category),
+            matching: find.byType(MergeSemantics),
+          ),
+          matching: find.byType(InkWell),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return extra;
+    }
+
+    testWidgets(
+      'a category with store names always opens a fresh entry screen',
+      (tester) async {
+        final extra = await tapCategory(tester, 'سوبرماركت');
+        expect(extra, 'سوبرماركت');
+      },
+    );
+
+    testWidgets(
+      'a category without store names still reopens its existing place',
+      (tester) async {
+        // The picker fixture only has SUPERMARKET stores, so خضروات falls
+        // back to the legacy reopen path.
+        final extra = await tapCategory(tester, 'خضروات');
+        expect(extra, isA<ShopItemEntryArgs>());
+        final args = extra! as ShopItemEntryArgs;
+        expect(args.category, 'خضروات');
+        expect(args.existingItems, isNotNull);
+        expect(args.existingItems!.single.name, 'جزر');
       },
     );
   });

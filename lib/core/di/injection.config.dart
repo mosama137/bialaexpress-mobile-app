@@ -75,6 +75,16 @@ import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart'
     as _i941;
 import '../../features/customer_shop/presentation/cubit/shop_cubit.dart'
     as _i1011;
+import '../../features/customer_stores/data/datasources/stores_remote_datasource.dart'
+    as _i37;
+import '../../features/customer_stores/data/repositories/stores_repository_impl.dart'
+    as _i495;
+import '../../features/customer_stores/domain/repositories/stores_repository.dart'
+    as _i134;
+import '../../features/customer_stores/domain/usecases/get_stores_usecase.dart'
+    as _i456;
+import '../../features/customer_stores/presentation/cubit/shop_stores_cubit.dart'
+    as _i965;
 import '../../features/driver_earnings/data/datasources/captain_stats_remote_datasource.dart'
     as _i809;
 import '../../features/driver_earnings/data/repositories/captain_stats_repository_impl.dart'
@@ -187,14 +197,15 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i806.ForegroundLocation>(),
       ),
     );
+    gh.lazySingleton<_i705.AdsRemoteDataSource>(
+      () => _i705.AdsRemoteDataSourceImpl(gh<_i557.ApiClient>()),
+    );
     gh.lazySingleton<_i161.AuthRemoteDataSource>(
       () => _i161.AuthRemoteDataSourceImpl(
         gh<_i557.ApiClient>(),
         gh<_i928.FcmService>(),
+        gh<_i306.StorageService>(),
       ),
-    );
-    gh.lazySingleton<_i705.AdsRemoteDataSource>(
-      () => _i705.AdsRemoteDataSourceImpl(gh<_i557.ApiClient>()),
     );
     gh.lazySingleton<_i602.CaptainOrderRemoteDataSource>(
       () => _i602.CaptainOrderRemoteDataSourceImpl(gh<_i557.ApiClient>()),
@@ -211,6 +222,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i760.PricingRemoteDataSource>(
       () => _i760.PricingRemoteDataSourceImpl(gh<_i557.ApiClient>()),
     );
+    gh.lazySingleton<_i37.StoresRemoteDataSource>(
+      () => _i37.StoresRemoteDataSourceImpl(gh<_i557.ApiClient>()),
+    );
     gh.lazySingleton<_i726.AdsRepository>(
       () => _i222.AdsRepositoryImpl(gh<_i705.AdsRemoteDataSource>()),
     );
@@ -225,6 +239,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i899.PricingRepository>(
       () => _i54.PricingRepositoryImpl(gh<_i760.PricingRemoteDataSource>()),
+    );
+    gh.lazySingleton<_i134.StoresRepository>(
+      () => _i495.StoresRepositoryImpl(gh<_i37.StoresRemoteDataSource>()),
     );
     gh.lazySingleton<_i278.OrderRepository>(
       () => _i933.OrderRepositoryImpl(
@@ -309,6 +326,12 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i457.CacheStore>(),
         gh<_i838.ConnectivityCubit>(),
       ),
+    );
+    gh.factory<_i456.GetStoresUseCase>(
+      () => _i456.GetStoresUseCase(gh<_i134.StoresRepository>()),
+    );
+    gh.lazySingleton<_i965.ShopStoresCubit>(
+      () => _i965.ShopStoresCubit(gh<_i456.GetStoresUseCase>()),
     );
     gh.factory<_i811.HistoryCubit>(
       () => _i811.HistoryCubit(

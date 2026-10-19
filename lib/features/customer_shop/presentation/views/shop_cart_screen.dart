@@ -931,7 +931,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     ShopPlace place,
     int placeIndex,
   ) {
-    final meta = shopCategoryMetaFor(place.name);
+    final meta = shopCategoryMetaFor(place.category ?? place.name);
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,

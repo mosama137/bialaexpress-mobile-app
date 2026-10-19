@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../cubit/shop_cubit.dart';
 import '../shop_categories.dart';
 import 'shop_item_entry_screen.dart';
@@ -97,11 +98,19 @@ class ShopCategoryGrid extends StatelessWidget {
   }
 
   // "اخرى" can match several distinct custom places, so there's no single
-  // one to reopen — always starts fresh there. Every other category maps to
-  // exactly one cart place by name, so if it's already in the cart this
-  // reopens it with what's there instead of starting a blank entry.
+  // one to reopen — always starts fresh there. Categories that have
+  // admin-managed store names also always start fresh: the user must pick
+  // the store first, so there is no single place to reopen either. Every
+  // other category maps to exactly one cart place by name, so if it's
+  // already in the cart this reopens it with what's there instead of
+  // starting a blank entry.
   void _openCategory(BuildContext context, String category) {
-    if (category == 'اخرى') {
+    final storesCubit = context.read<ShopStoresCubit>();
+    storesCubit.load();
+    final storeNames = storesCubit.state.namesFor(
+      shopCategoryMetaFor(category)?.apiCategory,
+    );
+    if (category == 'اخرى' || storeNames.isNotEmpty) {
       context.push('/customer/shop/items', extra: category);
       return;
     }

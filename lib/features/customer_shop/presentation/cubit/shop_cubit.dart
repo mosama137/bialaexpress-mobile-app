@@ -56,19 +56,32 @@ class ShopCubit extends Cubit<ShopState> {
   }
 
   /// Adds a new place to the cart, or appends its items to an existing
-  /// place with the same name (re-selecting the same category merges).
-  void addOrMergePlace(String placeName, List<ShopItem> items) {
+  /// place with the same name and [category] (reselecting the same store
+  /// merges). A null [category] matches legacy/custom places the same way
+  /// store-less carts always did, so the same store name can exist once per
+  /// category without merging across categories.
+  void addOrMergePlace(
+    String placeName,
+    List<ShopItem> items, {
+    String? category,
+  }) {
     final currentCart = List<ShopPlace>.from(state.cart);
-    final existingIndex = currentCart.indexWhere((p) => p.name == placeName);
+    final existingIndex = currentCart.indexWhere(
+      (p) => p.name == placeName && p.category == category,
+    );
 
     if (existingIndex >= 0) {
       final existing = currentCart[existingIndex];
       currentCart[existingIndex] = ShopPlace(
         name: existing.name,
         items: [...existing.items, ...items],
+        status: existing.status,
+        category: existing.category,
       );
     } else {
-      currentCart.add(ShopPlace(name: placeName, items: items));
+      currentCart.add(
+        ShopPlace(name: placeName, items: items, category: category),
+      );
     }
 
     emit(ShopUpdated(cart: currentCart));
@@ -86,7 +99,12 @@ class ShopCubit extends Cubit<ShopState> {
     if (updatedItems.isEmpty) {
       currentCart.removeAt(placeIndex);
     } else {
-      currentCart[placeIndex] = ShopPlace(name: place.name, items: updatedItems);
+      currentCart[placeIndex] = ShopPlace(
+        name: place.name,
+        items: updatedItems,
+        status: place.status,
+        category: place.category,
+      );
     }
 
     emit(ShopUpdated(cart: currentCart));
@@ -116,7 +134,12 @@ class ShopCubit extends Cubit<ShopState> {
 
     final updatedItems = List<ShopItem>.from(place.items);
     updatedItems[itemIndex] = ShopItem(name: item.name, quantity: newQuantity, unit: item.unit);
-    currentCart[placeIndex] = ShopPlace(name: place.name, items: updatedItems);
+    currentCart[placeIndex] = ShopPlace(
+      name: place.name,
+      items: updatedItems,
+      status: place.status,
+      category: place.category,
+    );
 
     emit(ShopUpdated(cart: currentCart));
   }
