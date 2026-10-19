@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_state.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
 import '../shop_categories.dart';
@@ -94,6 +95,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   bool _placeNameError = false;
   bool _storeError = false;
 
+  final _storePickerKey = GlobalKey();
   final _productNameFieldKey = GlobalKey();
   final _quantityRowKey = GlobalKey();
   final _addToCartButtonKey = GlobalKey();
@@ -111,7 +113,15 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     context.read<ShopStoresCubit>().load();
     startTourOnce(
       tourId: 'shop_item_entry_screen_tour',
+      prepare: _waitForStoreNames,
       steps: () => [
+        if (_storeNamesForTour().isNotEmpty)
+          AppTourStep(
+            targetKey: _storePickerKey,
+            title: 'اختر المتجر',
+            description:
+                'اختار المتجر اللي هتشتري منه الأول، وبعد كده اكتب اسم المنتج والكمية.',
+          ),
         AppTourStep(
           targetKey: _productNameFieldKey,
           title: 'اكتب اسم المنتج',
@@ -151,6 +161,21 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       .watch<ShopStoresCubit>()
       .state
       .namesFor(_categoryMeta?.apiCategory);
+
+  List<String> _storeNamesForTour() => context
+      .read<ShopStoresCubit>()
+      .state
+      .namesFor(_categoryMeta?.apiCategory);
+
+  Future<void> _waitForStoreNames() async {
+    final cubit = context.read<ShopStoresCubit>();
+    if (cubit.state.status != ShopStoresStatus.loading) return;
+    try {
+      await cubit.load().timeout(const Duration(seconds: 3));
+    } on Exception {
+      return;
+    }
+  }
 
   /// The store currently picked in the dropdown — an explicit selection, or
   /// the existing place's store when reopening it.
@@ -462,6 +487,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   const SizedBox(height: 24),
                 ] else if (storeNames.isNotEmpty) ...[
                   DropdownButtonFormField<String>(
+                    key: _storePickerKey,
                     initialValue: _effectiveSelectedStore(storeNames),
                     isExpanded: true,
                     icon: const Icon(

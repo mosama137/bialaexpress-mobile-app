@@ -57,6 +57,15 @@ creation-time data. Existing broader cross-account cache scoping remains separat
 work; new asynchronous repository writes use session-generation fencing.
 DI was regenerated with an output filter for `lib/core/di/injection.config.dart`.
 
+Admin-managed store names are committed/pushed app source: `ShopStoresCubit`
+loads `GET /client/stores` (active only) once per session; categories with
+managed names require picking one for item entry and group the cart by that
+store name, while categories without names keep the legacy category-title
+grouping and custom `اخرى` keeps its typed name. The item-entry tour opens with
+an `اختر المتجر` step for those categories, waiting up to three seconds for the
+store load and skipping the step while loading, on failure or with no names.
+This is source, not a published binary.
+
 Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
 33 in `test/internal_shipping_test.dart`, 7 in the customer-history repository
 test file and 2 in the customer-detail Cubit test file, plus focused Dart analysis
@@ -66,5 +75,6 @@ without a private `.env` bundle. No full suite, native build or device E2E ran.
 
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.
 - Keep documentation-only work to source/document inspection and `git diff --check`: no tests, analyzer, installs, codegen, builds, service commands or production flows. Do not read `.env`, secrets, signing material or credential-bearing logs.
+- Rule: any change to the app's UI (شكل) must review and update the app's guidance in the same task — keep the affected screen's AppTour steps, target keys and Arabic copy in sync, and update the detailed guide/README UI notes. A UI change is incomplete while its tour or guide notes are stale.
 - For future edit tasks, the user gives standing approval to commit and push the task's changes after implementation and required verification are complete, unless the user explicitly says otherwise. Do not commit after every individual file edit; commit the completed task. Inspect `git status`, `git diff` and `git log --oneline -10` before committing; stage only intended task changes and preserve unrelated work. Use a concise commit message matching the repository's style; check the current branch, remote and upstream before pushing; never force-push, amend commits or skip hooks. Dispatching workflows, signing, publishing or releasing still require separate explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.
 - This is an independent repository at `/home/ubuntu/apps/api/.related_apps/client-captain-app`. The live API is `/home/ubuntu/apps/api`, relative path `../..`; its guide is [../../AGENTS.md](../../AGENTS.md). The admin app is `../admin-app`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
