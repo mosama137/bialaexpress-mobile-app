@@ -23,6 +23,7 @@ class AppColors {
   static const Color surface = Color(0xFFFBF9F9);
   static const Color background = Color(0xFFF5F3F3);
   static const Color primaryFaintTint = Color(0xFFF0F7E8); // Faint green pill background
+  static const Color shopSurface = Color(0xFFF4F9ED); // Pale green shop-entry page
 
   // ── Text ──────────────────────────────────────────────────────────────────
   static const Color textPrimary = Color(0xFF1B1C1C);

@@ -61,14 +61,17 @@ Admin-managed store names are committed/pushed app source: `ShopStoresCubit`
 loads `GET /client/stores` (active only) once per session; categories with
 managed names require picking one for item entry and group the cart by that
 store name, while categories without names keep the legacy category-title
-grouping and custom `اخرى` keeps its typed name. The item-entry screen is now
-organized as section cards (store, item, quantity/unit, purchases) with inline
-validation, a minus/plus quantity stepper and a full-width `إضافة للقائمة`
-action; existing rows are labeled `في السلة` and new drafts `منتجات جديدة`.
-Home category cards show a badge with the matching cart-row count. The
-item-entry tour has five steps (store for managed names, item, quantity/unit,
-add-to-list, add-to-cart), waiting up to three seconds for the store load and
-skipping the store step while loading, on failure or with no names.
+grouping and custom `اخرى` keeps its typed name. The item-entry screen now uses
+a pale-green surface with a market/store card, white product and purchases
+cards, larger Cairo type and circular 48dp quantity controls; item rows use an
+icon placeholder (no product images or checkboxes), validation is inline and
+`إضافة للقائمة` adds a draft to the local list before the dark-green footer
+`متابعة إلى السلة` saves the place. Existing rows are labeled `في السلة` and new
+drafts `منتجات جديدة`; home category cards show a badge with the matching
+cart-row count. The item-entry tour has five steps (store for managed names,
+item, quantity/unit, add-to-list, continue-to-cart), waiting up to three seconds
+for the store load and skipping the store step while loading, on failure or with
+no names.
 This is source, not a published binary.
 
 Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
@@ -78,10 +81,11 @@ and `git diff --check`. Tests used `--no-pub` and
 `--no-test-assets`; customer fixtures load checked-in fonts/images directly,
 without a private `.env` bundle. No full suite, native build or device E2E ran.
 
-October 20 shop-entry UI verification: focused `flutter analyze --no-pub` was
-clean with the ignored `.env` asset present; 28 checks in `test/shop_test.dart`
-and 8 in `test/features/customer_home/presentation/home_responsive_test.dart`
-passed with `--no-pub --no-test-assets`. A regression run of
+October 20 shop-entry UI verification (re-run after the final pale-green visual
+pass): focused `flutter analyze --no-pub` was clean with the ignored `.env`
+asset present; 28 checks in `test/shop_test.dart` and 8 in
+`test/features/customer_home/presentation/home_responsive_test.dart` passed with
+`--no-pub --no-test-assets`. A regression run of
 `test/internal_shipping_test.dart` reported 32 passes and one unrelated
 `_Coverage.status` null failure in `failed submission does not retry or lose
 draft`; no shipping source changed. No full suite, native build, app publication

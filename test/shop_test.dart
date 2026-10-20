@@ -322,7 +322,7 @@ void main() {
             );
           }
         }
-        final footer = find.widgetWithText(ElevatedButton, 'أضف للسلة');
+        final footer = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
         await tester.ensureVisible(footer);
         await tester.pumpAndSettle();
         expect(footer.hitTestable(), findsOneWidget);
@@ -556,12 +556,12 @@ void main() {
     );
 
     testWidgets(
-      'أضف للسلة button is disabled until at least one item is added',
+      'متابعة إلى السلة button is disabled until at least one item is added',
       (tester) async {
         await tester.pumpWidget(createWidgetUnderTest('سوبرماركت'));
         await tester.pumpAndSettle();
 
-        final addToCartBtn = find.widgetWithText(ElevatedButton, 'أضف للسلة');
+        final addToCartBtn = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
         expect(tester.widget<ElevatedButton>(addToCartBtn).enabled, isFalse);
 
         await tester.enterText(find.byType(TextField).first, 'أرز');
@@ -641,7 +641,7 @@ void main() {
     final productField = find.byWidgetPredicate(
       (w) => w is TextField && w.decoration?.hintText == 'أدخل اسم المنتج',
     );
-    final addToCartButton = find.widgetWithText(ElevatedButton, 'أضف للسلة');
+    final addToCartButton = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
 
     testWidgets(
       'picker lists store names and requires a selection before adding',
@@ -658,7 +658,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('اختر الماركت'), findsOneWidget);
+        expect(find.text('اختر الماركت'), findsNWidgets(2));
 
         await tester.enterText(productField, 'أرز');
         await tester.tap(find.text('إضافة للقائمة'));
@@ -736,7 +736,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('بنده'), findsOneWidget);
-        expect(find.text('اختر الماركت'), findsNothing);
+        expect(find.text('اختر الماركت'), findsOneWidget);
         expect(find.text('خبز'), findsOneWidget);
 
         await tester.tap(
@@ -811,7 +811,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('اختر الماركت'), findsNothing);
+        expect(find.text('اختر الماركت'), findsOneWidget);
         expect(find.text('تعذر تحميل أسماء المتاجر.'), findsOneWidget);
         expect(find.text('إعادة المحاولة'), findsOneWidget);
 
