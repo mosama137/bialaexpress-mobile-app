@@ -930,7 +930,6 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   Widget _buildQuantityStepper() {
     final hasError = _quantityErrorText != null;
     return Container(
-      height: 50,
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(10),
@@ -947,44 +946,41 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             onPressed: () => _stepQuantity(1),
           ),
           Expanded(
-            child: SizedBox(
-              height: 48,
-              child: TextField(
-                key: const Key('shop_quantity_field'),
-                controller: _quantityController,
-                focusNode: _quantityFocusNode,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+            child: TextField(
+              key: const Key('shop_quantity_field'),
+              controller: _quantityController,
+              focusNode: _quantityFocusNode,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(
+                  RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                    RegExp(r'^\d{0,3}(\.\d{0,2})?$'),
-                  ),
-                ],
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _addItem(),
-                onChanged: (_) {
-                  if (_quantityErrorText != null) {
-                    setState(() => _quantityErrorText = null);
-                  }
-                },
-                textAlign: TextAlign.center,
-                textAlignVertical: TextAlignVertical.center,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
+              ],
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _addItem(),
+              onChanged: (_) {
+                if (_quantityErrorText != null) {
+                  setState(() => _quantityErrorText = null);
+                }
+              },
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(vertical: 13.5),
+                hintText: '1',
+                hintStyle: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                  hintText: '1',
-                  hintStyle: TextStyle(
-                    fontFamily: 'Cairo',
-                    color: AppColors.textSecondary,
-                  ),
+                  color: AppColors.textSecondary,
                 ),
               ),
             ),

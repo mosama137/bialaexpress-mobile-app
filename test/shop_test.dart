@@ -133,6 +133,15 @@ void main() {
         tester.getCenter(find.byTooltip('زيادة كمية المنتج')).dx,
         greaterThan(tester.getCenter(find.byTooltip('تقليل كمية المنتج')).dx),
       );
+      final quantityText = find.descendant(
+        of: quantity,
+        matching: find.byType(EditableText),
+      );
+      expect(
+        (tester.getCenter(quantityText).dy - tester.getCenter(quantity).dy)
+            .abs(),
+        lessThanOrEqualTo(1),
+      );
       for (final field in [find.byType(TextField)]) {
         for (var i = 0; i < field.evaluate().length; i++) {
           expect(tester.getSize(field.at(i)).height, inInclusiveRange(48, 72));
