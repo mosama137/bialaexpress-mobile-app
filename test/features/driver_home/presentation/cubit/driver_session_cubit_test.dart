@@ -485,11 +485,16 @@ void main() {
             () => getAvailableOrder.call(),
           ).thenAnswer((_) async => const Failure('GET timeout'));
           await tester.tap(
-            find.text(onTheWay ? 'تم تجميع الطلب' : 'تأكيد التجميع'),
+            find.text(onTheWay ? 'تم تجميع الطلب' : 'تم'),
           );
           await tester.pumpAndSettle();
           if (!onTheWay) {
-            await tester.tap(find.text('تأكيد'));
+            await tester.tap(
+              find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.text('تم'),
+              ),
+            );
             await tester.pumpAndSettle();
           }
           expect(find.byType(ActiveOrderDetailsScreen), findsOneWidget);

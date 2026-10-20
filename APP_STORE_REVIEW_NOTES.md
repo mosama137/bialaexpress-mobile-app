@@ -71,7 +71,7 @@ Open **السجل** (History), pull down to refresh, and tap a recent order for 
 1. Sign in with the driver review account. On Home, change **غير متاح** (Unavailable) to **متاح** (Available).
 2. Under **فرص التوصيل الجديدة** (New Delivery Opportunities), tap **قبول** (Accept) on the arranged test offer. Pull down to refresh if needed; automatic polling occurs every 30 seconds. Offers depend on backend assignment.
 3. Once an order is active, the availability switch is locked. Open **عرض تفاصيل الطلب** (View Order Details).
-4. For shopping, use **تأكيد التجميع** (Confirm Collection) for each place and confirm the dialog. Once every place is collected, tap **تم تجميع الطلب** (Order Collected), then **توصيل الطلب** (Deliver Order), and confirm with **تم التسليم** (Delivered).
+4. For shopping, tap **تم** (Done) at the end of each shop row and confirm the dialog. Once every place is collected, tap **تم تجميع الطلب** (Order Collected), then **توصيل الطلب** (Deliver Order), and confirm with **تم التسليم** (Delivered).
 5. For shipping, use the details-screen action **تم التسليم للعميل** (Delivered to Customer) for internal shipping or **تم التسليم للمكتب** (Delivered to Office) for external shipping, then confirm. External office handoff is distinct from final customer delivery.
 6. Open **الاجمالي** (Totals) to inspect order counts and delivery-cost totals for today, yesterday, and this week. Pull down to refresh. This is a summary screen, not a withdrawal or payout screen.
 

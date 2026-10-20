@@ -66,9 +66,9 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'تأكيد استلام الطلب',
-      message: 'هل تم استلام الطلب من ${shop.shopName}؟',
-      primaryLabel: 'تأكيد',
+      title: 'تأكيد تجميع الطلب',
+      message: 'هل تم تجميع الطلب من ${shop.shopName}؟',
+      primaryLabel: 'تم',
       secondaryLabel: 'تراجع',
     );
     if (confirmed != true || !mounted) return;
@@ -701,12 +701,12 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                     ),
                   ),
                 ),
+                if (showConfirmButtons) ...[
+                  const SizedBox(width: 12),
+                  _buildShopConfirmButton(order, shop),
+                ],
               ],
             ),
-            if (showConfirmButtons) ...[
-              const SizedBox(height: 8),
-              _buildShopConfirmButton(order, shop),
-            ],
             for (final item in shop.items)
               Padding(
                 padding: const EdgeInsetsDirectional.only(top: 6, start: 32),
@@ -770,10 +770,15 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     return ElevatedButton(
       onPressed: isConfirming ? null : () => _confirmShop(order.id, shop),
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: AppColors.white,
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        textStyle: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
       ),
       child: isConfirming
           ? const SizedBox(
@@ -781,18 +786,10 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               width: 14,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppColors.primaryDeep,
+                color: AppColors.white,
               ),
             )
-          : const Text(
-              'تأكيد التجميع',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primaryDeep,
-              ),
-            ),
+          : const Text('تم', textAlign: TextAlign.center),
     );
   }
 

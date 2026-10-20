@@ -295,9 +295,9 @@ void main() {
             expect(target.height, greaterThanOrEqualTo(48));
           }
           if (value.type == CaptainOrderType.shopping) {
-            await reachable(tester, find.text('تأكيد التجميع'));
+            await reachable(tester, find.text('تم'));
             final button = find.ancestor(
-              of: find.text('تأكيد التجميع'),
+              of: find.text('تم'),
               matching: find.byType(ElevatedButton),
             );
             expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
