@@ -129,6 +129,10 @@ void main() {
       expect(quantity, findsOneWidget);
       expect(units, findsOneWidget);
       expect(add, findsOneWidget);
+      expect(
+        tester.getCenter(find.byTooltip('زيادة كمية المنتج')).dx,
+        greaterThan(tester.getCenter(find.byTooltip('تقليل كمية المنتج')).dx),
+      );
       for (final field in [find.byType(TextField)]) {
         for (var i = 0; i < field.evaluate().length; i++) {
           expect(tester.getSize(field.at(i)).height, inInclusiveRange(48, 72));
@@ -322,6 +326,16 @@ void main() {
             );
           }
         }
+        final plus = find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'زيادة الكمية',
+        );
+        final minus = find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'تقليل الكمية',
+        );
+        expect(
+          tester.getCenter(plus.first).dx,
+          greaterThan(tester.getCenter(minus.first).dx),
+        );
         final footer = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
         await tester.ensureVisible(footer);
         await tester.pumpAndSettle();
@@ -561,7 +575,10 @@ void main() {
         await tester.pumpWidget(createWidgetUnderTest('سوبرماركت'));
         await tester.pumpAndSettle();
 
-        final addToCartBtn = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
+        final addToCartBtn = find.widgetWithText(
+          ElevatedButton,
+          'متابعة إلى السلة',
+        );
         expect(tester.widget<ElevatedButton>(addToCartBtn).enabled, isFalse);
 
         await tester.enterText(find.byType(TextField).first, 'أرز');
@@ -641,7 +658,10 @@ void main() {
     final productField = find.byWidgetPredicate(
       (w) => w is TextField && w.decoration?.hintText == 'أدخل اسم المنتج',
     );
-    final addToCartButton = find.widgetWithText(ElevatedButton, 'متابعة إلى السلة');
+    final addToCartButton = find.widgetWithText(
+      ElevatedButton,
+      'متابعة إلى السلة',
+    );
 
     testWidgets(
       'picker lists store names and requires a selection before adding',

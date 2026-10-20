@@ -63,8 +63,9 @@ managed names require picking one for item entry and group the cart by that
 store name, while categories without names keep the legacy category-title
 grouping and custom `اخرى` keeps its typed name. The item-entry screen now uses
 a pale-green surface with a market/store card, white product and purchases
-cards, compact Cairo type, equal 50/50 quantity/unit columns and 36dp circular
-quantity controls with 48dp touch targets; item rows use an
+cards, compact Cairo type, equal 50/50 quantity/unit columns and 32dp circular
+quantity controls with 48dp touch targets (plus on the right, minus on the left),
+plus 48dp inputs and tighter card padding; item rows use an
 icon placeholder (no product images or checkboxes), validation is inline and
 `إضافة للقائمة` adds a draft to the local list before the dark-green footer
 `متابعة إلى السلة` saves the place. Existing rows are labeled `في السلة` and new
@@ -82,8 +83,8 @@ and `git diff --check`. Tests used `--no-pub` and
 `--no-test-assets`; customer fixtures load checked-in fonts/images directly,
 without a private `.env` bundle. No full suite, native build or device E2E ran.
 
-October 20 shop-entry UI verification (re-run after the final pale-green visual
-pass with compact type and equal quantity/unit columns): focused `flutter analyze --no-pub` was clean with the ignored `.env`
+October 20 shop-entry UI verification (re-run after the final compact sizing
+pass with smaller type, card padding and quantity controls): focused `flutter analyze --no-pub` was clean with the ignored `.env`
 asset present; 28 checks in `test/shop_test.dart` and 8 in
 `test/features/customer_home/presentation/home_responsive_test.dart` passed with
 `--no-pub --no-test-assets`. A regression run of

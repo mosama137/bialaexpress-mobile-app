@@ -441,13 +441,13 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     return InputDecoration(
       hintText: hintText,
       errorText: errorText,
-      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
         color: AppColors.textSecondary,
-        fontSize: 14,
+        fontSize: 12,
       ),
       isDense: true,
       constraints: BoxConstraints(minHeight: minHeight),
@@ -480,29 +480,29 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     );
     return InputDecoration(
       errorText: errorText,
-      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
       filled: true,
       fillColor: AppColors.white,
       isDense: false,
-      constraints: const BoxConstraints(minHeight: 56),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      constraints: const BoxConstraints(minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       prefixIcon: Container(
-        width: 52,
-        height: 56,
+        width: 44,
+        height: 48,
         decoration: const BoxDecoration(
           color: AppColors.primaryFaintTint,
           borderRadius: BorderRadius.only(
-            topRight: Radius.circular(12),
-            bottomRight: Radius.circular(12),
+            topRight: Radius.circular(10),
+            bottomRight: Radius.circular(10),
           ),
         ),
         child: const Icon(
           Icons.storefront_outlined,
           color: AppColors.primaryDark,
-          size: 20,
+          size: 18,
         ),
       ),
-      prefixIconConstraints: const BoxConstraints(minWidth: 52, minHeight: 56),
+      prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 48),
       enabledBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
@@ -569,7 +569,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -585,14 +585,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 children: [
                   if (_isOther) ...[
                     _buildPlaceNameCard(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ] else if (_hasStoreSection(storesState, storeNames)) ...[
                     _buildStoreCard(storesState, storeNames),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ],
                   _buildProductCard(),
                   if (hasPurchases) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     _buildPurchasesCard(existingItems),
                   ],
                 ],
@@ -620,14 +620,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               setState(() => _placeErrorText = null);
             }
           },
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           decoration: _decoration(
             hintText: 'اكتب اسم المكان',
             errorText: _placeErrorText,
-            minHeight: 56,
+            minHeight: 48,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 16,
+              horizontal: 10,
+              vertical: 12,
             ),
           ),
         ),
@@ -665,7 +665,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                     'جارٍ تحميل المتاجر...',
                     style: TextStyle(
                       fontFamily: 'Cairo',
-                      fontSize: 14,
+                      fontSize: 12,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -690,7 +690,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               Icon(
                 Icons.info_outline_rounded,
                 color: AppColors.warning,
-                size: 20,
+                size: 18,
               ),
               SizedBox(width: 8),
               Expanded(
@@ -698,7 +698,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   'تعذر تحميل أسماء المتاجر.',
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 14,
+                    fontSize: 12,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -711,11 +711,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             child: TextButton.icon(
               onPressed: () =>
                   context.read<ShopStoresCubit>().load(forceRefresh: true),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
               label: const Text(
                 'إعادة المحاولة',
                 style: TextStyle(
                   fontFamily: 'Cairo',
+                  fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -725,7 +726,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             'يمكنك متابعة إضافة المنتجات وسيتم حفظ الطلب باسم القسم.',
             style: TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 12,
+              fontSize: 11,
               color: AppColors.textSecondary,
             ),
           ),
@@ -745,6 +746,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           isExpanded: true,
           icon: const Icon(
             Icons.keyboard_arrow_down_rounded,
+            size: 20,
             color: AppColors.textSecondary,
           ),
           decoration: _storeDecoration(errorText: _storeErrorText),
@@ -753,7 +755,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             style: const TextStyle(
               fontFamily: 'Cairo',
               color: AppColors.textSecondary,
-              fontSize: 14,
+              fontSize: 12,
             ),
           ),
           items: storeNames.map((name) {
@@ -762,7 +764,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               child: Text(
                 name,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
               ),
             );
           }).toList(),
@@ -792,48 +794,48 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               setState(() => _productErrorText = null);
             }
           },
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           decoration: _decoration(
             hintText: meta?.itemHint ?? 'اكتب اسم المنتج',
             errorText: _productErrorText,
             suffixIcon: const Icon(
               Icons.search_rounded,
-              size: 20,
+              size: 18,
               color: AppColors.textSecondary,
             ),
-            minHeight: 56,
+            minHeight: 48,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 16,
+              horizontal: 10,
+              vertical: 12,
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         _buildQuantityRow(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         ConstrainedBox(
           key: _addToListButtonKey,
           constraints: const BoxConstraints(
             minWidth: double.infinity,
-            minHeight: 56,
+            minHeight: 48,
           ),
           child: ElevatedButton.icon(
             onPressed: _addItem,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryDark,
               foregroundColor: AppColors.white,
-              minimumSize: const Size.fromHeight(56),
+              minimumSize: const Size.fromHeight(48),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
               ),
               elevation: 0,
               textStyle: const TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 15,
+                fontSize: 13,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            icon: const Icon(Icons.add_rounded, size: 20),
+            icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('إضافة للقائمة'),
           ),
         ),
@@ -844,11 +846,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   Widget _buildQuantityRow() {
     const labelStyle = TextStyle(
       fontFamily: 'Cairo',
-      fontSize: 13,
+      fontSize: 11,
       fontWeight: FontWeight.w600,
       color: AppColors.textPrimary,
     );
-    const fieldStyle = TextStyle(fontFamily: 'Cairo', fontSize: 14);
+    const fieldStyle = TextStyle(fontFamily: 'Cairo', fontSize: 12);
     return Row(
       key: _quantityRowKey,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -862,7 +864,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 textAlign: TextAlign.center,
                 style: labelStyle,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               _buildQuantityStepper(),
               if (_quantityErrorText != null) ...[
                 const SizedBox(height: 6),
@@ -871,7 +873,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 12,
+                    fontSize: 11,
                     color: AppColors.error,
                   ),
                 ),
@@ -879,7 +881,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             ],
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -889,21 +891,22 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 textAlign: TextAlign.center,
                 style: labelStyle,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 key: const Key('shop_unit_field'),
                 initialValue: _selectedUnit,
                 isExpanded: true,
                 icon: const Icon(
                   Icons.keyboard_arrow_down_rounded,
+                  size: 20,
                   color: AppColors.textSecondary,
                 ),
                 decoration: _decoration(
                   hintText: '',
-                  minHeight: 56,
+                  minHeight: 50,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 16,
+                    vertical: 12,
                   ),
                 ),
                 items: _units.map((unit) {
@@ -927,10 +930,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   Widget _buildQuantityStepper() {
     final hasError = _quantityErrorText != null;
     return Container(
-      height: 56,
+      height: 50,
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: hasError ? _errorBorderColor : AppColors.border,
           width: hasError ? 1.5 : 1,
@@ -939,9 +942,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       child: Row(
         children: [
           _circleAction(
-            icon: Icons.remove_rounded,
-            tooltip: 'تقليل كمية المنتج',
-            onPressed: () => _stepQuantity(-1),
+            icon: Icons.add_rounded,
+            tooltip: 'زيادة كمية المنتج',
+            onPressed: () => _stepQuantity(1),
           ),
           Expanded(
             child: SizedBox(
@@ -970,7 +973,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
                 decoration: const InputDecoration(
@@ -987,9 +990,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             ),
           ),
           _circleAction(
-            icon: Icons.add_rounded,
-            tooltip: 'زيادة كمية المنتج',
-            onPressed: () => _stepQuantity(1),
+            icon: Icons.remove_rounded,
+            tooltip: 'تقليل كمية المنتج',
+            onPressed: () => _stepQuantity(-1),
           ),
         ],
       ),
@@ -1018,13 +1021,13 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           foregroundColor: foregroundColor,
         ),
         icon: Container(
-          width: 36,
-          height: 36,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
             color: backgroundColor,
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 18),
+          child: Icon(icon, size: 16),
         ),
       ),
     );
@@ -1035,25 +1038,25 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     return _ShopSectionCard(
       title: 'قائمة مشترياتي',
       trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: AppColors.primaryFaintTint,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(
               Icons.shopping_bag_outlined,
-              size: 16,
+              size: 14,
               color: AppColors.primaryDark,
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 4),
             Text(
               '$total',
               style: const TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: FontWeight.bold,
                 color: AppColors.primaryDark,
               ),
@@ -1099,7 +1102,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           label,
           style: const TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 13,
+            fontSize: 11,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
@@ -1109,7 +1112,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           '($count)',
           style: const TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 12,
+            fontSize: 11,
             color: AppColors.textSecondary,
           ),
         ),
@@ -1123,7 +1126,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         ? 'أضف منتجًا واحدًا على الأقل للقائمة'
         : 'اكتب اسم المكان أولًا';
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       color: AppColors.shopSurface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1132,7 +1135,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             key: _addToCartButtonKey,
             constraints: const BoxConstraints(
               minWidth: double.infinity,
-              minHeight: 56,
+              minHeight: 48,
             ),
             child: ElevatedButton(
               onPressed: canAdd ? () => _addToCart(context) : null,
@@ -1143,21 +1146,21 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   alpha: 0.5,
                 ),
                 disabledForegroundColor: AppColors.textSecondary,
-                minimumSize: const Size.fromHeight(56),
+                minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 elevation: 0,
                 textStyle: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.chevron_right, size: 20),
+                  Icon(Icons.chevron_right, size: 18),
                   SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -1167,21 +1170,21 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                     ),
                   ),
                   SizedBox(width: 8),
-                  Icon(Icons.shopping_cart_outlined, size: 20),
+                  Icon(Icons.shopping_cart_outlined, size: 18),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           if (!canAdd)
             Padding(
-              padding: const EdgeInsets.only(bottom: 4),
+              padding: const EdgeInsets.only(bottom: 2),
               child: Text(
                 disabledHint,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 12,
+                  fontSize: 11,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -1201,7 +1204,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                     'راجع منتجاتك قبل تأكيد الطلب',
                     style: TextStyle(
                       fontFamily: 'Cairo',
-                      fontSize: 12,
+                      fontSize: 11,
                       color: AppColors.textSecondary,
                     ),
                   ),
@@ -1220,11 +1223,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     required VoidCallback onDelete,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.border),
       ),
       child: LayoutBuilder(
@@ -1239,7 +1242,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 item.name,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 15,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
@@ -1249,22 +1252,22 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 '${item.formattedQuantity} ${item.unit}',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 13,
+                  fontSize: 11,
                   color: AppColors.textSecondary,
                 ),
               ),
             ],
           );
           final placeholder = Container(
-            width: 48,
-            height: 48,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: AppColors.primaryFaintTint,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
               Icons.shopping_basket_outlined,
-              size: 24,
+              size: 20,
               color: AppColors.primaryDark,
             ),
           );
@@ -1279,15 +1282,15 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               _circleAction(
-                icon: Icons.remove_rounded,
-                tooltip: 'تقليل الكمية',
-                onPressed: onDecrement,
-              ),
-              const SizedBox(width: 6),
-              _circleAction(
                 icon: Icons.add_rounded,
                 tooltip: 'زيادة الكمية',
                 onPressed: onIncrement,
+              ),
+              const SizedBox(width: 4),
+              _circleAction(
+                icon: Icons.remove_rounded,
+                tooltip: 'تقليل الكمية',
+                onPressed: onDecrement,
               ),
             ],
           );
@@ -1298,13 +1301,13 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 Row(
                   children: [
                     remove,
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     placeholder,
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(child: details),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: controls,
@@ -1315,11 +1318,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           return Row(
             children: [
               remove,
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               placeholder,
-              const SizedBox(width: 10),
-              Expanded(child: details),
               const SizedBox(width: 8),
+              Expanded(child: details),
+              const SizedBox(width: 6),
               controls,
             ],
           );
@@ -1349,10 +1352,10 @@ class _ShopSectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: borderColor == null ? null : Border.all(color: borderColor!),
       ),
       child: Column(
@@ -1365,16 +1368,16 @@ class _ShopSectionCard extends StatelessWidget {
                   title,
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                     color: titleColor,
                   ),
                 ),
               ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              if (trailing != null) ...[const SizedBox(width: 6), trailing!],
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           ...children,
         ],
       ),
