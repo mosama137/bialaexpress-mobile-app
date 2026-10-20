@@ -61,9 +61,14 @@ Admin-managed store names are committed/pushed app source: `ShopStoresCubit`
 loads `GET /client/stores` (active only) once per session; categories with
 managed names require picking one for item entry and group the cart by that
 store name, while categories without names keep the legacy category-title
-grouping and custom `اخرى` keeps its typed name. The item-entry tour opens with
-an `اختر المتجر` step for those categories, waiting up to three seconds for the
-store load and skipping the step while loading, on failure or with no names.
+grouping and custom `اخرى` keeps its typed name. The item-entry screen is now
+organized as section cards (store, item, quantity/unit, purchases) with inline
+validation, a minus/plus quantity stepper and a full-width `إضافة للقائمة`
+action; existing rows are labeled `في السلة` and new drafts `منتجات جديدة`.
+Home category cards show a badge with the matching cart-row count. The
+item-entry tour has five steps (store for managed names, item, quantity/unit,
+add-to-list, add-to-cart), waiting up to three seconds for the store load and
+skipping the store step while loading, on failure or with no names.
 This is source, not a published binary.
 
 Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
@@ -72,6 +77,15 @@ test file and 2 in the customer-detail Cubit test file, plus focused Dart analys
 and `git diff --check`. Tests used `--no-pub` and
 `--no-test-assets`; customer fixtures load checked-in fonts/images directly,
 without a private `.env` bundle. No full suite, native build or device E2E ran.
+
+October 20 shop-entry UI verification: focused `flutter analyze --no-pub` was
+clean with the ignored `.env` asset present; 28 checks in `test/shop_test.dart`
+and 8 in `test/features/customer_home/presentation/home_responsive_test.dart`
+passed with `--no-pub --no-test-assets`. A regression run of
+`test/internal_shipping_test.dart` reported 32 passes and one unrelated
+`_Coverage.status` null failure in `failed submission does not retry or lose
+draft`; no shipping source changed. No full suite, native build, app publication
+or device E2E ran.
 
 - Rule: before implementing any change in this app (code, UI, tests, documentation or configuration), present the user with concrete options and wait for their explicit selection/confirmation. Do not start editing before that, even when the request itself seems clear.
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.

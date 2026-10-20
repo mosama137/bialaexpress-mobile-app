@@ -10,6 +10,7 @@ import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
+import 'package:tawseel/core/widgets/checkout_layout.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
 import 'package:tawseel/features/customer_history/domain/repositories/order_repository.dart';
@@ -76,9 +77,7 @@ ShopCubit _buildCubit() {
 }
 
 ShopStoresCubit _buildStoresCubit({List<ShopStore> stores = const []}) =>
-    ShopStoresCubit(
-      GetStoresUseCase(_FakeStoresRepository(Success(stores))),
-    );
+    ShopStoresCubit(GetStoresUseCase(_FakeStoresRepository(Success(stores))));
 
 void main() {
   setUpAll(() async {
@@ -91,76 +90,63 @@ void main() {
   });
   tearDownAll(() => getIt.reset());
 
-  testWidgets(
-    'category inputs fit their text without full-width quantity rows',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 667);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      await tester.runAsync(() async {
-        final font = FontLoader('Cairo')
-          ..addFont(rootBundle.load('assets/fonts/Cairo-Variable.ttf'));
-        await font.load();
-      });
-      final cubit = _buildCubit();
-      addTearDown(cubit.close);
-      final storesCubit = _buildStoresCubit();
-      addTearDown(storesCubit.close);
-      for (final category in kShopCategories) {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.lightTheme,
-            home: MultiBlocProvider(
-              providers: [
-                BlocProvider.value(value: cubit),
-                BlocProvider.value(value: storesCubit),
-              ],
-              child: ShopItemEntryScreen(
-                key: ValueKey(category.title),
-                category: category.title,
-              ),
+  testWidgets('category item controls stay usable at narrow widths', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 667);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.runAsync(() async {
+      final font = FontLoader('Cairo')
+        ..addFont(rootBundle.load('assets/fonts/Cairo-Variable.ttf'));
+      await font.load();
+    });
+    final cubit = _buildCubit();
+    addTearDown(cubit.close);
+    final storesCubit = _buildStoresCubit();
+    addTearDown(storesCubit.close);
+    for (final category in kShopCategories) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: cubit),
+              BlocProvider.value(value: storesCubit),
+            ],
+            child: ShopItemEntryScreen(
+              key: ValueKey(category.title),
+              category: category.title,
             ),
           ),
-        );
-        await tester.pumpAndSettle();
-        final quantity = find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.hintText == 'الكمية',
-        );
-        final units = find.byType(DropdownButtonFormField<String>);
-        final add = find.widgetWithIcon(ElevatedButton, Icons.add);
-        for (final field in [find.byType(TextField), units]) {
-          for (var i = 0; i < field.evaluate().length; i++) {
-            expect(
-              tester.getSize(field.at(i)).height,
-              inInclusiveRange(48, 60),
-            );
-          }
+        ),
+      );
+      await tester.pumpAndSettle();
+      final quantity = find.byKey(const Key('shop_quantity_field'));
+      final units = find.byKey(const Key('shop_unit_field'));
+      final add = find.text('إضافة للقائمة');
+      expect(quantity, findsOneWidget);
+      expect(units, findsOneWidget);
+      expect(add, findsOneWidget);
+      for (final field in [find.byType(TextField)]) {
+        for (var i = 0; i < field.evaluate().length; i++) {
+          expect(tester.getSize(field.at(i)).height, inInclusiveRange(48, 72));
         }
-        expect(tester.getSize(quantity).width, lessThan(100));
-        expect(tester.getSize(units).width, lessThan(150));
-        expect(
-          tester.getCenter(quantity).dy,
-          closeTo(tester.getCenter(units).dy, 1),
-        );
-        expect(
-          tester.getCenter(quantity).dy,
-          closeTo(tester.getCenter(add).dy, 1),
-        );
-        final originalWidth = tester.getSize(units).width;
-        await tester.tap(units);
-        await tester.pumpAndSettle();
-        final options =
-            kCategoryUnits[category.title] ?? kCategoryUnits['اخرى']!;
-        await tester.ensureVisible(find.text(options.last).last);
-        await tester.tap(find.text(options.last).last);
-        await tester.pumpAndSettle();
-        expect(tester.getSize(units).width, originalWidth);
-        expect(tester.takeException(), isNull);
       }
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+      expect(tester.getSize(units).width, lessThan(150));
+      final originalWidth = tester.getSize(units).width;
+      await tester.tap(units);
+      await tester.pumpAndSettle();
+      final options = kCategoryUnits[category.title] ?? kCategoryUnits['اخرى']!;
+      await tester.ensureVisible(find.text(options.last).last);
+      await tester.tap(find.text(options.last).last);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(units).width, originalWidth);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'all category cards share dimensions across widths and text scales',
@@ -304,9 +290,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final product = find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.hintText == 'أدخل اسم المنتج',
-        );
+        final product = find.byType(TextField).first;
         await tester.ensureVisible(product);
         await tester.enterText(product, 'منتج إضافي باسم طويل للمراجعة');
         final units = find.byType(DropdownButtonFormField<String>);
@@ -316,15 +300,13 @@ void main() {
         await tester.ensureVisible(find.text('حزمة/ربطة').last);
         await tester.tap(find.text('حزمة/ربطة').last);
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.byIcon(Icons.add));
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.ensureVisible(find.text('إضافة للقائمة'));
+        await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
         for (final label in ['زيادة الكمية', 'تقليل الكمية', 'حذف المنتج']) {
-          final controls = find.widgetWithIcon(IconButton, switch (label) {
-            'زيادة الكمية' => Icons.add_rounded,
-            'تقليل الكمية' => Icons.remove_rounded,
-            _ => Icons.close_rounded,
-          });
+          final controls = find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == label,
+          );
           expect(controls, findsNWidgets(2));
           for (var i = 0; i < 2; i++) {
             await tester.ensureVisible(controls.at(i));
@@ -422,20 +404,17 @@ void main() {
       },
     );
 
-    test(
-      'cart edits preserve a place category and status',
-      () {
-        final cubit = _buildCubit();
-        cubit.addOrMergePlace('الفهد', const [
-          ShopItem(name: 'أرز', quantity: 2),
-        ], category: 'سوبرماركت');
-        cubit.updateItemQuantity(0, 0, 1);
+    test('cart edits preserve a place category and status', () {
+      final cubit = _buildCubit();
+      cubit.addOrMergePlace('الفهد', const [
+        ShopItem(name: 'أرز', quantity: 2),
+      ], category: 'سوبرماركت');
+      cubit.updateItemQuantity(0, 0, 1);
 
-        expect(cubit.state.cart.single.category, 'سوبرماركت');
-        cubit.removeItem(0, 0);
-        expect(cubit.state.cart, isEmpty);
-      },
-    );
+      expect(cubit.state.cart.single.category, 'سوبرماركت');
+      cubit.removeItem(0, 0);
+      expect(cubit.state.cart, isEmpty);
+    });
 
     test(
       'removeItem removes just that item, keeps the place if others remain',
@@ -512,6 +491,34 @@ void main() {
       cubit.updateItemQuantity(0, 0, -1);
       expect(cubit.state.cart.first.items.first.quantity, 0.5);
     });
+
+    test('cart counts map places to their home category', () {
+      final counts = shopCartItemCounts(const [
+        ShopPlace(
+          name: 'بنده',
+          category: 'سوبرماركت',
+          items: [
+            ShopItem(name: 'أرز', quantity: 1),
+            ShopItem(name: 'خبز', quantity: 1),
+          ],
+        ),
+        ShopPlace(
+          name: 'صيدلية النور',
+          category: 'صيدلية',
+          items: [ShopItem(name: 'بنادول', quantity: 1)],
+        ),
+        ShopPlace(
+          name: 'خضروات',
+          items: [ShopItem(name: 'جزر', quantity: 1)],
+        ),
+        ShopPlace(
+          name: 'مكان مخصص',
+          items: [ShopItem(name: 'شيء', quantity: 1)],
+        ),
+      ]);
+
+      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضروات': 1});
+    });
   });
 
   group('ShopItemEntryScreen Widget Tests', () {
@@ -558,12 +565,55 @@ void main() {
         expect(tester.widget<ElevatedButton>(addToCartBtn).enabled, isFalse);
 
         await tester.enterText(find.byType(TextField).first, 'أرز');
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
 
         expect(tester.widget<ElevatedButton>(addToCartBtn).enabled, isTrue);
       },
     );
+
+    testWidgets('quantity stepper follows whole and weight units', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createWidgetUnderTest('سوبرماركت'));
+      await tester.pumpAndSettle();
+
+      final quantity = find.byKey(const Key('shop_quantity_field'));
+      String quantityText() =>
+          tester.widget<TextField>(quantity).controller!.text;
+      expect(quantityText(), '1');
+
+      await tester.tap(find.byTooltip('زيادة كمية المنتج'));
+      await tester.pump();
+      expect(quantityText(), '2');
+
+      await tester.tap(find.byKey(const Key('shop_unit_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('كيلو').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('تقليل كمية المنتج'));
+      await tester.pump();
+      expect(quantityText(), '1.5');
+    });
+
+    testWidgets('item validation stays inline and does not add a draft', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createWidgetUnderTest('سوبرماركت'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('إضافة للقائمة'));
+      await tester.pumpAndSettle();
+      expect(find.text('الرجاء إدخال اسم المنتج'), findsOneWidget);
+      expect(find.text('قائمة مشترياتي'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, 'أرز');
+      await tester.enterText(find.byKey(const Key('shop_quantity_field')), '0');
+      await tester.tap(find.text('إضافة للقائمة'));
+      await tester.pumpAndSettle();
+      expect(find.text('الرجاء إدخال كمية صحيحة أكبر من صفر'), findsOneWidget);
+      expect(find.text('قائمة مشترياتي'), findsNothing);
+    });
   });
 
   group('Shop store name picker', () {
@@ -611,12 +661,15 @@ void main() {
         expect(find.text('اختر الماركت'), findsOneWidget);
 
         await tester.enterText(productField, 'أرز');
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(addToCartButton);
         await tester.tap(addToCartButton);
         await tester.pumpAndSettle();
-        expect(find.text('الرجاء اختيار المتجر أولاً'), findsOneWidget);
+        expect(
+          find.text('الرجاء اختيار المتجر أولاً'),
+          findsAtLeastNWidgets(1),
+        );
         expect(shop.state.cart, isEmpty);
 
         // Let the snackbar's auto-dismiss timer finish.
@@ -625,40 +678,39 @@ void main() {
       },
     );
 
-    testWidgets(
-      'picking a store adds the items under the store name',
-      (tester) async {
-        final shop = _buildCubit();
-        addTearDown(shop.close);
-        final stores = _buildStoresCubit(stores: supermarketStores);
-        addTearDown(stores.close);
-        await tester.pumpWidget(
-          pickerApp(
-            shop: shop,
-            stores: stores,
-            screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.widgetWithText(DropdownButtonFormField<String>, 'اختر الماركت'),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('بنده').last);
-        await tester.pumpAndSettle();
+    testWidgets('picking a store adds the items under the store name', (
+      tester,
+    ) async {
+      final shop = _buildCubit();
+      addTearDown(shop.close);
+      final stores = _buildStoresCubit(stores: supermarketStores);
+      addTearDown(stores.close);
+      await tester.pumpWidget(
+        pickerApp(
+          shop: shop,
+          stores: stores,
+          screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'اختر الماركت'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('بنده').last);
+      await tester.pumpAndSettle();
 
-        await tester.enterText(productField, 'أرز');
-        await tester.tap(find.byIcon(Icons.add));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(addToCartButton);
-        await tester.tap(addToCartButton);
-        await tester.pumpAndSettle();
-        expect(find.text('تم إضافة المنتجات إلى السلة'), findsOneWidget);
-        expect(shop.state.cart.single.name, 'بنده');
-        expect(shop.state.cart.single.category, 'سوبرماركت');
-        await tester.pumpWidget(const SizedBox.shrink());
-      },
-    );
+      await tester.enterText(productField, 'أرز');
+      await tester.tap(find.text('إضافة للقائمة'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addToCartButton);
+      await tester.tap(addToCartButton);
+      await tester.pumpAndSettle();
+      expect(find.text('تم إضافة المنتجات إلى السلة'), findsOneWidget);
+      expect(shop.state.cart.single.name, 'بنده');
+      expect(shop.state.cart.single.category, 'سوبرماركت');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets(
       'preselects the existing store and switching keeps the old place',
@@ -695,8 +747,11 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.enterText(productField, 'تمر');
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
+        expect(find.text('قائمة مشترياتي'), findsOneWidget);
+        expect(find.text('في السلة'), findsOneWidget);
+        expect(find.text('منتجات جديدة'), findsOneWidget);
         await tester.ensureVisible(addToCartButton);
         await tester.tap(addToCartButton);
         await tester.pumpAndSettle();
@@ -728,7 +783,7 @@ void main() {
         expect(find.text('اختر الماركت'), findsNothing);
 
         await tester.enterText(productField, 'أرز');
-        await tester.tap(find.byIcon(Icons.add));
+        await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(addToCartButton);
         await tester.tap(addToCartButton);
@@ -757,6 +812,30 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('اختر الماركت'), findsNothing);
+        expect(find.text('تعذر تحميل أسماء المتاجر.'), findsOneWidget);
+        expect(find.text('إعادة المحاولة'), findsOneWidget);
+
+        await tester.enterText(productField, 'أرز');
+        final contentScroll = find
+            .descendant(
+              of: find.byType(CheckoutLayout),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.text('إضافة للقائمة'),
+          120,
+          scrollable: contentScroll,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('إضافة للقائمة'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(addToCartButton);
+        await tester.tap(addToCartButton);
+        await tester.pumpAndSettle();
+        expect(shop.state.cart.single.name, 'سوبرماركت');
+        expect(shop.state.cart.single.category, isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
       },
     );
 

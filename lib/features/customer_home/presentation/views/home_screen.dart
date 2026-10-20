@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -9,6 +10,9 @@ import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
+import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
+import '../../../customer_shop/presentation/cubit/shop_state.dart';
+import '../../../customer_shop/presentation/shop_categories.dart';
 import '../../../customer_shop/presentation/views/shop_category_screen.dart';
 import '../cubit/ads_cubit.dart';
 import '../cubit/home_cubit.dart';
@@ -42,6 +46,22 @@ class _HomeScreenState extends State<HomeScreen>
               'اختار القسم لإضافة طلباتك. تقدر تجمع أكتر من متجر في نفس السلة، وللشحن اختار تبويب شحن من تحت.',
         ),
       ],
+    );
+  }
+
+  /// Keeps the category badges live without making the grid itself depend on
+  /// the customer shell's provider. Standalone widget tests have no
+  /// [ShopCubit] registered, so they keep rendering the plain grid.
+  Widget _buildCategoryGrid() {
+    if (!getIt.isRegistered<ShopCubit>()) {
+      return ShopCategoryGrid(firstCardKey: _shopCardKey);
+    }
+    return BlocBuilder<ShopCubit, ShopState>(
+      bloc: getIt<ShopCubit>(),
+      builder: (context, state) => ShopCategoryGrid(
+        firstCardKey: _shopCardKey,
+        cartItemCounts: shopCartItemCounts(state.cart),
+      ),
     );
   }
 
@@ -120,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ShopCategoryGrid(firstCardKey: _shopCardKey),
+                  _buildCategoryGrid(),
                   const SizedBox(height: 28),
 
                   const Text(

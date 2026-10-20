@@ -9,9 +9,13 @@ import 'shop_item_entry_screen.dart';
 
 /// Embedded in the home's scroll content, under its shared ShopCubit.
 class ShopCategoryGrid extends StatelessWidget {
-  const ShopCategoryGrid({super.key, this.firstCardKey});
+  const ShopCategoryGrid({super.key, this.firstCardKey, this.cartItemCounts});
 
   final Key? firstCardKey;
+
+  /// Number of cart rows per category title, shown as a badge on each card.
+  /// Null/empty keeps the grid usable outside the customer shell.
+  final Map<String, int>? cartItemCounts;
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +89,7 @@ class ShopCategoryGrid extends StatelessWidget {
                     category,
                     titleStyle: titleStyle,
                     subtitleStyle: subtitleStyle,
+                    itemCount: cartItemCounts?[category.title] ?? 0,
                     key: category == kShopCategories.first
                         ? firstCardKey
                         : null,
@@ -134,6 +139,7 @@ class ShopCategoryGrid extends StatelessWidget {
     ShopCategoryMeta category, {
     required TextStyle titleStyle,
     required TextStyle subtitleStyle,
+    required int itemCount,
     Key? key,
   }) {
     return MergeSemantics(
@@ -177,6 +183,54 @@ class ShopCategoryGrid extends StatelessWidget {
                   ),
                 ],
               ),
+              if (itemCount > 0)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Semantics(
+                    label: '$itemCount عناصر في السلة',
+                    child: ExcludeSemantics(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: AppColors.white, width: 2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.black.withValues(alpha: 0.12),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 14,
+                              color: AppColors.primaryDeep,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$itemCount',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryDeep,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // Paint ink above the image so the entire card responds visibly.
               Positioned.fill(
                 child: Material(
