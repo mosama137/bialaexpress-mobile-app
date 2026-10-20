@@ -447,7 +447,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
         color: AppColors.textSecondary,
-        fontSize: 16,
+        fontSize: 14,
       ),
       isDense: true,
       constraints: BoxConstraints(minHeight: minHeight),
@@ -499,7 +499,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         child: const Icon(
           Icons.storefront_outlined,
           color: AppColors.primaryDark,
-          size: 22,
+          size: 20,
         ),
       ),
       prefixIconConstraints: const BoxConstraints(minWidth: 52, minHeight: 56),
@@ -569,7 +569,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
@@ -620,7 +620,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               setState(() => _placeErrorText = null);
             }
           },
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
           decoration: _decoration(
             hintText: 'اكتب اسم المكان',
             errorText: _placeErrorText,
@@ -753,7 +753,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             style: const TextStyle(
               fontFamily: 'Cairo',
               color: AppColors.textSecondary,
-              fontSize: 16,
+              fontSize: 14,
             ),
           ),
           items: storeNames.map((name) {
@@ -762,7 +762,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               child: Text(
                 name,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
               ),
             );
           }).toList(),
@@ -792,13 +792,13 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               setState(() => _productErrorText = null);
             }
           },
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
           decoration: _decoration(
             hintText: meta?.itemHint ?? 'اكتب اسم المنتج',
             errorText: _productErrorText,
             suffixIcon: const Icon(
               Icons.search_rounded,
-              size: 22,
+              size: 20,
               color: AppColors.textSecondary,
             ),
             minHeight: 56,
@@ -829,11 +829,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               elevation: 0,
               textStyle: const TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 17,
+                fontSize: 15,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            icon: const Icon(Icons.add_rounded, size: 22),
+            icon: const Icon(Icons.add_rounded, size: 20),
             label: const Text('إضافة للقائمة'),
           ),
         ),
@@ -842,118 +842,85 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   Widget _buildQuantityRow() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const fieldStyle = TextStyle(fontFamily: 'Cairo', fontSize: 16);
-        final textScaler = MediaQuery.textScalerOf(context);
-        final measure = TextPainter(
-          textDirection: TextDirection.rtl,
-          textScaler: textScaler,
-        );
-        var unitWidth = 0.0;
-        for (final unit in _units) {
-          measure.text = TextSpan(text: unit, style: fieldStyle);
-          measure.layout();
-          if (measure.width > unitWidth) unitWidth = measure.width;
-        }
-        unitWidth = (unitWidth.ceilToDouble() + 56).clamp(
-          96.0,
-          constraints.maxWidth,
-        );
-        measure.text = const TextSpan(text: '999.99', style: fieldStyle);
-        measure.layout();
-        final quantityWidth = (measure.width.ceilToDouble() + 96).clamp(
-          144.0,
-          constraints.maxWidth,
-        );
-        measure.dispose();
-        return Wrap(
-          key: _quantityRowKey,
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.start,
-          children: [
-            SizedBox(
-              width: quantityWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'الكمية',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildQuantityStepper(),
-                  if (_quantityErrorText != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _quantityErrorText!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 12,
-                        color: AppColors.error,
-                      ),
-                    ),
-                  ],
-                ],
+    const labelStyle = TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textPrimary,
+    );
+    const fieldStyle = TextStyle(fontFamily: 'Cairo', fontSize: 14);
+    return Row(
+      key: _quantityRowKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'الكمية',
+                textAlign: TextAlign.center,
+                style: labelStyle,
               ),
-            ),
-            SizedBox(
-              width: unitWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'الوحدة',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+              const SizedBox(height: 8),
+              _buildQuantityStepper(),
+              if (_quantityErrorText != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _quantityErrorText!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    color: AppColors.error,
                   ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    key: const Key('shop_unit_field'),
-                    initialValue: _selectedUnit,
-                    isExpanded: true,
-                    icon: const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: AppColors.textSecondary,
-                    ),
-                    decoration: _decoration(
-                      hintText: '',
-                      minHeight: 56,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 16,
-                      ),
-                    ),
-                    items: _units.map((unit) {
-                      return DropdownMenuItem<String>(
-                        value: unit,
-                        child: Align(
-                          alignment: Alignment.center,
-                          child: Text(unit, style: fieldStyle),
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: _onUnitChanged,
-                  ),
-                ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'الوحدة',
+                textAlign: TextAlign.center,
+                style: labelStyle,
               ),
-            ),
-          ],
-        );
-      },
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: const Key('shop_unit_field'),
+                initialValue: _selectedUnit,
+                isExpanded: true,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.textSecondary,
+                ),
+                decoration: _decoration(
+                  hintText: '',
+                  minHeight: 56,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 16,
+                  ),
+                ),
+                items: _units.map((unit) {
+                  return DropdownMenuItem<String>(
+                    value: unit,
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: Text(unit, style: fieldStyle),
+                    ),
+                  );
+                }).toList(),
+                onChanged: _onUnitChanged,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -999,10 +966,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   }
                 },
                 textAlign: TextAlign.center,
+                textAlignVertical: TextAlignVertical.center,
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
                 decoration: const InputDecoration(
@@ -1035,18 +1003,30 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     Color backgroundColor = AppColors.primaryLightTint,
     Color foregroundColor = AppColors.primaryDark,
   }) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      style: IconButton.styleFrom(
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
-        minimumSize: const Size(48, 48),
-        maximumSize: const Size(48, 48),
-        padding: EdgeInsets.zero,
-        shape: const CircleBorder(),
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(48, 48),
+          maximumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: AppColors.transparent,
+          foregroundColor: foregroundColor,
+        ),
+        icon: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 18),
+        ),
       ),
-      icon: Icon(icon, size: 20),
     );
   }
 
@@ -1065,7 +1045,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           children: [
             const Icon(
               Icons.shopping_bag_outlined,
-              size: 18,
+              size: 16,
               color: AppColors.primaryDark,
             ),
             const SizedBox(width: 5),
@@ -1073,7 +1053,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               '$total',
               style: const TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.bold,
                 color: AppColors.primaryDark,
               ),
@@ -1119,7 +1099,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           label,
           style: const TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
@@ -1129,7 +1109,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           '($count)',
           style: const TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 13,
+            fontSize: 12,
             color: AppColors.textSecondary,
           ),
         ),
@@ -1170,14 +1150,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 elevation: 0,
                 textStyle: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 18,
+                  fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.chevron_right, size: 22),
+                  Icon(Icons.chevron_right, size: 20),
                   SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -1187,7 +1167,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                     ),
                   ),
                   SizedBox(width: 8),
-                  Icon(Icons.shopping_cart_outlined, size: 22),
+                  Icon(Icons.shopping_cart_outlined, size: 20),
                 ],
               ),
             ),
@@ -1259,7 +1239,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 item.name,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
@@ -1269,7 +1249,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 '${item.formattedQuantity} ${item.unit}',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 14,
+                  fontSize: 13,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -1385,7 +1365,7 @@ class _ShopSectionCard extends StatelessWidget {
                   title,
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: titleColor,
                   ),
