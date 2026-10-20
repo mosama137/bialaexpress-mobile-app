@@ -62,8 +62,9 @@ loads `GET /client/stores` (active only) once per session; categories with
 managed names require picking one for item entry and group the cart by that
 store name, while categories without names keep the legacy category-title
 grouping and custom `اخرى` keeps its typed name. The item-entry screen now uses
-a pale-green surface with a market/store card, white product and purchases
-cards, compact Cairo type, equal 50/50 quantity/unit columns and 32dp circular
+a pale-green surface with a market/store card (black title, outlined white
+picker field and in-field tinted storefront icon chip), white product and
+purchases cards, compact Cairo type, equal 50/50 quantity/unit columns and 32dp circular
 quantity controls with 48dp touch targets (centered value, plus on the right,
 minus on the left), plus 48dp inputs and tighter card padding; item rows use an
 icon placeholder (no product images or checkboxes), validation is inline and
@@ -85,7 +86,7 @@ without a private `.env` bundle. No full suite, native build or device E2E ran.
 
 October 20 shop-entry UI verification (re-run after the final compact sizing
 pass with smaller type, card padding and centered quantity controls): focused `flutter analyze --no-pub` was clean with the ignored `.env`
-asset present; 28 checks in `test/shop_test.dart` and 8 in
+asset present; 29 checks in `test/shop_test.dart` and 8 in
 `test/features/customer_home/presentation/home_responsive_test.dart` passed with
 `--no-pub --no-test-assets`. A regression run of
 `test/internal_shipping_test.dart` reported 32 passes and one unrelated
@@ -100,7 +101,7 @@ fresh + prompt), or after an explicit retry/settings return from a coverage
 failure. The checkout banner stays hidden while the controller is idle, and
 `CoverageCheckHost` never starts a check by itself. Focused analysis was clean;
 66 `test/app_policies_test.dart` checks (including startup/resume, banner-idle and
-order submission) plus the 28 shop and 8 home responsive checks passed. The
+order submission) plus the 29 shop and 8 home responsive checks passed. The
 unrelated `internal_shipping_test.dart` failure above was not re-run. No full
 suite, native build, app publication or device E2E ran.
 

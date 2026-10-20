@@ -486,28 +486,33 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       isDense: false,
       constraints: const BoxConstraints(minHeight: 48),
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      prefixIcon: Container(
-        width: 44,
-        height: 48,
-        decoration: const BoxDecoration(
-          color: AppColors.primaryFaintTint,
-          borderRadius: BorderRadius.only(
-            topRight: Radius.circular(10),
-            bottomRight: Radius.circular(10),
+      prefixIcon: Padding(
+        padding: const EdgeInsetsDirectional.only(
+          start: 10,
+          end: 6,
+          top: 8,
+          bottom: 8,
+        ),
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: AppColors.primaryFaintTint,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: const Icon(
+            Icons.storefront_outlined,
+            color: AppColors.primaryDark,
+            size: 18,
           ),
         ),
-        child: const Icon(
-          Icons.storefront_outlined,
-          color: AppColors.primaryDark,
-          size: 18,
-        ),
       ),
-      prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+      prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       enabledBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.border),
+              borderSide: const BorderSide(color: AppColors.primaryMuted),
             ),
       focusedBorder: hasError
           ? errorBorder
@@ -642,7 +647,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         title: title,
         backgroundColor: AppColors.primaryFaintTint,
         borderColor: null,
-        titleColor: AppColors.primaryDark,
+        titleColor: AppColors.black,
         children: [
           Container(
             constraints: const BoxConstraints(minHeight: 52),
@@ -682,7 +687,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         title: title,
         backgroundColor: AppColors.primaryFaintTint,
         borderColor: null,
-        titleColor: AppColors.primaryDark,
+        titleColor: AppColors.black,
         children: [
           const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -738,7 +743,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       title: title,
       backgroundColor: AppColors.primaryFaintTint,
       borderColor: null,
-      titleColor: AppColors.primaryDark,
+      titleColor: AppColors.black,
       children: [
         DropdownButtonFormField<String>(
           key: _storePickerKey,

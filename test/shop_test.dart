@@ -9,6 +9,7 @@ import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/core/services/storage_service.dart';
+import 'package:tawseel/core/theme/app_colors.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/widgets/checkout_layout.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
@@ -689,6 +690,64 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('اختر الماركت'), findsNWidgets(2));
 
+        final storePicker = find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'اختر الماركت',
+        );
+        final picker = tester.widget<DropdownButtonFormField<String>>(
+          storePicker,
+        );
+        final decoration = picker.decoration;
+        expect(
+          (decoration.enabledBorder! as OutlineInputBorder).borderSide.color,
+          AppColors.primaryMuted,
+        );
+        final prefix = decoration.prefixIcon! as Padding;
+        expect(
+          prefix.padding,
+          const EdgeInsetsDirectional.only(
+            start: 10,
+            end: 6,
+            top: 8,
+            bottom: 8,
+          ),
+        );
+        final chip = find.descendant(
+          of: storePicker,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).color ==
+                    AppColors.primaryFaintTint,
+          ),
+        );
+        expect(tester.getSize(chip), const Size(32, 32));
+        expect(
+          tester.getRect(chip).center,
+          isA<Offset>().having(
+            (center) => tester.getRect(storePicker).contains(center),
+            'inside the field',
+            isTrue,
+          ),
+        );
+        expect(
+          find.descendant(
+            of: storePicker,
+            matching: find.byIcon(Icons.storefront_outlined),
+          ),
+          findsOneWidget,
+        );
+        final titles = tester.widgetList<Text>(find.text('اختر الماركت'));
+        expect(
+          titles.where((t) => t.style?.color == AppColors.black),
+          hasLength(1),
+        );
+        expect(
+          titles.where((t) => t.style?.color == AppColors.textSecondary),
+          hasLength(1),
+        );
+
         await tester.enterText(productField, 'أرز');
         await tester.tap(find.text('إضافة للقائمة'));
         await tester.pumpAndSettle();
@@ -704,6 +763,69 @@ void main() {
         // Let the snackbar's auto-dismiss timer finish.
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'store picker stays outlined and inside at narrow RTL large text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 568);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final shop = _buildCubit();
+        addTearDown(shop.close);
+        final stores = _buildStoresCubit(stores: supermarketStores);
+        addTearDown(stores.close);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                boldText: true,
+              ),
+              child: child!,
+            ),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: pickerApp(
+                shop: shop,
+                stores: stores,
+                screen: const ShopItemEntryScreen(category: 'سوبرماركت'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        final storePicker = find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'اختر الماركت',
+        );
+        expect(storePicker, findsOneWidget);
+        expect(tester.getSize(storePicker).height, inInclusiveRange(48, 96));
+        final chip = find.descendant(
+          of: storePicker,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).color ==
+                    AppColors.primaryFaintTint,
+          ),
+        );
+        expect(tester.getSize(chip), const Size(32, 32));
+        expect(
+          tester.getRect(storePicker).contains(tester.getRect(chip).center),
+          isTrue,
+        );
+        expect(
+          (tester.getCenter(chip).dy - tester.getCenter(storePicker).dy).abs(),
+          lessThanOrEqualTo(1),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
       },
     );
 
