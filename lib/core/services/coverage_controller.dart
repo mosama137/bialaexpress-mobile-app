@@ -167,7 +167,7 @@ class CoverageController extends ChangeNotifier {
   bool _openingSettings = false;
   bool _retrying = false;
   bool _started = false;
-  bool _automaticChecksEnabled = true;
+  bool _checksEnabled = true;
   bool _disposed = false;
   bool _prompted = false;
   bool get isCustomer =>
@@ -183,15 +183,12 @@ class CoverageController extends ChangeNotifier {
     syncSession();
   }
 
-  /// Presentation defers automatic work until a customer screen is visible.
-  void setAutomaticChecksEnabled(bool enabled) {
-    if (_automaticChecksEnabled == enabled) return;
-    _automaticChecksEnabled = enabled;
-    if (!enabled) {
-      _location.cancel();
-    } else if (_started && _foreground && isCustomer) {
-      unawaited(check());
-    }
+  /// A customer screen must be visible before an order check may start. This
+  /// gates submission only; it never starts a check by itself.
+  void setChecksEnabled(bool enabled) {
+    if (_checksEnabled == enabled) return;
+    _checksEnabled = enabled;
+    if (!enabled) _location.cancel();
   }
 
   void syncSession() {
@@ -203,20 +200,17 @@ class CoverageController extends ChangeNotifier {
     _prompted = false;
     _settingsPending = false;
     _set(CoverageStatus.idle);
-    if (generation != null && _foreground && _automaticChecksEnabled) {
-      unawaited(check());
-    }
   }
 
   void setForeground(bool foreground) {
     _foreground = foreground;
     if (!foreground) _location.cancel();
-    if (!foreground || !isCustomer || !_automaticChecksEnabled) return;
+    if (!foreground || !isCustomer || !_checksEnabled) return;
+    // Only re-check when the user explicitly opened settings from a failed
+    // order check. Opening the app or returning from the background never
+    // starts location work.
     if (_settingsPending) {
       _settingsPending = false;
-      unawaited(check());
-    } else if ((_started && _status == CoverageStatus.idle) ||
-        _status == CoverageStatus.locationOff) {
       unawaited(check());
     }
   }
@@ -234,7 +228,8 @@ class CoverageController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A submission never reuses a login/banner fix, even if it is in flight.
+  /// A submission always acquires its own fresh fix and never reuses an
+  /// earlier result, even if a check is still in flight.
   Future<CoverageDecision> check({
     bool fresh = false,
     bool prompt = false,
@@ -250,7 +245,7 @@ class CoverageController extends ChangeNotifier {
       }
       if (!fresh && result.generation == generation) return result;
     }
-    if (!_foreground || !_automaticChecksEnabled) {
+    if (!_foreground || !_checksEnabled) {
       return CoverageDecision(CoverageStatus.locationRequired, generation);
     }
     final operation = _check(generation, prompt: prompt, ordering: fresh);
@@ -284,7 +279,7 @@ class CoverageController extends ChangeNotifier {
       if (!_current(generation)) {
         throw const CoverageBlocked(CoverageStatus.sessionEnded);
       }
-      if (!_foreground || !_automaticChecksEnabled) {
+      if (!_foreground || !_checksEnabled) {
         throw const CoverageBlocked(CoverageStatus.locationRequired);
       }
     }
@@ -461,14 +456,14 @@ class CoverageController extends ChangeNotifier {
         _pending != null ||
         !_current(generation) ||
         !_foreground ||
-        !_automaticChecksEnabled) {
+        !_checksEnabled) {
       return true;
     }
     _retrying = true;
     try {
       // Recheck policy and device state rather than acting on a stale warning.
       final decision = await check(prompt: true);
-      if (!_current(generation) || !_foreground || !_automaticChecksEnabled) {
+      if (!_current(generation) || !_foreground || !_checksEnabled) {
         return true;
       }
       if (decision.status != CoverageStatus.locationOff &&
@@ -488,7 +483,7 @@ class CoverageController extends ChangeNotifier {
         _pending != null ||
         !_current(generation) ||
         !_foreground ||
-        !_automaticChecksEnabled) {
+        !_checksEnabled) {
       return false;
     }
     _openingSettings = true;

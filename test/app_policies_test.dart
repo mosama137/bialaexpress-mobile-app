@@ -402,6 +402,8 @@ void main() {
     final tours = AppTourService(await SharedPreferences.getInstance());
     getIt.registerSingleton<AppTourService>(tours);
     final target = GlobalKey();
+    controller.start();
+    final check = controller.check();
     await pumpCoverageApp(
       tester,
       guidance: Column(
@@ -421,6 +423,7 @@ void main() {
       ),
     );
     await settleCoverage(tester);
+    await check;
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -469,18 +472,15 @@ void main() {
   });
 
   testWidgets(
-    'checking presentation lasts three seconds without delaying the result',
+    'checking presentation holds briefly without delaying the result',
     (tester) async {
       await pumpCoverageApp(tester);
+      final check = controller.check();
       await settleCoverage(tester, waitForPresentation: false);
+      await check;
       expect(controller.status, CoverageStatus.available);
       expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
-      await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
       expect(server.orders, isEmpty);
@@ -488,46 +488,46 @@ void main() {
     },
   );
 
-  testWidgets(
-    'slow checks do not acquire another three-second presentation delay',
-    (tester) async {
-      final position = Completer<Position>();
-      when(() => location.current()).thenAnswer((_) => position.future);
-      await pumpCoverageApp(tester);
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
-      position.complete(_fix());
-      await settleCoverage(tester, waitForPresentation: false);
-      await tester.pump();
-      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
-      debugDefaultTargetPlatformOverride = null;
-    },
-  );
+  testWidgets('slow checks do not acquire another minimum presentation delay', (
+    tester,
+  ) async {
+    final position = Completer<Position>();
+    when(() => location.current()).thenAnswer((_) => position.future);
+    await pumpCoverageApp(tester);
+    final check = controller.check();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
+    position.complete(_fix());
+    await settleCoverage(tester, waitForPresentation: false);
+    await check;
+    await tester.pump();
+    expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
-  testWidgets(
-    'startup screen waits for customer route, including splash resume',
-    (tester) async {
-      final router = await pumpCoverageApp(tester, initial: '/splash');
-      controller.onLifecycleState(AppLifecycleState.paused);
-      controller.onLifecycleState(AppLifecycleState.resumed);
-      await tester.pump();
-      expect(server.requests, isEmpty);
-      router.go('/customer/home');
-      await tester.pump();
-      await settleCoverage(tester);
-      await tester.pump();
-      await tester.pump();
-      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
-      expect(server.orders, isEmpty);
-      await tester.ensureVisible(find.text('متابعة التصفح'));
-      await tester.tap(find.text('متابعة التصفح'));
-      await tester.pump();
-      await tester.pump();
-      expect(find.byType(CoverageCheckScreen), findsNothing);
-      expect(find.text('/customer/home'), findsOneWidget);
-      debugDefaultTargetPlatformOverride = null;
-    },
-  );
+  testWidgets('startup, login and resume never check coverage', (tester) async {
+    final router = await pumpCoverageApp(tester, initial: '/splash');
+    controller.onLifecycleState(AppLifecycleState.paused);
+    controller.onLifecycleState(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    router.go('/login');
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    await storage.setUserRole('driver');
+    await tester.pump();
+    await storage.setUserRole('customer');
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    router.go('/customer/home');
+    await tester.pump();
+    await tester.pump();
+    expect(server.requests, isEmpty);
+    expect(find.byType(CoverageCheckScreen), findsNothing);
+    expect(find.text('/customer/home'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('disabled coverage and captain sessions never ask for location', (
     tester,
@@ -606,8 +606,7 @@ void main() {
       expect(orderId, 7);
       await submission;
       expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1600));
       await tester.pump();
       expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
       expect(server.orders, hasLength(1));
@@ -666,7 +665,9 @@ void main() {
     (tester) async {
       server.coverage = 'OUTSIDE_COVERAGE';
       await pumpCoverageApp(tester);
+      final check = controller.check(fresh: true);
       await settleCoverage(tester, waitForPresentation: false);
+      await check;
       await tester.pump();
       await tester.pump();
       for (final gate in ['update', 'maintenance']) {
@@ -709,12 +710,14 @@ void main() {
       () => location.requestPermission(),
     ).thenAnswer((_) => permission.future);
     final router = await pumpCoverageApp(tester);
+    final check = controller.check(fresh: true);
     await tester.pump(const Duration(milliseconds: 10));
     controller.onLifecycleState(AppLifecycleState.inactive);
     unawaited(router.push('/customer/form'));
     await tester.pump();
     permission.complete(LocationPermission.whileInUse);
     await settleCoverage(tester);
+    await check;
     expect(controller.status, CoverageStatus.available);
     await tester.pump();
     verify(() => location.requestPermission()).called(1);
@@ -729,7 +732,9 @@ void main() {
       debugDefaultTargetPlatformOverride = platform;
       when(() => location.isEnabled()).thenAnswer((_) async => false);
       await pumpCoverageApp(tester);
+      final check = controller.check(fresh: true);
       await settleCoverage(tester);
+      await check;
       await tester.pump();
       await tester.pump();
       expect(find.text('فعّل خدمة الموقع'), findsOneWidget);
@@ -1024,7 +1029,7 @@ void main() {
   );
 
   test(
-    'customer role persistence triggers login/registration check; captains are exempt',
+    'session and role changes never start a check; explicit checks stay customer-only',
     () async {
       await storage.setUserRole('driver');
       controller.start();
@@ -1032,9 +1037,13 @@ void main() {
       expect(server.requests, isEmpty);
       server.disabled = true;
       await storage.setUserRole('customer');
+      await Future<void>.delayed(Duration.zero);
+      expect(server.requests, isEmpty);
+      expect(controller.status, CoverageStatus.idle);
       expect((await controller.check()).status, CoverageStatus.disabled);
       expect(server.requests, hasLength(1));
       await storage.setUserRole('driver');
+      await Future<void>.delayed(Duration.zero);
       controller.setForeground(true);
       expect(controller.status, CoverageStatus.idle);
       expect(server.requests, hasLength(1));
@@ -1087,7 +1096,7 @@ void main() {
   );
 
   test(
-    'submit waits for login check, then obtains its OWN fresh fix',
+    'submit waits for an in-flight check, then obtains its own fresh fix',
     () async {
       final pending = Completer<Position>();
       var fixes = 0;
@@ -1175,6 +1184,7 @@ void main() {
         );
       }
       when(() => location.current()).thenThrow(TimeoutException('test'));
+      when(() => location.lastKnown()).thenAnswer((_) async => null);
       expect(
         (await controller.check()).status,
         CoverageStatus.locationRequired,
@@ -1195,8 +1205,9 @@ void main() {
       expect((await controller.check()).status, CoverageStatus.available);
       // A stale cached fix still rejects instead of sending old coordinates.
       when(() => location.lastKnown()).thenAnswer(
-        (_) async =>
-            _fix(timestamp: DateTime.now().subtract(const Duration(minutes: 6))),
+        (_) async => _fix(
+          timestamp: DateTime.now().subtract(const Duration(minutes: 6)),
+        ),
       );
       expect(
         (await controller.check()).status,
@@ -1756,6 +1767,16 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('banner stays hidden before the first check', (tester) async {
+    getIt.registerSingleton<CoverageController>(controller);
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: CoverageBanner())),
+    );
+    expect(find.text(CoverageStatus.idle.message), findsNothing);
+    expect(find.text('إعادة المحاولة'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('all banners hide outside coverage but retain other warnings', (
     tester,

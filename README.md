@@ -183,9 +183,12 @@ Native Android/iOS device behavior has not been verified for this change.
   version that might trigger strict server rejection. It never marks update-required
   or clears the session, and does not block startup. Login/order error mapping
   provides Arabic retry/restart guidance.
-- `CoverageController` is shared across customer login, registration, restoration,
-  home status, checkout and settings return. It follows the persisted customer
-  role and session generation; captain sessions never request coverage/location.
+- `CoverageController` is shared across customer order submission, explicit retry
+  and settings return. Opening the app, login/registration/restoration, navigating
+  customer screens and returning from the background never start coverage or
+  location work: a check starts only inside a new order submission, or when the
+  user taps retry on a coverage failure. It follows the persisted customer role
+  and session generation; captain sessions never request coverage/location.
   Concurrent checks and permission prompts are deduplicated. Old-session results
   cannot authorize a new session's order or overwrite its coverage status.
 - Each check first POSTs `{}` to `/client/coverage-check`. `DISABLED` allows
@@ -205,20 +208,20 @@ Native Android/iOS device behavior has not been verified for this change.
   nonpositive accuracy, fixes older than five minutes or over 30 seconds in the future.
   Server geometry/accuracy and final order enforcement remain authoritative.
 - Only NEW order submission is blocked. Browsing, checkout forms, existing orders,
-  cancellation, support, profile and logout remain available. Arabic banners and
-  error messages distinguish outside coverage, uncertainty, denied permission,
-  location disabled, offline and service failure, with retry/settings actions.
-  Returning from settings rechecks once; it never automatically submits an order.
-  For iOS global Location Services being off, the banner gives the manual path
-  Settings > Privacy & Security > Location Services and no misleading switch
-  button. Returning to the foreground rechecks. Per-app permission settings retain
-  their own settings button.
+  cancellation, support, profile and logout remain available. The checkout banner
+  stays hidden until a check starts. Arabic banners and error messages distinguish
+  outside coverage, uncertainty, denied permission, location disabled, offline and
+  service failure, with retry/settings actions. Returning from settings after an
+  explicit retry checks once; it never automatically submits an order. For iOS
+  global Location Services being off, the banner gives the manual path Settings >
+  Privacy & Security > Location Services and no misleading switch button. Per-app
+  permission settings retain their own settings button.
   Coverage 403 is never a forced-update signal. The existing exact
   `403 FORBIDDEN / Invalid Token` contract remains the update signal.
-- `CoverageCheckHost` presents a full-screen Arabic location check after the
-  customer reaches a customer route on cold start/login, and on every order
-  check. Splash, login, captain sessions, maintenance and mandatory updates do
-  not start automatic location work. The compact screen uses the bundled
+- `CoverageCheckHost` presents a full-screen Arabic location check on every order
+  check; it never starts one during startup, login, browsing or resume. Splash,
+  login, captain sessions, maintenance and mandatory updates do not start any
+  location work. The compact screen uses the bundled
   `assets/lottie/Map location on smartphone.json` animation while checking and
   respects reduced-motion settings. Playback loops its first 60 frames because
   Flutter does not evaluate the export's `loopOut()` expressions; the original
@@ -228,10 +231,10 @@ Native Android/iOS device behavior has not been verified for this change.
   Disabled coverage, session changes and blocking app gates bypass that minimum.
   Permission denial, location services off, poor accuracy, connection failures
   and outside coverage have distinct messages and retry/settings guidance.
-- Coverage success at startup waits for Continue; success on the original order
-  check briefly appears and closes while that same submission proceeds. It is
-  not an order-success confirmation. Retry/settings checks never replay a failed
-  submission: return to the form and submit explicitly. Failure screens can be
+- Coverage success on the original order check briefly appears and closes while
+  that same submission proceeds. It is not an order-success confirmation.
+  Retry/settings checks never replay a failed submission: return to the form and
+  submit explicitly. Failure screens can be
   dismissed to browse or return to the unchanged form. The router stays mounted;
   ordinary and predictive Android back cannot pop the form during the check.
   Disabled enforcement dismisses the check without requesting permission or

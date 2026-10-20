@@ -84,7 +84,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
     widget.router.routerDelegate.addListener(_routeChanged);
     maintenanceNotifier.addListener(_routeChanged);
     updateRequiredNotifier.addListener(_routeChanged);
-    widget.controller.setAutomaticChecksEnabled(_eligible);
+    widget.controller.setChecksEnabled(_eligible);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     widget.controller.start(
       foreground:
@@ -97,22 +97,24 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
 
   void _routeChanged() {
     if (!_eligible) _minimumCheckTimer?.cancel();
-    widget.controller.setAutomaticChecksEnabled(_eligible);
+    widget.controller.setChecksEnabled(_eligible);
     _scheduleRefresh();
   }
 
   void _coverageChanged() {
     _successTimer?.cancel();
     final controller = widget.controller;
-    if (!_eligible) controller.setAutomaticChecksEnabled(false);
+    if (!_eligible) controller.setChecksEnabled(false);
     final status = controller.status;
     if (_eligible &&
         status == CoverageStatus.checking &&
         _lastStatus != CoverageStatus.checking) {
       _minimumCheckTimer?.cancel();
       // Only hold the presentation; location checks and submission stay immediate.
-      _minimumCheckTimer =
-          Timer(const Duration(milliseconds: 1500), _coverageChanged);
+      _minimumCheckTimer = Timer(
+        const Duration(milliseconds: 1500),
+        _coverageChanged,
+      );
     }
     _lastStatus = status;
     if (!_eligible) _minimumCheckTimer?.cancel();
