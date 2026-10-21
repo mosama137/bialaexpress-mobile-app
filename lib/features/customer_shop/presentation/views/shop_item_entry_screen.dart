@@ -862,6 +862,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   Widget _buildProductCard() {
     final meta = _categoryMeta;
+    final selectedProduct = _selectedProduct;
     return _ShopSectionCard(
       title: meta?.itemLabel ?? 'اسم المنتج',
       children: [
@@ -880,6 +881,20 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           decoration: _decoration(
             hintText: meta?.itemHint ?? 'اكتب اسم المنتج',
             errorText: _productErrorText,
+            prefixIcon: selectedProduct == null
+                ? null
+                : SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: ProductThumbnail(
+                        imageUrl: selectedProduct.imgUrl,
+                        category: widget.category,
+                        size: 30,
+                        borderRadius: 8,
+                      ),
+                    ),
+                  ),
             suffixIcon: const Icon(
               Icons.search_rounded,
               size: 18,
