@@ -68,6 +68,10 @@ class CoverageBlocked implements Exception {
   const CoverageBlocked(this.status);
 }
 
+class CoverageOrderCancelled implements Exception {
+  const CoverageOrderCancelled();
+}
+
 class CoverageDecision {
   final CoverageStatus status;
   final int generation;
@@ -158,9 +162,14 @@ class CoverageController extends ChangeNotifier {
 
   CoverageStatus _status = CoverageStatus.idle;
   CoverageStatus get status => _status;
-  bool _checkingOrder = false;
-  bool get checkingOrder => _checkingOrder;
   Future<CoverageDecision>? _pending;
+  CoverageDecision? _lastDecision;
+  Completer<CoverageDecision>? _orderResolution;
+  Completer<void>? _orderConfirmation;
+  bool _orderActive = false;
+  bool get orderFlowActive => _orderActive;
+  bool get confirmingOrder =>
+      _orderConfirmation != null && !_orderConfirmation!.isCompleted;
   int? _generation;
   bool _foreground = true;
   bool _settingsPending = false;
@@ -188,7 +197,10 @@ class CoverageController extends ChangeNotifier {
   void setChecksEnabled(bool enabled) {
     if (_checksEnabled == enabled) return;
     _checksEnabled = enabled;
-    if (!enabled) _location.cancel();
+    if (!enabled) {
+      _location.cancel();
+      cancelOrder();
+    }
   }
 
   void syncSession() {
@@ -196,6 +208,7 @@ class CoverageController extends ChangeNotifier {
     final generation = isCustomer ? _storage.sessionGeneration : null;
     if (_generation == generation) return;
     _location.cancel();
+    cancelOrder();
     _generation = generation;
     _prompted = false;
     _settingsPending = false;
@@ -248,7 +261,7 @@ class CoverageController extends ChangeNotifier {
     if (!_foreground || !_checksEnabled) {
       return CoverageDecision(CoverageStatus.locationRequired, generation);
     }
-    final operation = _check(generation, prompt: prompt, ordering: fresh);
+    final operation = _check(generation, prompt: prompt);
     _pending = operation;
     try {
       return await operation;
@@ -257,12 +270,116 @@ class CoverageController extends ChangeNotifier {
     }
   }
 
+  /// Runs the fresh order check and keeps the submission pending until the
+  /// user confirms sending it. Settings-driven failures stay pending so the
+  /// same order can continue after the user enables location/permission.
+  Future<CoverageDecision> checkForOrder() async {
+    final generation = _storage.sessionGeneration;
+    if (!_current(generation)) {
+      return CoverageDecision(CoverageStatus.sessionEnded, generation);
+    }
+    if (_orderActive) {
+      throw const CoverageBlocked(CoverageStatus.sessionEnded);
+    }
+    _orderActive = true;
+    if (!_disposed) notifyListeners();
+    try {
+      var decision = await check(fresh: true, prompt: true);
+      if (!_current(decision.generation)) {
+        throw const CoverageBlocked(CoverageStatus.sessionEnded);
+      }
+      if (!decision.allowed && _settingsCanResolve(decision.status)) {
+        decision = await _awaitSettingsResolution(decision.generation);
+      }
+      ensureCurrent(decision);
+      await _awaitOrderConfirmation(decision.generation);
+      return decision;
+    } finally {
+      _orderActive = false;
+      _cancelOrderWaiters();
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  bool _settingsCanResolve(CoverageStatus status) =>
+      status == CoverageStatus.locationOff ||
+      status == CoverageStatus.deniedForever;
+
+  Future<CoverageDecision> _awaitSettingsResolution(int generation) {
+    final completer = Completer<CoverageDecision>();
+    _orderResolution = completer;
+    void onStatus() {
+      if (completer.isCompleted) return;
+      if (!_current(generation)) {
+        completer.completeError(
+          const CoverageBlocked(CoverageStatus.sessionEnded),
+        );
+        return;
+      }
+      final decision = _lastDecision;
+      if (decision != null &&
+          decision.generation == generation &&
+          decision.allowed) {
+        completer.complete(decision);
+      }
+    }
+
+    addListener(onStatus);
+    onStatus();
+    return completer.future.whenComplete(() {
+      removeListener(onStatus);
+      if (identical(_orderResolution, completer)) _orderResolution = null;
+    });
+  }
+
+  Future<void> _awaitOrderConfirmation(int generation) {
+    if (!_current(generation)) {
+      throw const CoverageBlocked(CoverageStatus.sessionEnded);
+    }
+    final completer = Completer<void>();
+    _orderConfirmation = completer;
+    if (!_disposed) notifyListeners();
+    return completer.future.whenComplete(() {
+      if (identical(_orderConfirmation, completer)) _orderConfirmation = null;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  bool confirmOrderSubmission() {
+    final completer = _orderConfirmation;
+    if (completer == null || completer.isCompleted) return false;
+    completer.complete();
+    return true;
+  }
+
+  void cancelOrder() {
+    final resolution = _orderResolution;
+    if (resolution != null && !resolution.isCompleted) {
+      resolution.completeError(const CoverageOrderCancelled());
+    }
+    final confirmation = _orderConfirmation;
+    if (confirmation != null && !confirmation.isCompleted) {
+      confirmation.completeError(const CoverageOrderCancelled());
+    }
+  }
+
+  void _cancelOrderWaiters() {
+    final resolution = _orderResolution;
+    if (resolution != null && !resolution.isCompleted) {
+      resolution.completeError(const CoverageOrderCancelled());
+    }
+    _orderResolution = null;
+    final confirmation = _orderConfirmation;
+    if (confirmation != null && !confirmation.isCompleted) {
+      confirmation.completeError(const CoverageOrderCancelled());
+    }
+    _orderConfirmation = null;
+  }
+
   Future<CoverageDecision> _check(
     int generation, {
     required bool prompt,
-    required bool ordering,
   }) async {
-    _checkingOrder = ordering;
     _set(CoverageStatus.checking);
     CoverageDecision finish(
       CoverageStatus status, [
@@ -271,8 +388,10 @@ class CoverageController extends ChangeNotifier {
       if (!_current(generation)) {
         return CoverageDecision(CoverageStatus.sessionEnded, generation);
       }
+      final decision = CoverageDecision(status, generation, location);
+      _lastDecision = decision;
       _set(status);
-      return CoverageDecision(status, generation, location);
+      return decision;
     }
 
     void guard() {
@@ -510,6 +629,7 @@ class CoverageController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _location.cancel();
+    _cancelOrderWaiters();
     _storage.sessionInvalidation.removeListener(_location.cancel);
     _storage.removeListener(syncSession);
     super.dispose();

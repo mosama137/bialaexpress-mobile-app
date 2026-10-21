@@ -52,11 +52,10 @@ class CoverageCheckHost extends StatefulWidget {
 
 class _CoverageCheckHostState extends State<CoverageCheckHost> {
   late final ChildBackButtonDispatcher _backDispatcher;
-  Timer? _successTimer;
   Timer? _minimumCheckTimer;
   CoverageStatus _lastStatus = CoverageStatus.idle;
+  CoverageStatus? _dismissedStatus;
   bool _requested = false;
-  bool _ordering = false;
   bool _scheduled = false;
   bool _routerCanPop = false;
 
@@ -102,10 +101,16 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   }
 
   void _coverageChanged() {
-    _successTimer?.cancel();
     final controller = widget.controller;
     if (!_eligible) controller.setChecksEnabled(false);
     final status = controller.status;
+    if (status == CoverageStatus.checking) _dismissedStatus = null;
+    if (status == _dismissedStatus) {
+      _lastStatus = status;
+      _scheduleRefresh();
+      return;
+    }
+    if (_dismissedStatus != null) _dismissedStatus = null;
     if (_eligible &&
         status == CoverageStatus.checking &&
         _lastStatus != CoverageStatus.checking) {
@@ -120,22 +125,12 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
     if (!_eligible) _minimumCheckTimer?.cancel();
     if (!controller.isCustomer ||
         status == CoverageStatus.idle ||
-        status == CoverageStatus.disabled ||
+        (status == CoverageStatus.disabled && !controller.orderFlowActive) ||
         status == CoverageStatus.sessionEnded) {
       _minimumCheckTimer?.cancel();
       _requested = false;
-      _ordering = false;
     } else {
-      if (status == CoverageStatus.checking) {
-        _ordering = controller.checkingOrder || (_requested && _ordering);
-      }
       _requested = true;
-      // The original submit continues itself. Retry/settings checks never replay
-      // an order, and their success screen waits for the user to return instead.
-      if (_presentedStatus == CoverageStatus.available &&
-          controller.checkingOrder) {
-        _successTimer = Timer(const Duration(milliseconds: 900), _dismiss);
-      }
     }
     _scheduleRefresh();
   }
@@ -163,21 +158,31 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
 
   Future<bool> _onBack() async {
     if (!_visible) return false;
-    if (_presentedStatus != CoverageStatus.checking) _dismiss();
+    if (_presentedStatus != CoverageStatus.checking) _cancelAndDismiss();
     return true;
   }
 
+  void _continue() {
+    final controller = widget.controller;
+    if (controller.orderFlowActive && !controller.confirmingOrder) return;
+    controller.confirmOrderSubmission();
+    _dismiss();
+  }
+
+  void _cancelAndDismiss() {
+    widget.controller.cancelOrder();
+    _dismiss();
+  }
+
   void _dismiss() {
-    _successTimer?.cancel();
+    _dismissedStatus = widget.controller.status;
     _minimumCheckTimer?.cancel();
     _requested = false;
-    _ordering = false;
     _scheduleRefresh();
   }
 
   @override
   void dispose() {
-    _successTimer?.cancel();
     _minimumCheckTimer?.cancel();
     widget.navigationObserver.setBlocking(false);
     widget.controller.removeListener(_coverageChanged);
@@ -220,8 +225,8 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
               child: Builder(
                 builder: (screenContext) => CoverageCheckScreen(
                   status: _presentedStatus,
-                  ordering: _ordering,
-                  onContinue: _dismiss,
+                  ordering: widget.controller.orderFlowActive,
+                  onContinue: _continue,
                   onRetry: () async {
                     final handled = await widget.controller.retry();
                     if (!handled && screenContext.mounted && _eligible) {
@@ -231,6 +236,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                       );
                     }
                   },
+                  onLeave: _cancelAndDismiss,
                 ),
               ),
             ),

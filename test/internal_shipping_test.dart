@@ -495,7 +495,7 @@ void main() {
       final dio = Dio();
       when(() => api.dio).thenReturn(dio);
       var checks = 0;
-      when(() => coverage.check(fresh: true, prompt: true)).thenAnswer(
+      when(() => coverage.checkForOrder()).thenAnswer(
         (_) async => CoverageDecision(CoverageStatus.available, 8, {
           'latitude': ++checks,
           'longitude': 0,
@@ -546,7 +546,7 @@ void main() {
   test('coverage rejection never sends create request', () async {
     final api = _Api();
     when(
-      () => coverage.check(fresh: true, prompt: true),
+      () => coverage.checkForOrder(),
     ).thenThrow(const CoverageBlocked(CoverageStatus.outside));
     final source = OrderRemoteDataSourceImpl(api, coverage);
     await expectLater(
@@ -1263,6 +1263,7 @@ void main() {
 
   testWidgets('failed submission does not retry or lose draft', (tester) async {
     remote.createError = const CoverageBlocked(CoverageStatus.outside);
+    when(() => coverage.status).thenReturn(CoverageStatus.outside);
     await pumpForm(tester);
     await fill(tester);
     await tapText(tester, 'تأكيد الشحن');

@@ -47,7 +47,7 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
   Future<Map<String, dynamic>> createOrderData(
     Map<String, dynamic> body,
   ) async {
-    final decision = await _coverage.check(fresh: true, prompt: true);
+    final decision = await _coverage.checkForOrder();
     _coverage.ensureCurrent(decision);
     // Copy rather than adding coordinates to a persisted form/cart payload.
     final payload = Map<String, dynamic>.of(body)..remove('location');

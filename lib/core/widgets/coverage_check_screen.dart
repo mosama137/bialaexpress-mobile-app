@@ -15,12 +15,14 @@ class CoverageCheckScreen extends StatelessWidget {
     required this.status,
     required this.onRetry,
     required this.onContinue,
+    this.onLeave,
     this.ordering = false,
   });
 
   final CoverageStatus status;
   final VoidCallback onRetry;
   final VoidCallback onContinue;
+  final VoidCallback? onLeave;
   final bool ordering;
 
   static Future<LottieComposition> _decodeLocationAnimation(
@@ -40,6 +42,7 @@ class CoverageCheckScreen extends StatelessWidget {
     // Closed reception offers no retry: rechecking the location cannot reopen
     // it, so only the dismiss button stays.
     final dismissOnly = status == CoverageStatus.receptionClosed;
+    final leave = onLeave ?? onContinue;
     final (title, message, icon) = switch (status) {
       CoverageStatus.idle => (
         'الخدمة عندك؟',
@@ -241,8 +244,10 @@ class CoverageCheckScreen extends StatelessWidget {
                         if (!busy) ...[
                           const SizedBox(height: 24),
                           FilledButton(
-                            onPressed: allowed || dismissOnly
+                            onPressed: allowed
                                 ? onContinue
+                                : dismissOnly
+                                ? leave
                                 : onRetry,
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
@@ -263,18 +268,20 @@ class CoverageCheckScreen extends StatelessWidget {
                             ),
                             child: Text(
                               allowed
-                                  ? (ordering ? 'متابعة' : 'متابعة التصفح')
+                                  ? (ordering
+                                        ? 'تأكيد وإرسال الطلب'
+                                        : 'متابعة التصفح')
                                   : dismissOnly
-                                      ? (ordering
-                                          ? 'العودة إلى الطلب'
-                                          : 'متابعة التصفح')
-                                      : 'إعادة المحاولة',
+                                  ? (ordering
+                                        ? 'العودة إلى الطلب'
+                                        : 'متابعة التصفح')
+                                  : 'إعادة المحاولة',
                               textAlign: TextAlign.center,
                             ),
                           ),
                           if (!allowed && !dismissOnly)
                             TextButton(
-                              onPressed: onContinue,
+                              onPressed: leave,
                               style: TextButton.styleFrom(
                                 foregroundColor: AppColors.textSecondary,
                                 minimumSize: const Size(0, 48),

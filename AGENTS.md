@@ -105,6 +105,18 @@ order submission) plus the 29 shop and 8 home responsive checks passed. The
 unrelated `internal_shipping_test.dart` failure above was not re-run. No full
 suite, native build, app publication or device E2E ran.
 
+October 21 coverage send confirmation: every order check now keeps the original
+submission pending until the user taps `تأكيد وإرسال الطلب`; the old 900 ms
+success auto-dismiss and implicit send are removed. `locationOff` and
+`deniedForever` stay pending through retry/settings return, while back/leave,
+role/session changes and disposal cancel with `CoverageOrderCancelled` before the
+order POST. Non-order checks still only drive the banner. Focused analysis and
+`git diff --check` were clean; 69 `test/app_policies_test.dart`, 33
+`test/internal_shipping_test.dart` and 27 `test/address_autofill_test.dart`
+checks passed, plus 29 shop, 33 shipping and 3 reception-closed checks. Missing
+fake `status` getters were stubbed in the two test files. No full suite, native
+build, app publication or device E2E ran.
+
 - Rule: before implementing any change in this app (code, UI, tests, documentation or configuration), present the user with concrete options and wait for their explicit selection/confirmation. Do not start editing before that, even when the request itself seems clear.
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.
 - Keep documentation-only work to source/document inspection and `git diff --check`: no tests, analyzer, installs, codegen, builds, service commands or production flows. Do not read `.env`, secrets, signing material or credential-bearing logs.

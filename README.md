@@ -212,7 +212,9 @@ Native Android/iOS device behavior has not been verified for this change.
   stays hidden until a check starts. Arabic banners and error messages distinguish
   outside coverage, uncertainty, denied permission, location disabled, offline and
   service failure, with retry/settings actions. Returning from settings after an
-  explicit retry checks once; it never automatically submits an order. For iOS
+  explicit retry checks once. For an order submission the original request stays
+  pending across that retry/settings return and is sent only after the user taps
+  `تأكيد وإرسال الطلب`; browsing retries never replay an order. For iOS
   global Location Services being off, the banner gives the manual path Settings >
   Privacy & Security > Location Services and no misleading switch button. Per-app
   permission settings retain their own settings button.
@@ -231,14 +233,22 @@ Native Android/iOS device behavior has not been verified for this change.
   Disabled coverage, session changes and blocking app gates bypass that minimum.
   Permission denial, location services off, poor accuracy, connection failures
   and outside coverage have distinct messages and retry/settings guidance.
-- Coverage success on the original order check briefly appears and closes while
-  that same submission proceeds. It is not an order-success confirmation.
-  Retry/settings checks never replay a failed submission: return to the form and
-  submit explicitly. Failure screens can be
-  dismissed to browse or return to the unchanged form. The router stays mounted;
-  ordinary and predictive Android back cannot pop the form during the check.
-  Disabled enforcement dismisses the check without requesting permission or
-  claiming the location was verified. Existing banners retain status afterward.
+- An order check (`CoverageController.checkForOrder`) keeps the original
+  submission pending. On success the screen remains open until the user taps
+  `تأكيد وإرسال الطلب`; only that tap completes the check and sends the same
+  order. `LOCATION_REQUIRED`/location off and permanent permission denial also
+  keep it pending across retry/settings return, so the order is not lost. Back,
+  browse/leave or session invalidation cancels it before any POST and the form
+  receives `CoverageOrderCancelled`; the user must submit again explicitly.
+  There is no success auto-dismiss.
+- Coverage checks that do not belong to an order only update the banner/screen;
+  they never replay an order. Failure screens can be dismissed to browse or
+  return to the unchanged form. The router stays mounted; ordinary and
+  predictive Android back cannot pop the form during the check. Disabled
+  enforcement allows ordering without requesting permission; an order check
+  still waits for the send confirmation, while a browsing check dismisses
+  without claiming the location was verified. Existing banners retain status
+  afterward.
 - Android declares coarse/fine foreground location only. iOS declares
   `NSLocationWhenInUseUsageDescription` and the geolocator pod's
   `BYPASS_PERMISSION_LOCATION_ALWAYS=1`. No background location permission,

@@ -9,12 +9,15 @@ import 'installed_app_headers.dart';
 /// them.
 String mapDioError(Object error) {
   if (error is CoverageBlocked) return error.status.message;
+  if (error is CoverageOrderCancelled) return 'تم إلغاء إرسال الطلب.';
   if (error is DioException) {
     if (error.error == InstalledAppHeaders.unavailableCode) {
       return InstalledAppHeaders.unavailableMessage;
     }
     final coverage = CoverageController.statusForError(error);
-    if (coverage != null && coverage != CoverageStatus.offline) return coverage.message;
+    if (coverage != null && coverage != CoverageStatus.offline) {
+      return coverage.message;
+    }
     if (error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||

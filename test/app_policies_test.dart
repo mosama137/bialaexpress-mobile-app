@@ -379,6 +379,19 @@ void main() {
     return router;
   }
 
+  Future<void> confirmPendingOrder() async {
+    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(controller.confirmingOrder, isTrue);
+    expect(controller.confirmOrderSubmission(), isTrue);
+  }
+
+  Future<T> sendConfirmedOrder<T>(Future<T> submission) async {
+    await confirmPendingOrder();
+    return submission;
+  }
+
   Future<void> settleCoverage(
     WidgetTester tester, {
     bool waitForPresentation = true,
@@ -603,14 +616,20 @@ void main() {
       position.complete(_fix());
       await settleCoverage(tester, waitForPresentation: false);
       await tester.pump(const Duration(milliseconds: 10));
-      expect(orderId, 7);
-      await submission;
+      expect(orderId, isNull);
+      expect(server.orders, isEmpty);
       expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 1600));
       await tester.pump();
       expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+      expect(controller.confirmingOrder, isTrue);
+      expect(server.orders, isEmpty);
+      await tester.tap(find.text('تأكيد وإرسال الطلب'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await submission;
+      expect(orderId, 7);
       expect(server.orders, hasLength(1));
-      await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(find.byType(CoverageCheckScreen), findsNothing);
       expect(find.text('preserved request'), findsOneWidget);
@@ -764,6 +783,44 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets(
+    'location-off order stays pending and sends only after confirmation',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      when(() => location.isEnabled()).thenAnswer((_) async => false);
+      await pumpCoverageApp(tester);
+      final submission = orders.createOrder({'orderType': 'SHOPPING'});
+      await settleCoverage(tester);
+      await tester.pump();
+      expect(find.text('فعّل خدمة الموقع'), findsOneWidget);
+      expect(controller.orderFlowActive, isTrue);
+      expect(server.orders, isEmpty);
+
+      await tester.tap(find.text('إعادة المحاولة'));
+      await settleCoverage(tester);
+      await tester.pump();
+      verify(() => location.openLocationSettings()).called(1);
+
+      when(() => location.isEnabled()).thenAnswer((_) async => true);
+      controller.onLifecycleState(AppLifecycleState.paused);
+      controller.onLifecycleState(AppLifecycleState.resumed);
+      await settleCoverage(tester);
+      await tester.pump();
+      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
+      expect(controller.confirmingOrder, isTrue);
+      expect(server.orders, isEmpty);
+
+      await tester.ensureVisible(find.text('تأكيد وإرسال الطلب'));
+      await tester.tap(find.text('تأكيد وإرسال الطلب'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await submission;
+      expect(server.orders, hasLength(1));
+      expect(find.byType(CoverageCheckScreen), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   testWidgets('compact coverage keeps actions visible and callbacks unchanged', (
     tester,
@@ -1023,7 +1080,7 @@ void main() {
       expect(server.requests.single.data, isEmpty);
       verifyNever(() => location.isEnabled());
       verifyNever(() => location.requestPermission());
-      await orders.createOrder({'orderType': 'SHOPPING'});
+      await sendConfirmedOrder(orders.createOrder({'orderType': 'SHOPPING'}));
       expect(server.orders.single.data.containsKey('location'), isFalse);
     },
   );
@@ -1081,7 +1138,7 @@ void main() {
           'orderType': type,
           'receiverName': 'Test',
         };
-        expect(await orders.createOrder(form), 7);
+        expect(await sendConfirmedOrder(orders.createOrder(form)), 7);
         expect(form.containsKey('location'), isFalse);
         final payload = server.orders.last.data as Map;
         expect(payload['orderType'], type);
@@ -1095,6 +1152,39 @@ void main() {
     },
   );
 
+  test('allowed order waits for explicit send confirmation', () async {
+    server.disabled = true;
+    final submission = orders.createOrder({'orderType': 'SHOPPING'});
+    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(controller.status, CoverageStatus.disabled);
+    expect(controller.orderFlowActive, isTrue);
+    expect(controller.confirmingOrder, isTrue);
+    expect(server.orders, isEmpty);
+
+    expect(controller.confirmOrderSubmission(), isTrue);
+    expect(await submission, 7);
+    expect(controller.orderFlowActive, isFalse);
+    expect(controller.confirmingOrder, isFalse);
+    expect(server.orders, hasLength(1));
+  });
+
+  test('cancelling a pending order aborts before the POST', () async {
+    server.disabled = true;
+    final submission = orders.createOrder({'orderType': 'SHOPPING'});
+    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(controller.confirmingOrder, isTrue);
+
+    controller.cancelOrder();
+    await expectLater(submission, throwsA(isA<CoverageOrderCancelled>()));
+    expect(controller.orderFlowActive, isFalse);
+    expect(controller.confirmingOrder, isFalse);
+    expect(server.orders, isEmpty);
+  });
+
   test(
     'submit waits for an in-flight check, then obtains its own fresh fix',
     () async {
@@ -1105,7 +1195,9 @@ void main() {
             ++fixes == 1 ? pending.future : Future.value(_fix(longitude: 32)),
       );
       final login = controller.check();
-      final submit = orders.createOrder({'orderType': 'SHIPPING'});
+      final submit = sendConfirmedOrder(
+        orders.createOrder({'orderType': 'SHIPPING'}),
+      );
       await Future<void>.delayed(const Duration(milliseconds: 10));
       pending.complete(_fix(longitude: 31));
       await login;
@@ -1146,10 +1238,16 @@ void main() {
       when(
         () => location.requestPermission(),
       ).thenAnswer((_) async => permission);
-      await expectLater(
-        orders.createOrder({'orderType': 'SHIPPING'}),
-        throwsA(isA<CoverageBlocked>()),
-      );
+      final submission = orders.createOrder({'orderType': 'SHIPPING'});
+      if (permission == LocationPermission.deniedForever) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(controller.status, CoverageStatus.deniedForever);
+        expect(controller.orderFlowActive, isTrue);
+        controller.cancelOrder();
+        await expectLater(submission, throwsA(isA<CoverageOrderCancelled>()));
+      } else {
+        await expectLater(submission, throwsA(isA<CoverageBlocked>()));
+      }
       expect(
         controller.status,
         permission == LocationPermission.denied
@@ -1157,6 +1255,7 @@ void main() {
             : CoverageStatus.deniedForever,
       );
       expect(server.orders, isEmpty);
+      expect(controller.orderFlowActive, isFalse);
       verifyNever(() => location.current());
     });
   }
@@ -1399,8 +1498,10 @@ void main() {
       'final enforcement $code updates Arabic status, never forced update',
       () async {
         server.orderError = code;
+        final submission = orders.createOrder({'orderType': 'SHOPPING'});
+        await confirmPendingOrder();
         try {
-          await orders.createOrder({'orderType': 'SHOPPING'});
+          await submission;
           fail('Expected server enforcement');
         } on DioException catch (error) {
           expect(mapDioError(error), controller.status.message);

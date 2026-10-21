@@ -94,6 +94,7 @@ void main() {
     getIt.registerSingleton<AppTourService>(AppTourService(prefs));
     final coverage = MockCoverage();
     when(() => coverage.isCustomer).thenReturn(false);
+    when(() => coverage.status).thenReturn(CoverageStatus.disabled);
     getIt.registerSingleton<CoverageController>(coverage);
     final remote = MockInternalRemote();
     when(() => remote.shippingVehicles()).thenAnswer(
