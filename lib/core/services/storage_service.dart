@@ -29,6 +29,7 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientPhoneKey = 'shop_cart_recipient_phone';
   static const String _cartRecipientAddressKey = 'shop_cart_recipient_address';
   static const String _cartRecipientNotesKey = 'shop_cart_recipient_notes';
+  static const String _productCatalogPrefix = 'product_catalog_v1_';
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
   static final _deviceIdPattern = RegExp(
@@ -116,6 +117,17 @@ class StorageService extends ChangeNotifier {
 
   Future<void> clearCart() async {
     await _prefs.remove(_cartKey);
+  }
+
+  String? getProductCatalogJson(String category) =>
+      _prefs.getString('$_productCatalogPrefix$category');
+
+  Future<void> saveProductCatalogJson(String category, String json) async {
+    await _prefs.setString('$_productCatalogPrefix$category', json);
+  }
+
+  Future<void> clearProductCatalog(String category) async {
+    await _prefs.remove('$_productCatalogPrefix$category');
   }
 
   /// Persists the shop cart's recipient form fields (name/phone/address/notes)

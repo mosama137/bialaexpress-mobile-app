@@ -37,11 +37,13 @@ class ShopItem extends Equatable {
   final String name;
   final double quantity;
   final String unit;
+  final String? imgUrl;
 
   const ShopItem({
     required this.name,
     required this.quantity,
     this.unit = 'قطعة',
+    this.imgUrl,
   });
 
   /// "2" for whole numbers, "0.5" for fractions — avoids "2.0".
@@ -53,16 +55,18 @@ class ShopItem extends Equatable {
     'name': name,
     'quantity': quantity,
     'unit': unit,
+    'imgUrl': imgUrl,
   };
 
   factory ShopItem.fromJson(Map<String, dynamic> json) => ShopItem(
     name: json['name'] as String,
     quantity: (json['quantity'] as num).toDouble(),
     unit: json['unit'] as String? ?? 'قطعة',
+    imgUrl: json['imgUrl'] as String?,
   );
 
   @override
-  List<Object?> get props => [name, quantity, unit];
+  List<Object?> get props => [name, quantity, unit, imgUrl];
 }
 
 class ShopPlace extends Equatable {

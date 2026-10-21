@@ -65,7 +65,9 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
           // route, per-shop collection status) inline — prefer that. Local
           // session cache is only a fallback for orders the backend doesn't
           // return detail for.
-          final fresh = match.toHistoryOrder();
+          final fresh = _store.preserveLocalProductImages(
+            match.toHistoryOrder(),
+          );
           emit(
             OrderDetailsSuccess(
               fresh.details != null

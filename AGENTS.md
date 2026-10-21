@@ -66,8 +66,8 @@ a pale-green surface with a market/store card (black title, outlined white
 picker field and in-field tinted storefront icon chip), white product and
 purchases cards, compact Cairo type, equal 50/50 quantity/unit columns and 32dp circular
 quantity controls with 48dp touch targets (centered value, plus on the right,
-minus on the left), plus 48dp inputs and tighter card padding; item rows use an
-icon placeholder (no product images or checkboxes), validation is inline and
+minus on the left), plus 48dp inputs and tighter card padding; item rows show 40dp
+product thumbnails or the category icon when no product/image matched, validation is inline and
 `إضافة للقائمة` adds a draft to the local list before the dark-green footer
 `متابعة إلى السلة` saves the place. Existing rows are labeled `في السلة` and new
 drafts `منتجات جديدة`; home category cards show a badge with the matching
@@ -76,6 +76,22 @@ item, quantity/unit, add-to-list, continue-to-cart), waiting up to three seconds
 for the store load and skipping the store step while loading, on failure or with
 no names.
 This is source, not a published binary.
+
+October 21 product catalog source: fixed shop categories load
+`GET /client/products?category=...`, cache each category locally for 24 hours
+(`product_catalog_v1_<CATEGORY>` in SharedPreferences), and show up to eight
+Arabic-normalized suggestions with 36dp thumbnails while still accepting free
+text; `اخرى` has no catalog. The chosen `imgUrl` is local-only (`ShopItem.imgUrl`,
+never sent in order JSON), appears as a 40dp entry thumbnail plus 36dp cart and
+34dp order-detail thumbnails, and falls back to the category icon when the item
+or image is unavailable. `OrdersHistoryStore.preserveLocalProductImages` merges
+local images/category tags into remote refreshes, and `OrderDetailsCubit` applies
+that merge to fresh online responses too. The feature is composed manually by
+`customer_products/presentation/product_catalog_factory.dart` from `ApiClient`
+and `StorageService`; it has no Injectable annotations, so DI codegen was not
+regenerated. Targeted search/cache/history tests were added, but Flutter/Dart is
+unavailable on this host, so they have not been run; no build, publication or
+device E2E accompanied this source change.
 
 Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
 33 in `test/internal_shipping_test.dart`, 7 in the customer-history repository

@@ -16,6 +16,7 @@ import '../../features/customer_history/presentation/cubit/history_cubit.dart';
 import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart';
 import '../../features/customer_shipping/presentation/views/shipping_request_screen.dart';
 import '../../features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
+import '../../features/customer_products/presentation/product_catalog_factory.dart';
 import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../features/customer_shop/presentation/views/shop_item_entry_screen.dart';
 import '../../features/customer_shop/presentation/views/shop_cart_screen.dart';
@@ -192,6 +193,7 @@ final GoRouter appRouter = GoRouter(
             existingItems: existingItems,
             existingPlaceName: existingPlaceName,
             existingPlaceCategory: existingPlaceCategory,
+            productCatalogFactory: createProductCatalogCubit,
           ),
         );
       },

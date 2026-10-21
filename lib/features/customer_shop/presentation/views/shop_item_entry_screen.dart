@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,6 +13,11 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../customer_products/domain/entities/catalog_product.dart';
+import '../../../customer_products/domain/product_search.dart';
+import '../../../customer_products/presentation/cubit/product_catalog_cubit.dart';
+import '../../../customer_products/presentation/cubit/product_catalog_state.dart';
+import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_state.dart';
 import '../cubit/shop_cubit.dart';
@@ -67,12 +74,15 @@ class ShopItemEntryScreen extends StatefulWidget {
   /// saved before store names existed and for custom "اخرى" places.
   final String? existingPlaceCategory;
 
+  final ProductCatalogCubit Function()? productCatalogFactory;
+
   const ShopItemEntryScreen({
     super.key,
     required this.category,
     this.existingItems,
     this.existingPlaceName,
     this.existingPlaceCategory,
+    this.productCatalogFactory,
   });
 
   @override
@@ -89,7 +99,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   final _productFocusNode = FocusNode();
   final _quantityFocusNode = FocusNode();
   late String _selectedUnit = _units.first;
+  late final ProductCatalogCubit _productCatalog;
   final List<ShopItem> _draftItems = [];
+  CatalogProduct? _selectedProduct;
+  bool _showSuggestions = false;
   String? _selectedStoreName;
   String? _productErrorText;
   String? _quantityErrorText;
@@ -111,6 +124,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   @override
   void initState() {
     super.initState();
+    _productCatalog =
+        widget.productCatalogFactory?.call() ?? ProductCatalogCubit.empty();
+    final apiCategory = _categoryMeta?.apiCategory;
+    if (apiCategory != null) {
+      unawaited(_productCatalog.load(apiCategory));
+    }
     // No-op when the shell already loaded the store names.
     context.read<ShopStoresCubit>().load();
     startTourOnce(
@@ -127,7 +146,8 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         AppTourStep(
           targetKey: _productNameFieldKey,
           title: 'اكتب اسم المنتج',
-          description: 'ابدأ باسم المنتج اللي عايز تضيفه من المتجر.',
+          description:
+              'ابدأ باسم المنتج وهتظهر لك اقتراحات بالصور من منتجات القسم لو موجودة، وتقدر تكتب اسم جديد برضه.',
         ),
         AppTourStep(
           targetKey: _quantityRowKey,
@@ -158,6 +178,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     _quantityController.dispose();
     _productFocusNode.dispose();
     _quantityFocusNode.dispose();
+    _productCatalog.close();
     super.dispose();
   }
 
@@ -191,6 +212,51 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   bool get _isAddToCartEnabled =>
       _draftItems.isNotEmpty &&
       (!_isOther || _placeNameController.text.trim().isNotEmpty);
+
+  List<CatalogProduct> _suggestionsFor(ProductCatalogState state) {
+    if (_isOther || !_showSuggestions) return const [];
+    return searchCatalogProducts(state.products, _productController.text);
+  }
+
+  CatalogProduct? _resolveProduct(String name) {
+    final selected = _selectedProduct;
+    if (selected != null &&
+        normalizeProductSearchText(selected.name) ==
+            normalizeProductSearchText(name)) {
+      return selected;
+    }
+    final normalizedName = normalizeProductSearchText(name);
+    for (final product in _productCatalog.state.products) {
+      if (normalizeProductSearchText(product.name) == normalizedName) {
+        return product;
+      }
+    }
+    return null;
+  }
+
+  void _onProductChanged(String value) {
+    final selected = _selectedProduct;
+    final clearSelection = selected != null &&
+        normalizeProductSearchText(selected.name) !=
+            normalizeProductSearchText(value);
+    setState(() {
+      if (_productErrorText != null) _productErrorText = null;
+      if (clearSelection) _selectedProduct = null;
+      _showSuggestions = value.trim().isNotEmpty;
+    });
+  }
+
+  void _selectSuggestion(CatalogProduct product) {
+    setState(() {
+      _selectedProduct = product;
+      _showSuggestions = false;
+      _productController.value = TextEditingValue(
+        text: product.name,
+        selection: TextSelection.collapsed(offset: product.name.length),
+      );
+      _productErrorText = null;
+    });
+  }
 
   void _addItem() {
     final name = _productController.text.trim();
@@ -241,15 +307,26 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       return;
     }
 
+    final product = _resolveProduct(name);
     setState(() {
       _draftItems.add(
-        ShopItem(name: name, quantity: quantity!, unit: _selectedUnit),
+        ShopItem(
+          name: name,
+          quantity: quantity!,
+          unit: _selectedUnit,
+          imgUrl: product?.imgUrl,
+        ),
       );
+      _selectedProduct = null;
+      _showSuggestions = false;
       _productController.clear();
       _quantityController.text = '1';
       _productErrorText = null;
       _quantityErrorText = null;
     });
+    if (product != null) {
+      unawaited(precacheProductImage(product.imgUrl));
+    }
     _productFocusNode.requestFocus();
   }
 
@@ -309,6 +386,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         name: item.name,
         quantity: newQuantity,
         unit: item.unit,
+        imgUrl: item.imgUrl,
       );
     });
   }
@@ -792,13 +870,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           controller: _productController,
           focusNode: _productFocusNode,
           textInputAction: TextInputAction.next,
-          onSubmitted: (_) => _quantityFocusNode.requestFocus(),
-          inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
-          onChanged: (_) {
-            if (_productErrorText != null) {
-              setState(() => _productErrorText = null);
-            }
+          onSubmitted: (_) {
+            setState(() => _showSuggestions = false);
+            _quantityFocusNode.requestFocus();
           },
+          inputFormatters: [FilteringTextInputFormatter.deny(AppRegex.emoji)],
+          onChanged: _onProductChanged,
           style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           decoration: _decoration(
             hintText: meta?.itemHint ?? 'اكتب اسم المنتج',
@@ -814,6 +891,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               vertical: 12,
             ),
           ),
+        ),
+        BlocBuilder<ProductCatalogCubit, ProductCatalogState>(
+          bloc: _productCatalog,
+          builder: (context, catalogState) {
+            final suggestions = _suggestionsFor(catalogState);
+            if (suggestions.isEmpty) return const SizedBox.shrink();
+            return _buildProductSuggestions(suggestions);
+          },
         ),
         const SizedBox(height: 12),
         _buildQuantityRow(),
@@ -845,6 +930,67 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildProductSuggestions(List<CatalogProduct> suggestions) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: AppColors.white,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in suggestions.indexed) ...[
+              InkWell(
+                onTap: () => _selectSuggestion(entry.$2),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    children: [
+                      ProductThumbnail(
+                        imageUrl: entry.$2.imgUrl,
+                        category: widget.category,
+                        size: 36,
+                        borderRadius: 9,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          entry.$2.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.add_rounded,
+                        size: 18,
+                        color: AppColors.primaryDark,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (entry.$1 != suggestions.length - 1)
+                const Divider(height: 1, color: AppColors.border),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1259,18 +1405,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               ),
             ],
           );
-          final placeholder = Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.primaryFaintTint,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(
-              Icons.shopping_basket_outlined,
-              size: 20,
-              color: AppColors.primaryDark,
-            ),
+          final thumbnail = ProductThumbnail(
+            imageUrl: item.imgUrl,
+            category: widget.category,
           );
           final remove = _circleAction(
             icon: Icons.delete_outline_rounded,
@@ -1303,7 +1440,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   children: [
                     remove,
                     const SizedBox(width: 6),
-                    placeholder,
+                    thumbnail,
                     const SizedBox(width: 8),
                     Expanded(child: details),
                   ],
@@ -1320,7 +1457,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             children: [
               remove,
               const SizedBox(width: 6),
-              placeholder,
+              thumbnail,
               const SizedBox(width: 8),
               Expanded(child: details),
               const SizedBox(width: 6),

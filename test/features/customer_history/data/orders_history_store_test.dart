@@ -18,7 +18,16 @@ void main() {
         receiverPhone: '01000000000',
         address: 'شارع المعادي',
         places: [
-          ShopPlace(name: 'سوبرماركت', items: [ShopItem(name: 'أرز', quantity: 2)]),
+          ShopPlace(
+            name: 'سوبرماركت',
+            items: [
+              ShopItem(
+                name: 'أرز',
+                quantity: 2,
+                imgUrl: 'https://example.test/rice.webp',
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -32,5 +41,67 @@ void main() {
     expect(details.receiverName, 'أحمد');
     expect(details.places.single.name, 'سوبرماركت');
     expect(details.places.single.items.single.name, 'أرز');
+    expect(
+      details.places.single.items.single.imgUrl,
+      'https://example.test/rice.webp',
+    );
   });
+
+  test('remote refresh keeps the local product image and category', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = OrdersHistoryStore(prefs);
+    store.addOrder(
+      orderId: 7,
+      type: OrderType.shopping,
+      totalPrice: 30,
+      details: const ShoppingOrderDetails(
+        receiverName: 'أحمد',
+        receiverPhone: '01000000000',
+        address: 'شارع المعادي',
+        places: [
+          ShopPlace(
+            name: 'كارفور',
+            category: 'سوبرماركت',
+            items: [
+              ShopItem(
+                name: 'أرز',
+                quantity: 2,
+                imgUrl: 'https://example.test/rice.webp',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await store.upsertRemote([
+      const HistoryOrder(
+        orderId: '7',
+        type: OrderType.shopping,
+        status: 'قيد التنفيذ',
+        date: 'الآن',
+        totalPrice: 30,
+        isActive: true,
+        details: ShoppingOrderDetails(
+          receiverName: 'أحمد',
+          receiverPhone: '01000000000',
+          address: 'شارع المعادي',
+          places: [
+            ShopPlace(
+              name: 'كارفور',
+              items: [ShopItem(name: 'أرز', quantity: 3)],
+            ),
+          ],
+        ),
+      ),
+    ], isCurrentSession: () => true);
+
+    final details = store.detailFor(7)!.details as ShoppingOrderDetails;
+    final place = details.places.single;
+    expect(place.category, 'سوبرماركت');
+    expect(place.items.single.quantity, 3);
+    expect(place.items.single.imgUrl, 'https://example.test/rice.webp');
+  });
+
 }

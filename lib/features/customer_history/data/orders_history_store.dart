@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../customer_shop/presentation/cubit/shop_state.dart'
+    show ShopItem, ShopPlace;
 import '../domain/entities/history_order.dart';
 
 /// Persisted per-order snapshots, seeded at creation and replaced by successful
@@ -76,7 +78,7 @@ class OrdersHistoryStore {
   }) async {
     if (!isCurrentSession()) return;
     for (final order in orders) {
-      _detailById[int.parse(order.orderId)] = order;
+      _detailById[int.parse(order.orderId)] = preserveLocalProductImages(order);
     }
     // Do not emit onOrderCreated: these observations are already a refresh.
     await _persist(isCurrentSession: isCurrentSession);
@@ -87,6 +89,65 @@ class OrdersHistoryStore {
   /// inside a `StatefulShellRoute` branch Flutter never disposes) know to
   /// reload the list even while their tab isn't the active branch.
   Stream<void> get onOrderCreated => _controller.stream;
+
+  /// Rebuilds [remote] with locally cached product images/category tags.
+  /// The API does not return images, so callers that render a fresh response
+  /// directly (rather than reading [detailFor]) must apply this too.
+  HistoryOrder preserveLocalProductImages(HistoryOrder remote) {
+    final localDetails =
+        _detailById[int.tryParse(remote.orderId) ?? -1]?.details;
+    final remoteDetails = remote.details;
+    if (localDetails is! ShoppingOrderDetails ||
+        remoteDetails is! ShoppingOrderDetails) {
+      return remote;
+    }
+
+    final localPlaces = <String, ShopPlace>{};
+    for (final place in localDetails.places) {
+      localPlaces.putIfAbsent(place.name, () => place);
+    }
+
+    final places = remoteDetails.places.map((remotePlace) {
+      final localPlace = localPlaces[remotePlace.name];
+      if (localPlace == null) return remotePlace;
+
+      final localItems = <String, ShopItem>{};
+      for (final item in localPlace.items) {
+        localItems.putIfAbsent('${item.name}\u0000${item.unit}', () => item);
+      }
+
+      final items = remotePlace.items.map((remoteItem) {
+        final localItem =
+            localItems['${remoteItem.name}\u0000${remoteItem.unit}'];
+        final imageUrl = remoteItem.imgUrl ?? localItem?.imgUrl;
+        if (imageUrl == null) return remoteItem;
+        return ShopItem(
+          name: remoteItem.name,
+          quantity: remoteItem.quantity,
+          unit: remoteItem.unit,
+          imgUrl: imageUrl,
+        );
+      }).toList();
+
+      return ShopPlace(
+        name: remotePlace.name,
+        items: items,
+        status: remotePlace.status,
+        category: remotePlace.category ?? localPlace.category,
+      );
+    }).toList();
+
+    return remote.copyWith(
+      details: ShoppingOrderDetails(
+        receiverName: remoteDetails.receiverName,
+        receiverPhone: remoteDetails.receiverPhone,
+        address: remoteDetails.address,
+        places: places,
+        captainName: remoteDetails.captainName,
+        captainPhone: remoteDetails.captainPhone,
+      ),
+    );
+  }
 
   HistoryOrder? detailFor(int orderId) => _detailById[orderId];
 

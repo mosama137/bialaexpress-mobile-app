@@ -133,7 +133,12 @@ class ShopCubit extends Cubit<ShopState> {
     if (newQuantity <= 0) return;
 
     final updatedItems = List<ShopItem>.from(place.items);
-    updatedItems[itemIndex] = ShopItem(name: item.name, quantity: newQuantity, unit: item.unit);
+    updatedItems[itemIndex] = ShopItem(
+      name: item.name,
+      quantity: newQuantity,
+      unit: item.unit,
+      imgUrl: item.imgUrl,
+    );
     currentCart[placeIndex] = ShopPlace(
       name: place.name,
       items: updatedItems,

@@ -27,6 +27,7 @@ class ApiEndpoints {
   static const String clientShippingVehicles = '/client/shipping-vehicles';
   static const String clientAds = '/client/ads';
   static const String clientStores = '/client/stores';
+  static const String clientProducts = '/client/products';
   static const String clientCheckPromo = '/client/check-promo';
   static const String clientShopStatus = '/client/shop/status';
   // Note: 'cusomer' typo matches the live backend route exactly — do not "fix" it here.

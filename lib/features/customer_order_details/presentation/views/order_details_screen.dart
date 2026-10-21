@@ -14,6 +14,7 @@ import '../../../../core/widgets/shimmer.dart';
 import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/widgets/internal_shipment_card.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
+import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../cubit/order_details_cubit.dart';
 import '../cubit/order_details_state.dart';
 
@@ -502,13 +503,26 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                 for (final item in place.items)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${item.name} — ${item.formattedQuantity} ${item.unit}',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
+                    child: Row(
+                      children: [
+                        ProductThumbnail(
+                          imageUrl: item.imgUrl,
+                          category: place.category ?? place.name,
+                          size: 34,
+                          borderRadius: 8,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${item.name} — ${item.formattedQuantity} ${item.unit}',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],

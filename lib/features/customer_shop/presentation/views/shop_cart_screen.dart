@@ -24,6 +24,7 @@ import '../../../../core/widgets/section_card.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
+import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
 import '../shop_categories.dart';
@@ -1047,13 +1048,26 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                           children: [
                             Flexible(
                               flex: stacked ? 0 : 1,
-                              child: Text(
-                                place.items[itemIndex].name,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 14,
-                                  color: AppColors.textPrimary,
-                                ),
+                              child: Row(
+                                children: [
+                                  ProductThumbnail(
+                                    imageUrl: place.items[itemIndex].imgUrl,
+                                    category: place.category ?? place.name,
+                                    size: 36,
+                                    borderRadius: 9,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      place.items[itemIndex].name,
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 14,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 8, height: 8),

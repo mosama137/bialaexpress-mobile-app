@@ -8,10 +8,12 @@ import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/network/result.dart';
 import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/customer_history/data/repositories/order_repository_impl.dart';
+import 'package:tawseel/features/customer_history/domain/entities/history_order.dart';
 import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/list_orders_usecase.dart';
 import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_cubit.dart';
 import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_state.dart';
+import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dart';
 
 class MockListOrdersUseCase extends Mock implements ListOrdersUseCase {}
 
@@ -29,6 +31,22 @@ RemoteOrderSummary _summary(int id) => RemoteOrderSummary(
       notes: null,
       createdAt: DateTime.utc(2026, 8, 11),
     );
+
+
+RemoteOrderSummary _shoppingSummary(int id) => RemoteOrderSummary(
+  id: id,
+  formattedOrderId: '#SHP-$id',
+  type: 'SHOPPING',
+  status: 'PENDING',
+  deliveryCost: 30,
+  receiverPhone: '01000000000',
+  receiverName: 'م',
+  receiverAddress: 'شارع المعادي',
+  createdAt: DateTime.utc(2026, 8, 11),
+  shops: const [
+    ShopPlace(name: 'كارفور', items: [ShopItem(name: 'أرز', quantity: 3)]),
+  ],
+);
 
 void main() {
   late MockListOrdersUseCase listOrders;
@@ -74,4 +92,60 @@ void main() {
     ],
     tearDown: () => connectivity.close(),
   );
+
+  test('fresh remote shopping detail keeps the locally cached image', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = OrdersHistoryStore(prefs);
+    store.addOrder(
+      orderId: 7,
+      type: OrderType.shopping,
+      totalPrice: 30,
+      details: const ShoppingOrderDetails(
+        receiverName: 'م',
+        receiverPhone: '01000000000',
+        address: 'شارع المعادي',
+        places: [
+          ShopPlace(
+            name: 'كارفور',
+            category: 'سوبرماركت',
+            items: [
+              ShopItem(
+                name: 'أرز',
+                quantity: 2,
+                imgUrl: 'https://example.test/rice.webp',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final list = MockListOrdersUseCase();
+    when(
+      () => list.call(page: 1, limit: 20),
+    ).thenAnswer((_) async => Success([_shoppingSummary(7)]));
+    connectivity = ConnectivityCubit(
+      initial: ConnectivityResult.wifi,
+      stream: const Stream.empty(),
+    );
+    final cubit = OrderDetailsCubit(
+      store,
+      list,
+      CacheStore(prefs),
+      connectivity,
+    );
+
+    await cubit.loadOrderDetails('7');
+
+    final order = (cubit.state as OrderDetailsSuccess).order;
+    final details = order.details as ShoppingOrderDetails;
+    expect(details.places.single.category, 'سوبرماركت');
+    expect(
+      details.places.single.items.single.imgUrl,
+      'https://example.test/rice.webp',
+    );
+    await cubit.close();
+    await connectivity.close();
+  });
+
 }
