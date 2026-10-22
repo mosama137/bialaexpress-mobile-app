@@ -696,10 +696,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                         ],
                       ),
                       footer: ShippingWizardFooter(
-                        summary: _footerSummary(
-                          pricing: pricing,
-                          total: total,
-                        ),
+                        summary: const [],
                         actionLabel: _step == 2 ? 'تأكيد الشحن' : 'التالي',
                         actionKey: _step == 2 ? _submitKey : null,
                         onAction: _step == 2
@@ -1157,45 +1154,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           color: AppColors.textSecondary,
         ),
       ),
-    ];
-  }
-
-  List<Widget> _footerSummary({
-    required PricingState pricing,
-    required int? total,
-  }) {
-    return [
-      if (!_isReceiver && _step < 2)
-        ShippingSummaryRow(
-          label: 'عدد الشحنات',
-          value: '${_drafts.length}',
-        ),
-      if (total == null) ...[
-        if (pricing is PricingLoading || pricing is PricingInitial)
-          const Text(
-            'جاري تحميل الأسعار...',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-          )
-        else if (_step >= 1)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton(
-              onPressed: _busy
-                  ? null
-                  : () => context.read<PricingCubit>().load(force: true),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, 40),
-                padding: EdgeInsets.zero,
-                foregroundColor: AppColors.error,
-                textStyle: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                ),
-              ),
-              child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
-            ),
-          ),
-      ],
     ];
   }
 

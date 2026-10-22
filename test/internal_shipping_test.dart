@@ -939,23 +939,19 @@ void main() {
   );
 
   testWidgets(
-    'small form keeps ASCII count, sender label and red header-only delete down to one draft',
+    'small form keeps the sender label and red header-only delete down to one draft',
     (tester) async {
       await pumpForm(tester, size: const Size(320, 568));
       expect(find.text('الراسل'), findsOneWidget);
       await goToShipments(tester);
-      expect(summaryRow('عدد الشحنات', '1'), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '1'), findsNothing);
       expect(find.byTooltip('حذف الشحنة'), findsNothing);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
       await tapText(tester, 'إضافة شحنة');
       await tapText(tester, 'إضافة شحنة');
       await fill(tester, count: 3);
-      final count = footerSummaryRow('عدد الشحنات', '3');
-      await tester.ensureVisible(count);
-      await tester.pumpAndSettle();
-      expect(count, findsOneWidget);
       expect(find.text('التالي').hitTestable(), findsOneWidget);
-      expect(summaryRow('عدد الشحنات', '٣'), findsNothing);
+      expect(summaryRow('عدد الشحنات', '3'), findsNothing);
       expect(find.text('حذف الشحنة'), findsNothing);
       expect(find.byTooltip('حذف الشحنة'), findsNWidgets(3));
       final deletes = find.widgetWithIcon(IconButton, Icons.delete_outline);
@@ -1000,7 +996,7 @@ void main() {
         expect(controller, same(entry.value));
         expect(controller.text, values[entry.key]);
       }
-      expect(summaryRow('عدد الشحنات', '2'), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '2'), findsNothing);
       await tapText(tester, 'حذف الشحنة');
       expect(field('اسم المستلم'), findsOneWidget);
       expect(
@@ -1008,7 +1004,7 @@ void main() {
         'مستلم 0',
       );
       expect(find.text('الشحنة ١'), findsOneWidget);
-      expect(summaryRow('عدد الشحنات', '1'), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '1'), findsNothing);
       expect(find.byTooltip('حذف الشحنة'), findsNothing);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
       await pressPrevious(tester);
@@ -1379,7 +1375,7 @@ void main() {
       expect(footerSummaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
       expect(footerSummaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
       expect(footerSummaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
-      expect(footerSummaryRow('عدد الشحنات', '2'), findsOneWidget);
+      expect(footerSummaryRow('عدد الشحنات', '2'), findsNothing);
       expect(find.text('نوع الشحنة'), findsNothing);
       expect(remote.creates, 0);
     },
