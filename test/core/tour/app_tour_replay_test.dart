@@ -379,7 +379,6 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('عندي شحنة هبعتها'));
     await _pumpTour(tester); // Two seconds, not the old five-second delay.
     expect(find.byType(AppTourTooltip), findsOneWidget);
     final originalOverlay = tester.element(find.byType(AppTourTooltip));
@@ -462,8 +461,6 @@ void main() {
         const Size(48, 48),
       );
       expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
-      await tester.tap(find.text('عندي شحنة هبعتها'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byType(AppTourHelpButton));
       await _pumpTour(tester);
       expect(find.byType(AppTourTooltip), findsOneWidget);

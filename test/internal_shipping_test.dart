@@ -294,6 +294,11 @@ void main() {
         widget.value == value,
   );
 
+  Finder footerSummaryRow(String label, String value) => find.descendant(
+    of: find.byType(ShippingWizardFooter),
+    matching: summaryRow(label, value),
+  );
+
   Future<void> dismissSnackBar(WidgetTester tester) async {
     if (find.byType(SnackBar).evaluate().isNotEmpty) {
       await tester.pump(const Duration(seconds: 4));
@@ -322,9 +327,6 @@ void main() {
   Future<void> goToShipments(WidgetTester tester) async {
     if (find.text('اسم المستلم').evaluate().isNotEmpty) return;
     if (find.text('المراجعة').evaluate().isNotEmpty) {
-      await pressPrevious(tester);
-    }
-    if (find.text('التوصيل').evaluate().isNotEmpty) {
       await pressPrevious(tester);
       return;
     }
@@ -409,7 +411,6 @@ void main() {
     await enter(tester, 'عنوان المستلم', 'عنوان المستلم');
     await enter(tester, 'وصف الشحنة وملاحظات التوصيل', 'وصف');
     await enter(tester, 'مبلغ التحصيل', '12.30');
-    await pressNext(tester);
   }
 
   test('integer cents and final-total half-up rounding match server', () {
@@ -923,7 +924,6 @@ void main() {
       await enter(tester, 'اسم المستلم', 'مستلم');
       await enter(tester, 'رقم المستلم', '01012345678');
       await enter(tester, 'مبلغ التحصيل', '12.30');
-      await pressNext(tester);
       await checkInputs();
       final dropdown = tester.widget<DropdownButton<String>>(
         find.byType(DropdownButton<String>),
@@ -950,8 +950,7 @@ void main() {
       await tapText(tester, 'إضافة شحنة');
       await tapText(tester, 'إضافة شحنة');
       await fill(tester, count: 3);
-      await pressPrevious(tester);
-      final count = summaryRow('عدد الشحنات', '3');
+      final count = footerSummaryRow('عدد الشحنات', '3');
       await tester.ensureVisible(count);
       await tester.pumpAndSettle();
       expect(count, findsOneWidget);
@@ -1270,23 +1269,33 @@ void main() {
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       await tester.tap(find.byType(AppTourHelpButton));
-      for (var i = 0; i < 1; i++) {
+      const tourTitles = ['الشحنة ١', 'المركبة', 'كود الخصم'];
+      for (var i = 0; i < tourTitles.length; i++) {
         await pumpTour();
         final tooltip = tester.widget<AppTourTooltip>(
           find.byType(AppTourTooltip),
         );
         expect(tooltip.stepIndex, i);
-        expect(tooltip.stepCount, 1);
+        expect(tooltip.stepCount, tourTitles.length);
         expect(find.byKey(tooltip.step.targetKey), findsOneWidget);
-        expect(tooltip.step.title, 'الشحنة ١');
-        expect(
+        expect(tooltip.step.title, tourTitles[i]);
+        if (i == 0) {
+          expect(
+            find.descendant(
+              of: find.byKey(tooltip.step.targetKey),
+              matching: find.text('المستلم المتبقي'),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(
           find.descendant(
-            of: find.byKey(tooltip.step.targetKey),
-            matching: find.text('المستلم المتبقي'),
+            of: find.byType(AppTourTooltip),
+            matching: find.text(
+              i == tourTitles.length - 1 ? 'إنهاء' : 'التالي',
+            ),
           ),
-          findsOneWidget,
         );
-        await tester.tap(find.text('إنهاء'));
       }
       await tester.pumpAndSettle();
       expect(find.byType(AppTourTooltip), findsNothing);
@@ -1367,9 +1376,10 @@ void main() {
       await tapText(tester, 'إضافة شحنة');
       await enter(tester, 'مبلغ التحصيل', '12.30');
       await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
-      expect(summaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
-      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
-      expect(summaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
+      expect(footerSummaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
+      expect(footerSummaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
+      expect(footerSummaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
+      expect(footerSummaryRow('عدد الشحنات', '2'), findsOneWidget);
       expect(find.text('نوع الشحنة'), findsNothing);
       expect(remote.creates, 0);
     },
@@ -1400,7 +1410,6 @@ void main() {
       await pumpForm(tester);
       await tapText(tester, 'إضافة شحنة');
       await fill(tester, count: 2);
-      await pressPrevious(tester);
       final deletes = find.widgetWithIcon(IconButton, Icons.delete_outline);
       expect(deletes, findsNWidgets(2));
       final remove = tester.widget<IconButton>(deletes.first).onPressed!;

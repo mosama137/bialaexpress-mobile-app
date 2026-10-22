@@ -37,6 +37,7 @@ import 'package:tawseel/features/customer_shipping/presentation/shipping_request
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_cubit.dart';
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_state.dart';
 import 'package:tawseel/features/customer_profile/presentation/views/profile_screen.dart';
+import 'package:tawseel/features/customer_shipping/presentation/views/shipping_scope_screen.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
 import 'package:tawseel/features/customer_shop/presentation/cubit/shop_cubit.dart';
 import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dart';
@@ -84,6 +85,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'tour_completed_home_screen_tour': true,
       'tour_completed_shipping_type_screen_tour': true,
+      'tour_completed_shipping_scope_tour': true,
       'tour_completed_shop_item_entry_screen_tour': true,
     });
     getIt.registerSingleton<AppTourService>(
@@ -171,7 +173,7 @@ void main() {
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 667);
+    tester.view.physicalSize = const Size(1024, 1200);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final shop = _ShopCubit();
@@ -209,18 +211,34 @@ void main() {
           builder: (_, _) =>
               const Scaffold(body: ShippingTypeSelectionScreen()),
         ),
-        for (final path in [
-          '/customer/shop/items',
-          '/customer/shipping_request',
-        ])
-          GoRoute(
-            path: path,
-            builder: (_, state) {
-              extra = state.extra;
-              destination = state.uri.path;
-              return const Scaffold(body: Text('destination'));
-            },
-          ),
+        GoRoute(
+          path: '/customer/shop/items',
+          builder: (_, state) {
+            extra = state.extra;
+            destination = state.uri.path;
+            return const Scaffold(body: Text('destination'));
+          },
+        ),
+        GoRoute(
+          path: '/customer/shipping_request/scope',
+          builder: (_, state) {
+            extra = state.extra;
+            destination = state.uri.path;
+            return ShippingScopeScreen(
+              args: state.extra is ShippingRequestArgs
+                  ? state.extra! as ShippingRequestArgs
+                  : const ShippingRequestArgs(),
+            );
+          },
+        ),
+        GoRoute(
+          path: '/customer/shipping_request',
+          builder: (_, state) {
+            extra = state.extra;
+            destination = state.uri.path;
+            return const Scaffold(body: Text('destination'));
+          },
+        ),
       ],
     );
     addTearDown(router.dispose);
@@ -264,6 +282,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('عندي شحنة هبعتها'));
     await tester.pumpAndSettle();
+    expect(destination, '/customer/shipping_request/scope');
+    final firstArgs = extra! as ShippingRequestArgs;
+    expect(firstArgs.isOutside, isNull);
+    expect(firstArgs.scopeHandled, isFalse);
     final inside = find.text('شحن داخل مدينة بيلا');
     final outside = find.text('شحن خارج مدينة بيلا');
     expect(inside, findsOneWidget);
@@ -279,19 +301,14 @@ void main() {
       final size = tester.getSize(shippingImages.at(i));
       expect(size.width / size.height, closeTo(1.5, 0.01));
     }
-    for (final isOutside in [false, true]) {
-      final title = isOutside ? outside : inside;
-      await tester.ensureVisible(title);
-      await tester.tap(title);
-      await tester.pumpAndSettle();
-      expect(destination, '/customer/shipping_request');
-      expect(extra, isA<ShippingRequestArgs>());
-      final args = extra! as ShippingRequestArgs;
-      expect(args.isOutside, isOutside);
-      expect(args.isReceiver, isFalse);
-      router.pop();
-      await tester.pumpAndSettle();
-    }
+    await tester.tap(inside);
+    await tester.pumpAndSettle();
+    var nextButton = find.widgetWithText(ElevatedButton, 'التالي');
+    expect(tester.widget<ElevatedButton>(nextButton).onPressed, isNotNull);
+    await tester.tap(outside);
+    await tester.pumpAndSettle();
+    nextButton = find.widgetWithText(ElevatedButton, 'التالي');
+    expect(tester.widget<ElevatedButton>(nextButton).onPressed, isNotNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

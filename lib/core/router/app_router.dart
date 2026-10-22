@@ -16,6 +16,7 @@ import '../../features/customer_history/presentation/cubit/history_cubit.dart';
 import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart';
 import '../../features/customer_shipping/presentation/shipping_request_args.dart';
 import '../../features/customer_shipping/presentation/views/shipping_request_screen.dart';
+import '../../features/customer_shipping/presentation/views/shipping_scope_screen.dart';
 import '../../features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
 import '../../features/customer_products/presentation/product_catalog_factory.dart';
 import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
@@ -146,6 +147,18 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
 
     GoRoute(
+      path: '/customer/shipping_request/scope',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final extra = state.extra;
+        final args = extra is ShippingRequestArgs
+            ? extra
+            : const ShippingRequestArgs();
+        return ShippingScopeScreen(args: args);
+      },
+    ),
+
+    GoRoute(
       path: '/customer/shipping_request',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) {
@@ -159,7 +172,7 @@ final GoRouter appRouter = GoRouter(
           providers: [
             BlocProvider(
               create: (context) =>
-                  getIt<ShippingCubit>()..init(args.isOutside),
+                  getIt<ShippingCubit>()..init(args.isOutside ?? false),
             ),
             BlocProvider.value(value: getIt<PricingCubit>()),
           ],

@@ -3,14 +3,16 @@ enum ShippingPartyRole { sender, receiver }
 
 /// Typed navigation payload for the shipping wizard.
 class ShippingRequestArgs {
-  final bool isOutside;
+  final bool? isOutside;
   final ShippingPartyRole role;
   final bool storeMode;
+  final bool scopeHandled;
 
   const ShippingRequestArgs({
-    required this.isOutside,
+    this.isOutside,
     this.role = ShippingPartyRole.sender,
     this.storeMode = false,
+    this.scopeHandled = false,
   });
 
   bool get isReceiver => role == ShippingPartyRole.receiver;

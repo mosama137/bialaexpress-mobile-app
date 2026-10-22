@@ -230,7 +230,6 @@ void main() {
     await select(tester, stringDropdowns.last, type);
     await tester.enterText(field('صف محتوى الشحنة'), description);
     await tester.pumpAndSettle();
-    await next(tester);
   }
 
   for (final size in [
@@ -268,7 +267,6 @@ void main() {
         await tester.tap(find.text('تطبيق'));
         await tester.pumpAndSettle();
         expect(find.text('تم تطبيق كود الخصم بنجاح'), findsOneWidget);
-        await next(tester);
         await select(
           tester,
           routeDropdown,
@@ -276,12 +274,7 @@ void main() {
         );
         expect(selection(tester, 0), longRoute.from);
         expect(selection(tester, 1), longRoute.to);
-        final nextButton = find.widgetWithText(ElevatedButton, 'التالي');
-        await tester.ensureVisible(nextButton);
-        await tester.pumpAndSettle();
-        expect(nextButton.hitTestable(), findsOneWidget);
-        await tester.tap(nextButton);
-        await tester.pumpAndSettle();
+        await next(tester);
         final footer = find.widgetWithText(ElevatedButton, 'تأكيد الشحن');
         await tester.ensureVisible(footer);
         await tester.pumpAndSettle();
@@ -809,7 +802,6 @@ void main() {
           await fillExternalParties(tester);
           await select(tester, stringDropdowns.last, 'طرد');
           await tester.enterText(field('صف محتوى الشحنة'), 'Package');
-          await next(tester);
           await select(tester, routeDropdown, 'City A - City B');
           await next(tester);
         } else {
@@ -951,14 +943,13 @@ void main() {
       await tester.tap(find.text('تطبيق'));
       await tester.pumpAndSettle();
       expect(find.text('تم تطبيق كود الخصم بنجاح'), findsOneWidget);
-      await next(tester);
-
       await select(tester, routeDropdown, 'City A - City B');
       expect(selection(tester, 0), 'City A');
       expect(selection(tester, 1), 'City B');
       await select(tester, routeDropdown, 'City C - City D');
       expect(selection(tester, 0), 'City C');
       expect(selection(tester, 1), 'City D');
+      await next(tester);
 
       await previous(tester);
       expect(text(tester, field('أدخل كود الخصم')), 'SAVE');

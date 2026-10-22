@@ -62,9 +62,11 @@ class InternalShippingScreen extends StatefulWidget {
   const InternalShippingScreen({
     super.key,
     this.args = const ShippingRequestArgs(isOutside: false),
+    this.progressOffset = 0,
   });
 
   final ShippingRequestArgs args;
+  final int progressOffset;
 
   @override
   State<InternalShippingScreen> createState() => _InternalShippingScreenState();
@@ -114,8 +116,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   bool get _isReceiver => _role == ShippingPartyRole.receiver;
 
   List<String> get _stepTitles => _isReceiver
-      ? const ['الطرفان', 'الشحنة', 'التوصيل', 'المراجعة']
-      : const ['الراسل', 'الشحنات', 'التوصيل', 'المراجعة'];
+      ? const ['الطرفان', 'الشحنة والتوصيل', 'المراجعة']
+      : const ['الراسل', 'الشحنات والتوصيل', 'المراجعة'];
 
   void _startStepTour() => startTourOnce(
     tourId: 'internal_shipping_step_${_step}_tour',
@@ -143,8 +145,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
               ? 'اكتب وصف الشحنة اللي هنستلمها من الراسل.'
               : 'اكتب بيانات المستلم ووصف الشحنة ومبلغ التحصيل إن وجد.',
         ),
-      ],
-      2 => [
         AppTourStep(
           targetKey: _vehicleKey,
           title: 'المركبة',
@@ -306,7 +306,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       );
       return false;
     }
-    if (_step == 2) {
+    if (_step == 1) {
       if (_catalogLoading || _catalog?.enabled != true || _vehicle == null) {
         AppSnackbar.error(context, 'اختار المركبة قبل المتابعة');
         return false;
@@ -322,7 +322,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   void _nextStep() {
     if (_busy || _confirmed != null) return;
     if (!_validateStep()) return;
-    if (_step < 3) setState(() => _step++);
+    if (_step < 2) setState(() => _step++);
   }
 
   void _previousStep() {
@@ -680,15 +680,18 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           ShippingStepProgress(
-                            current: _step + 1,
+                            current: _step + 1 + widget.progressOffset,
                             total: 4,
                             title: _stepTitles[_step],
                           ),
                           const SizedBox(height: 12),
                           if (_step == 0) ..._partyStep(),
-                          if (_step == 1) ..._shipmentsStep(),
-                          if (_step == 2) ..._deliveryStep(unitCents),
-                          if (_step == 3)
+                          if (_step == 1) ...[
+                            ..._shipmentsStep(),
+                            const SizedBox(height: 10),
+                            ..._deliveryStep(unitCents),
+                          ],
+                          if (_step == 2)
                             ..._reviewStep(unitCents, total, collectionTotal),
                         ],
                       ),
@@ -697,9 +700,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                           pricing: pricing,
                           total: total,
                         ),
-                        actionLabel: _step == 3 ? 'تأكيد الشحن' : 'التالي',
-                        actionKey: _step == 3 ? _submitKey : null,
-                        onAction: _step == 3
+                        actionLabel: _step == 2 ? 'تأكيد الشحن' : 'التالي',
+                        actionKey: _step == 2 ? _submitKey : null,
+                        onAction: _step == 2
                             ? (canSubmit ? () => _submit(unitCents) : null)
                             : _nextStep,
                         onBack: _step == 0 ? null : _previousStep,
@@ -1075,10 +1078,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
               label: 'سعر الشحنة',
               value: '${centsMoney(unitCents)} ج.م',
             ),
-            ShippingSummaryRow(
-              label: 'عدد الشحنات',
-              value: '${_drafts.length}',
-            ),
           ],
         ),
       ],
@@ -1177,7 +1176,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
             'جاري تحميل الأسعار...',
             style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
           )
-        else if (_step >= 2)
+        else if (_step >= 1)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton(

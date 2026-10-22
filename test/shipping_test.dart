@@ -1,7 +1,6 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
@@ -18,7 +17,8 @@ import 'package:tawseel/features/customer_home/domain/entities/ad.dart';
 import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_state.dart';
-import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
+import 'package:tawseel/features/customer_shipping/presentation/shipping_request_args.dart';
+import 'package:tawseel/features/customer_shipping/presentation/views/shipping_scope_screen.dart';
 
 /// Never actually called by the kept tests below — they only exercise the
 /// type-toggle logic, which doesn't hit CreateOrderUseCase.
@@ -63,6 +63,7 @@ void main() {
     _prefs = await SharedPreferences.getInstance();
     final tours = AppTourService(_prefs);
     await tours.markCompleted('shipping_type_screen_tour');
+    await tours.markCompleted('shipping_scope_tour');
     getIt.registerSingleton<AppTourService>(tours);
     final coverage = _Coverage();
     when(() => coverage.isCustomer).thenReturn(false);
@@ -92,14 +93,11 @@ void main() {
               child: child!,
             ),
           ),
-          home: BlocProvider<AdsCubit>.value(
-            value: ads,
-            child: const Scaffold(body: ShippingTypeSelectionScreen()),
+          home: const ShippingScopeScreen(
+            args: ShippingRequestArgs(role: ShippingPartyRole.sender),
           ),
         ),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('عندي شحنة هبعتها'));
       await tester.pumpAndSettle();
       for (final size in [
         const Size(320, 568),

@@ -31,6 +31,7 @@ import '../widgets/shipping_section_card.dart';
 import '../widgets/shipping_step_progress.dart';
 import '../widgets/shipping_wizard_footer.dart';
 import 'internal_shipping_screen.dart';
+import 'shipping_scope_screen.dart';
 
 enum _PromoStatus { none, checking, valid, invalid }
 
@@ -39,14 +40,23 @@ class ShippingRequestScreen extends StatelessWidget {
   const ShippingRequestScreen({super.key, required this.args});
 
   @override
-  Widget build(BuildContext context) => args.isOutside
-      ? _LegacyShippingRequestScreen(args: args)
-      : InternalShippingScreen(args: args);
+  Widget build(BuildContext context) {
+    final isOutside = args.isOutside;
+    if (isOutside == null) return ShippingScopeScreen(args: args);
+    final offset = args.scopeHandled ? 1 : 0;
+    return isOutside
+        ? _LegacyShippingRequestScreen(args: args, progressOffset: offset)
+        : InternalShippingScreen(args: args, progressOffset: offset);
+  }
 }
 
 class _LegacyShippingRequestScreen extends StatefulWidget {
   final ShippingRequestArgs args;
-  const _LegacyShippingRequestScreen({required this.args});
+  final int progressOffset;
+  const _LegacyShippingRequestScreen({
+    required this.args,
+    this.progressOffset = 0,
+  });
 
   @override
   State<_LegacyShippingRequestScreen> createState() =>
@@ -94,11 +104,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
 
   bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
   bool get _storeMode => widget.args.storeMode;
-  bool get _isOutside => widget.args.isOutside;
+  bool get _isOutside => widget.args.isOutside ?? false;
   List<String> get _stepTitles => const [
     'الطرفان',
-    'الشحنة',
-    'المسار',
+    'الشحنة والمسار',
     'المراجعة',
   ];
 
@@ -126,7 +135,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
   @override
   void initState() {
     super.initState();
-    context.read<ShippingCubit>().init(widget.args.isOutside);
+    context.read<ShippingCubit>().init(widget.args.isOutside ?? false);
 
     final fullName = _storageService.getFullName() ?? '';
     final phone = _storageService.getPhoneNumber() ?? '';
@@ -197,14 +206,25 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
           title: 'بيانات الشحنة',
           description: 'نوع الشحنة ووصفها، وأي كود خصم.',
         ),
-      ],
-      2 => [
-        AppTourStep(
-          targetKey: _routeCardKey,
-          title: 'بيانات المسار',
-          description:
-              'اختار المسار ومكان الراسل والمستلم. الاتجاه بيتحدد حسب دورك.',
-        ),
+        if (_isOutside)
+          AppTourStep(
+            targetKey: _routeCardKey,
+            title: 'بيانات المسار',
+            description:
+                'اختار المسار ومكان الراسل والمستلم. الاتجاه بيتحدد حسب دورك.',
+          ),
+        if (_isOutside) ...[
+          AppTourStep(
+            targetKey: _pickupLocationKey,
+            title: 'مكان الراسل',
+            description: 'حدد نقطة استلام الشحنة.',
+          ),
+          AppTourStep(
+            targetKey: _dropoffLocationKey,
+            title: 'مكان المستلم',
+            description: 'حدد نقطة تسليم الشحنة.',
+          ),
+        ],
       ],
       _ => [
         AppTourStep(
@@ -414,16 +434,21 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     return true;
   }
 
-  bool _validateStep(double? resolvedDeliveryCost) => switch (_step) {
-    0 => _validateParties(),
-    1 => _validateShipment(),
-    2 => _validateRoute(resolvedDeliveryCost),
-    _ => true,
-  };
+  bool _validateStep(double? resolvedDeliveryCost) {
+    switch (_step) {
+      case 0:
+        return _validateParties();
+      case 1:
+        return _validateShipment() &&
+            (!_isOutside || _validateRoute(resolvedDeliveryCost));
+      default:
+        return true;
+    }
+  }
 
   void _nextStep(double? resolvedDeliveryCost) {
     if (!_validateStep(resolvedDeliveryCost)) return;
-    if (_step < 3) setState(() => _step++);
+    if (_step < 2) setState(() => _step++);
   }
 
   void _previousStep() {
@@ -486,7 +511,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
       return;
     }
     if (!_validateRoute(resolvedDeliveryCost)) {
-      setState(() => _step = 2);
+      setState(() => _step = 1);
       return;
     }
     context.read<ShippingCubit>().submitShippingRequest(
@@ -779,12 +804,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ShippingStepProgress(
-                    current: _step + 1,
+                    current: _step + 1 + widget.progressOffset,
                     total: 4,
                     title: _stepTitles[_step],
                   ),
                   const SizedBox(height: 12),
-                  if (_step == 2 && isOutside) ...[
+                  if (_step == 1 && isOutside) ...[
                     _sectionCard(
                       key: _routeCardKey,
                       title: 'بيانات المسار',
@@ -1412,7 +1437,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                     ],
                   ),
                   ],
-                  if (_step == 3)
+                  if (_step == 2)
                     ..._reviewStep(
                       resolvedDeliveryCost: resolvedDeliveryCost,
                       effectiveDeliveryCost: effectiveDeliveryCost,
@@ -1424,9 +1449,9 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                   pricingState: pricingState,
                   resolvedDeliveryCost: resolvedDeliveryCost,
                 ),
-                actionLabel: _step == 3 ? 'تأكيد الشحن' : 'التالي',
-                actionKey: _step == 3 ? _submitButtonKey : null,
-                onAction: _step == 3
+                actionLabel: _step == 2 ? 'تأكيد الشحن' : 'التالي',
+                actionKey: _step == 2 ? _submitButtonKey : null,
+                onAction: _step == 2
                     ? (isLoading
                           ? null
                           : () => _submit(
