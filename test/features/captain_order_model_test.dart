@@ -20,10 +20,16 @@ void main() {
             "shopSequence": 1,
             "shopName": "سوبرماركت",
             "items": [
-              {"itemName": "حليب طازج", "quantity": 2, "unit": "لتر"},
+              {
+                "itemName": "حليب طازج",
+                "quantity": 2,
+                "unit": "لتر",
+                "imgUrl": "https://example.test/milk.webp",
+              },
               {"itemName": "خبز أبيض", "quantity": 1, "unit": "كيس"},
             ],
-            "status": "PENDING",
+            "status": "COMPLETED",
+            "paidAmount": "125.50",
           },
           {
             "id": 330023,
@@ -62,6 +68,12 @@ void main() {
     expect(entity.shoppingDetails!.shops[0].items[0].itemName, 'حليب طازج');
     expect(entity.shoppingDetails!.shops[0].items[0].quantity, 2);
     expect(entity.shoppingDetails!.shops[0].items[0].unit, 'لتر');
+    expect(
+      entity.shoppingDetails!.shops[0].items[0].imgUrl,
+      'https://example.test/milk.webp',
+    );
+    expect(entity.shoppingDetails!.shops[0].paidAmount, '125.50');
+    expect(entity.shoppingDetails!.paidTotalCents, isNull);
   });
 
   test('parses shipping-specific fields from a SHIPPING offer', () {
@@ -88,32 +100,83 @@ void main() {
     expect(entity.senderPhone, '01029872506');
   });
 
-  test('round-trips shoppingDetails through toJson so ActiveOrderStore persistence keeps it', () {
-    final original = CaptainOrderModel.fromJson({
-      "id": 1,
+  test('sums every collected shop paid amount for the customer total', () {
+    final entity = CaptainOrderModel.fromJson({
+      "id": 2,
       "type": "SHOPPING",
       "DeliveryCost": "35.00",
       "receiverPhone": "01029872506",
       "receiverName": "test",
       "shoppingDetails": {
-        "id": 1,
-        "shopCount": 1,
+        "id": 2,
+        "shopCount": 2,
         "shops": [
           {
             "id": 1,
             "shopSequence": 1,
-            "shopName": "shop",
-            "items": [
-              {"itemName": "item", "quantity": 1, "unit": "قطعة"},
-            ],
-            "status": "PENDING",
+            "shopName": "سوبرماركت",
+            "items": const [],
+            "status": "COMPLETED",
+            "paidAmount": "120.00",
+          },
+          {
+            "id": 2,
+            "shopSequence": 2,
+            "shopName": "صيدلية",
+            "items": const [],
+            "status": "COMPLETED",
+            "paidAmount": "35.50",
           },
         ],
       },
-    });
+    }).toEntity();
 
-    final roundTripped = CaptainOrderModel.fromJson(original.toJson()).toEntity();
-
-    expect(roundTripped.shoppingDetails!.shops[0].items[0].itemName, 'item');
+    expect(entity.shoppingDetails!.paidTotalCents, 15550);
   });
+
+  test(
+    'round-trips shoppingDetails through toJson so ActiveOrderStore persistence keeps it',
+    () {
+      final original = CaptainOrderModel.fromJson({
+        "id": 1,
+        "type": "SHOPPING",
+        "DeliveryCost": "35.00",
+        "receiverPhone": "01029872506",
+        "receiverName": "test",
+        "shoppingDetails": {
+          "id": 1,
+          "shopCount": 1,
+          "shops": [
+            {
+              "id": 1,
+              "shopSequence": 1,
+              "shopName": "shop",
+              "items": [
+                {
+                  "itemName": "item",
+                  "quantity": 1,
+                  "unit": "قطعة",
+                  "imgUrl": "https://example.test/item.webp",
+                },
+              ],
+              "status": "COMPLETED",
+              "paidAmount": "10.00",
+            },
+          ],
+        },
+      });
+
+      final roundTripped = CaptainOrderModel.fromJson(
+        original.toJson(),
+      ).toEntity();
+
+      expect(roundTripped.shoppingDetails!.shops[0].items[0].itemName, 'item');
+      expect(
+        roundTripped.shoppingDetails!.shops[0].items[0].imgUrl,
+        'https://example.test/item.webp',
+      );
+      expect(roundTripped.shoppingDetails!.shops[0].paidAmount, '10.00');
+      expect(roundTripped.shoppingDetails!.paidTotalCents, 1000);
+    },
+  );
 }

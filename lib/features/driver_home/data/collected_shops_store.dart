@@ -3,11 +3,9 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persists which shops of a shopping order the captain has marked as
-/// "collected" (picked up), keyed by order id, so it survives an app
-/// restart mid-delivery — there is no backend concept of per-shop
-/// collection status, this is purely a local checklist gate before the
-/// captain can move on to the delivery-confirmation step.
+/// Persists which shops a captain marked as collected for immediate UI
+/// feedback, keyed by order id. The backend `COMPLETED` shop status remains
+/// authoritative after refreshes and restarts.
 @lazySingleton
 class CollectedShopsStore {
   final SharedPreferences _prefs;

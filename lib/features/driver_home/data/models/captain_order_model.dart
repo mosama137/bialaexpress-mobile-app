@@ -31,12 +31,14 @@ class CaptainShopItemModel {
     itemName: json['itemName'] as String? ?? '',
     quantity: double.tryParse('${json['quantity'] ?? 0}') ?? 0,
     unit: json['unit'] as String? ?? '',
+    imgUrl: json['imgUrl'] as String?,
   );
 
   static Map<String, dynamic> toJson(CaptainShopItem item) => {
     'itemName': item.itemName,
     'quantity': item.quantity,
     'unit': item.unit,
+    if (item.imgUrl != null) 'imgUrl': item.imgUrl,
   };
 }
 
@@ -54,6 +56,11 @@ class CaptainShopDetailModel {
                 .toList()
           : const [],
       status: json['status'] as String? ?? 'PENDING',
+      paidAmount: json['paidAmount'] == null
+          ? null
+          : '${json['paidAmount']}'.trim().isEmpty
+          ? null
+          : '${json['paidAmount']}'.trim(),
     );
   }
 
@@ -63,6 +70,7 @@ class CaptainShopDetailModel {
     'shopName': detail.shopName,
     'items': detail.items.map(CaptainShopItemModel.toJson).toList(),
     'status': detail.status,
+    'paidAmount': detail.paidAmount,
   };
 }
 

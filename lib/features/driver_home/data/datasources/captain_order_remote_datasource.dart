@@ -22,7 +22,7 @@ abstract class CaptainOrderRemoteDataSource {
   });
   Future<void> updateStatus(bool isAvailable);
   Future<bool> getStatus();
-  Future<String> confirmShopCollected(int shopOrderId);
+  Future<String> confirmShopCollected(int shopOrderId, String paidAmount);
   Future<void> markOnTheWay();
 }
 
@@ -164,10 +164,13 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
   }
 
   @override
-  Future<String> confirmShopCollected(int shopOrderId) async {
+  Future<String> confirmShopCollected(
+    int shopOrderId,
+    String paidAmount,
+  ) async {
     final response = await _apiClient.dio.post(
       ApiEndpoints.captainShopStatus,
-      data: {'shopOrderId': shopOrderId.toString()},
+      data: {'shopOrderId': shopOrderId.toString(), 'paidAmount': paidAmount},
     );
     final data = response.data['data'];
     return data is Map<String, dynamic>

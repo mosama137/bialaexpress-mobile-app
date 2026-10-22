@@ -267,6 +267,11 @@ class OrderCompletionScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 16),
                 child: Column(
                   children: [
+                    if (order.type == CaptainOrderType.shopping &&
+                        order.shoppingDetails != null) ...[
+                      _buildShoppingCollectionCard(order),
+                      const SizedBox(height: 16),
+                    ],
                     OrderInfoCard(order: order),
                     Container(
                       padding: const EdgeInsets.all(16),
@@ -309,6 +314,85 @@ class OrderCompletionScreen extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildShoppingCollectionCard(CaptainOrderEntity order) {
+    final paid = order.shoppingDetails!.paidTotalCents;
+    int? delivery;
+    int? total;
+    try {
+      delivery = moneyCents(order.deliveryCost.toStringAsFixed(2));
+      total = paid == null ? null : paid + delivery;
+    } on FormatException {
+      total = null;
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLightTint,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'إجمالي التحصيل من العميل',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            total == null
+                ? 'أضف المبلغ المدفوع لكل متجر أولاً'
+                : '${centsMoney(total)} ج.م',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: AppColors.primaryDark,
+            ),
+          ),
+          if (paid != null && delivery != null) ...[
+            const SizedBox(height: 16),
+            for (final row in [
+              ('قيمة المشتريات', paid),
+              ('سعر التوصيل', delivery),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    Text(
+                      row.$1,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      '${centsMoney(row.$2)} ج.م',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

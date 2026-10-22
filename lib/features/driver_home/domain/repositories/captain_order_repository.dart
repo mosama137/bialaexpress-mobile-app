@@ -35,7 +35,10 @@ abstract class CaptainOrderRepository {
   Future<Result<bool>> getStatus();
 
   /// Confirms the captain has collected the order from a shop; returns the new status ('COMPLETED').
-  Future<Result<String>> confirmShopCollected(int shopOrderId);
+  Future<Result<String>> confirmShopCollected(
+    int shopOrderId,
+    String paidAmount,
+  );
 
   /// Marks a fully-collected shopping order as on the way to the customer.
   Future<Result<void>> markOnTheWay();

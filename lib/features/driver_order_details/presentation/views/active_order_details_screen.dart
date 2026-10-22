@@ -3,12 +3,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_content.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../../../driver_home/data/collected_shops_store.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/domain/usecases/confirm_shop_collected_usecase.dart';
@@ -44,6 +46,11 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     switch (result) {
       case Success():
         if (context.mounted) {
+          await context.read<DriverSessionCubit>().reconcileActiveOrder(
+            orderId,
+          );
+        }
+        if (context.mounted) {
           context.push('/driver/order_details/$orderId/complete');
         }
       case Failure(message: final message):
@@ -59,31 +66,33 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   }
 
   Future<void> _confirmShop(int orderIntId, CaptainShopDetail shop) async {
-    if (_collectedShops.contains(shop.shopSequence) ||
-        _confirmingShops.contains(shop.shopSequence)) {
-      return;
-    }
+    if (_confirmingShops.contains(shop.shopSequence)) return;
 
-    final confirmed = await AppDialog.confirm(
+    final isEditing = _isShopCollected(shop);
+    final paidAmount = await AppDialog.amount(
       context,
-      title: 'تأكيد تجميع الطلب',
-      message: 'هل تم تجميع الطلب من ${shop.shopName}؟',
-      primaryLabel: 'تم',
+      title: isEditing ? 'تعديل المبلغ المدفوع' : 'تأكيد تجميع الطلب',
+      message: 'أدخل المبلغ المدفوع في ${shop.shopName}',
+      fieldLabel: 'المبلغ المدفوع في المتجر',
+      initialValue: shop.paidAmount,
+      primaryLabel: isEditing ? 'حفظ' : 'تأكيد',
       secondaryLabel: 'تراجع',
     );
-    if (confirmed != true || !mounted) return;
+    if (paidAmount == null || !mounted) return;
 
     setState(() => _confirmingShops.add(shop.shopSequence));
-    final result = await _confirmShopCollected(shop.id);
+    final cubit = context.read<DriverSessionCubit>();
+    final result = await _confirmShopCollected(shop.id, paidAmount);
     if (!mounted) return;
 
     switch (result) {
       case Success():
         setState(() => _collectedShops.add(shop.shopSequence));
-        _collectedShopsStore.toggle(orderIntId, shop.shopSequence, true);
+        await _collectedShopsStore.toggle(orderIntId, shop.shopSequence, true);
+        if (!mounted) return;
+        await cubit.reconcileActiveOrder(orderIntId);
       case Failure(message: final message):
         if (!context.mounted) return;
-        final cubit = context.read<DriverSessionCubit>();
         await cubit.reconcileActiveOrder(orderIntId);
         if (!mounted) return;
         AppSnackbar.error(context, message);
@@ -577,9 +586,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
         order.shoppingDetails != null;
     final allCollected =
         !isShopping ||
-        order.shoppingDetails!.shops.every(
-          (shop) => _collectedShops.contains(shop.shopSequence),
-        );
+        order.shoppingDetails!.shops.every((shop) => _isShopCollected(shop));
 
     if (isShopping) {
       return ElevatedButton(
@@ -646,18 +653,12 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     CaptainShoppingDetails details, {
     required bool showConfirmButtons,
   }) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.inactive, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
             'تفاصيل الطلب (${details.shopCount} متجر)',
             style: const TextStyle(
               fontFamily: 'Cairo',
@@ -666,19 +667,45 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               color: AppColors.textPrimary,
             ),
           ),
-          for (final shop in details.shops) ...[
-            const Divider(height: 24, color: AppColors.inactive),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryGlow,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
+        ),
+        for (final shop in details.shops) ...[
+          const SizedBox(height: 10),
+          _buildShoppingShopCard(
+            order,
+            shop,
+            showConfirmButtons: showConfirmButtons,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildShoppingShopCard(
+    CaptainOrderEntity order,
+    CaptainShopDetail shop, {
+    required bool showConfirmButtons,
+  }) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.inactive, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: const BoxDecoration(
+                  color: AppColors.primaryGlow,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
                   child: Text(
                     '${shop.shopSequence}',
                     style: const TextStyle(
@@ -689,53 +716,107 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    shop.shopName,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-                if (showConfirmButtons) ...[
-                  const SizedBox(width: 12),
-                  _buildShopConfirmButton(order, shop),
-                ],
-              ],
-            ),
-            for (final item in shop.items)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(top: 6, start: 32),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 12,
-                  runSpacing: 4,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.itemName,
+                      shop.shopName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     Text(
-                      '${_formatQuantity(item.quantity)} ${item.unit}',
+                      shop.items.length == 1
+                          ? 'منتج واحد'
+                          : '${shop.items.length} منتجات',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-          ],
+              if (showConfirmButtons) ...[
+                const SizedBox(width: 8),
+                _buildShopConfirmButton(order, shop),
+              ],
+            ],
+          ),
+          for (final item in shop.items) _buildShoppingItemTile(shop, item),
+          if (shop.paidAmount != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'المدفوع: ${_formatPaidAmount(shop.paidAmount!)} ج.م',
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShoppingItemTile(CaptainShopDetail shop, CaptainShopItem item) {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          ProductThumbnail(
+            imageUrl: item.imgUrl,
+            category: shop.shopName,
+            size: 44,
+            borderRadius: 10,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.itemName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_formatQuantity(item.quantity)} ${item.unit}',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -745,24 +826,28 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     CaptainOrderEntity order,
     CaptainShopDetail shop,
   ) {
-    if (_collectedShops.contains(shop.shopSequence)) {
-      return const Chip(
-        avatar: Icon(
-          Icons.check_circle,
-          color: AppColors.primaryDark,
-          size: 18,
-        ),
-        label: Text(
-          'تم التجميع',
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primaryDark,
+    if (_isShopCollected(shop)) {
+      final hasAmount =
+          shop.paidAmount != null && shop.paidAmount!.trim().isNotEmpty;
+      return Semantics(
+        button: true,
+        label: hasAmount ? 'تعديل المبلغ المدفوع' : 'إضافة المبلغ المدفوع',
+        child: TextButton.icon(
+          onPressed: () => _confirmShop(order.id, shop),
+          icon: const Icon(Icons.check_circle, size: 16),
+          label: const Text('تم التجميع'),
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.primaryDark,
+            backgroundColor: AppColors.primaryGlow,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            textStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
-        backgroundColor: AppColors.primaryGlow,
-        side: BorderSide.none,
       );
     }
 
@@ -793,6 +878,9 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     );
   }
 
+  bool _isShopCollected(CaptainShopDetail shop) =>
+      shop.status == 'COMPLETED' || _collectedShops.contains(shop.shopSequence);
+
   static bool _hasValue(String? value) =>
       value != null && value.trim().isNotEmpty && value.trim() != '-';
 
@@ -800,6 +888,14 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
       quantity == quantity.roundToDouble()
       ? quantity.toInt().toString()
       : quantity.toString();
+
+  String _formatPaidAmount(String value) {
+    try {
+      return centsMoney(moneyCents(value));
+    } on FormatException {
+      return value;
+    }
+  }
 
   Widget _cardContainer(Widget child) => Container(
     margin: const EdgeInsets.symmetric(horizontal: 16),

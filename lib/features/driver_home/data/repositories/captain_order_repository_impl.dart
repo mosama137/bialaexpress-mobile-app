@@ -110,9 +110,15 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
-  Future<Result<String>> confirmShopCollected(int shopOrderId) async {
+  Future<Result<String>> confirmShopCollected(
+    int shopOrderId,
+    String paidAmount,
+  ) async {
     try {
-      final status = await _remote.confirmShopCollected(shopOrderId);
+      final status = await _remote.confirmShopCollected(
+        shopOrderId,
+        paidAmount,
+      );
       return Success(status);
     } catch (e) {
       return Failure(_mapError(e));

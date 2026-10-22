@@ -19,6 +19,7 @@ List<ShopPlace> _parseShops(dynamic rawShops) {
                 name: item['itemName'] as String? ?? '',
                 quantity: double.tryParse('${item['quantity'] ?? 0}') ?? 0,
                 unit: item['unit'] as String? ?? 'قطعة',
+                imgUrl: item['imgUrl'] as String?,
               );
             }).toList()
           : const [],

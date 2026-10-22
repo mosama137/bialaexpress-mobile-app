@@ -7,5 +7,6 @@ class ConfirmShopCollectedUseCase {
   final CaptainOrderRepository _repository;
   ConfirmShopCollectedUseCase(this._repository);
 
-  Future<Result<String>> call(int shopOrderId) => _repository.confirmShopCollected(shopOrderId);
+  Future<Result<String>> call(int shopOrderId, String paidAmount) =>
+      _repository.confirmShopCollected(shopOrderId, paidAmount);
 }

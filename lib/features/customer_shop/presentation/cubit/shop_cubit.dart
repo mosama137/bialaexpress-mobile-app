@@ -180,6 +180,7 @@ class ShopCubit extends Cubit<ShopState> {
                           'itemName': item.name,
                           'quantity': item.quantity,
                           'unit': item.unit,
+                          if (item.imgUrl != null) 'imgUrl': item.imgUrl,
                         })
                     .toList(),
               })

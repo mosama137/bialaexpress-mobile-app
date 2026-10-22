@@ -199,15 +199,17 @@ class CaptainShopItem extends Equatable {
   final String itemName;
   final double quantity;
   final String unit;
+  final String? imgUrl;
 
   const CaptainShopItem({
     required this.itemName,
     required this.quantity,
     required this.unit,
+    this.imgUrl,
   });
 
   @override
-  List<Object?> get props => [itemName, quantity, unit];
+  List<Object?> get props => [itemName, quantity, unit, imgUrl];
 }
 
 class CaptainShopDetail extends Equatable {
@@ -216,6 +218,7 @@ class CaptainShopDetail extends Equatable {
   final String shopName;
   final List<CaptainShopItem> items;
   final String status;
+  final String? paidAmount;
 
   const CaptainShopDetail({
     required this.id,
@@ -223,10 +226,18 @@ class CaptainShopDetail extends Equatable {
     required this.shopName,
     required this.items,
     required this.status,
+    this.paidAmount,
   });
 
   @override
-  List<Object?> get props => [id, shopSequence, shopName, items, status];
+  List<Object?> get props => [
+    id,
+    shopSequence,
+    shopName,
+    items,
+    status,
+    paidAmount,
+  ];
 }
 
 /// Full shop-by-shop breakdown for a SHOPPING order — present on the offer
@@ -241,6 +252,21 @@ class CaptainShoppingDetails extends Equatable {
     required this.shopCount,
     required this.shops,
   });
+
+  int? get paidTotalCents {
+    if (shops.isEmpty) return null;
+    var total = 0;
+    for (final shop in shops) {
+      final amount = shop.paidAmount;
+      if (amount == null || amount.trim().isEmpty) return null;
+      try {
+        total += moneyCents(amount.trim());
+      } on FormatException {
+        return null;
+      }
+    }
+    return total;
+  }
 
   @override
   List<Object?> get props => [id, shopCount, shops];
