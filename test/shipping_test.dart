@@ -99,6 +99,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('عندي شحنة هبعتها'));
+      await tester.pumpAndSettle();
       for (final size in [
         const Size(320, 568),
         const Size(844, 390),

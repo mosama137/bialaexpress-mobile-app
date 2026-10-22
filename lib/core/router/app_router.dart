@@ -14,6 +14,7 @@ import '../../features/customer_profile/presentation/cubit/profile_cubit.dart';
 import '../../features/customer_history/presentation/views/history_screen.dart';
 import '../../features/customer_history/presentation/cubit/history_cubit.dart';
 import '../../features/customer_shipping/presentation/cubit/shipping_cubit.dart';
+import '../../features/customer_shipping/presentation/shipping_request_args.dart';
 import '../../features/customer_shipping/presentation/views/shipping_request_screen.dart';
 import '../../features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
 import '../../features/customer_products/presentation/product_catalog_factory.dart';
@@ -148,15 +149,21 @@ final GoRouter appRouter = GoRouter(
       path: '/customer/shipping_request',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) {
-        final bool isOutside = state.extra as bool? ?? false;
+        final extra = state.extra;
+        final args = extra is ShippingRequestArgs
+            ? extra
+            : ShippingRequestArgs(
+                isOutside: extra is bool ? extra : false,
+              );
         return MultiBlocProvider(
           providers: [
             BlocProvider(
-              create: (context) => getIt<ShippingCubit>()..init(isOutside),
+              create: (context) =>
+                  getIt<ShippingCubit>()..init(args.isOutside),
             ),
             BlocProvider.value(value: getIt<PricingCubit>()),
           ],
-          child: ShippingRequestScreen(isOutsideType: isOutside),
+          child: ShippingRequestScreen(args: args),
         );
       },
     ),

@@ -379,6 +379,7 @@ void main() {
         ),
       ),
     );
+    await tester.tap(find.text('عندي شحنة هبعتها'));
     await _pumpTour(tester); // Two seconds, not the old five-second delay.
     expect(find.byType(AppTourTooltip), findsOneWidget);
     final originalOverlay = tester.element(find.byType(AppTourTooltip));
@@ -388,7 +389,7 @@ void main() {
     expect(find.byType(AppTourTooltip), findsOneWidget);
     expect(
       tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
-      'شحن داخل المدينة',
+      'أنت مين؟',
     );
     expect(service.isCompleted('shipping_type_screen_tour'), isFalse);
     await tester.tap(find.text('تخطي'));
@@ -461,12 +462,14 @@ void main() {
         const Size(48, 48),
       );
       expect(_help(tester).tooltip, 'إعادة عرض الإرشادات');
+      await tester.tap(find.text('عندي شحنة هبعتها'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(AppTourHelpButton));
       await _pumpTour(tester);
       expect(find.byType(AppTourTooltip), findsOneWidget);
       expect(
         tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
-        'شحن داخل المدينة',
+        'أنت مين؟',
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

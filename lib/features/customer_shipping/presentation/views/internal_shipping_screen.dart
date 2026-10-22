@@ -23,12 +23,15 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/internal_shipment_card.dart';
-import '../../../../core/widgets/section_card.dart';
 import '../../../customer_history/data/datasources/order_remote_datasource.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
+import '../shipping_request_args.dart';
+import '../widgets/shipping_section_card.dart';
+import '../widgets/shipping_step_progress.dart';
+import '../widgets/shipping_wizard_footer.dart';
 
 const shipmentLimitMessage = 'وصلت للحد الأقصى للشحنات في الطلب';
 
@@ -56,7 +59,12 @@ class _ShipmentDraft {
 }
 
 class InternalShippingScreen extends StatefulWidget {
-  const InternalShippingScreen({super.key});
+  const InternalShippingScreen({
+    super.key,
+    this.args = const ShippingRequestArgs(isOutside: false),
+  });
+
+  final ShippingRequestArgs args;
 
   @override
   State<InternalShippingScreen> createState() => _InternalShippingScreenState();
@@ -65,11 +73,13 @@ class InternalShippingScreen extends StatefulWidget {
 class _InternalShippingScreenState extends State<InternalShippingScreen>
     with AppTourMixin {
   final _senderKey = GlobalKey();
+  final _receiverKey = GlobalKey();
   final _firstShipmentKey = GlobalKey();
   final _addShipmentKey = GlobalKey();
   final _vehicleKey = GlobalKey();
   final _promoKey = GlobalKey();
   final _submitKey = GlobalKey();
+  final _storeRecipientsKey = GlobalKey();
   final _form = GlobalKey<FormState>();
   final _senderName = TextEditingController();
   final _senderPhone = TextEditingController();
@@ -81,7 +91,11 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   final _store = getIt<OrdersHistoryStore>();
   late final int _session;
   late final StreamSubscription<PricingState> _pricingSubscription;
+  late final ShippingPartyRole _role = widget.args.role;
+  late final bool _storeMode = widget.args.storeMode;
   int _catalogGeneration = 0;
+  int _step = 0;
+  int _tourStep = -1;
   bool _addressEdited = false;
   bool _catalogLoading = true;
   ShippingVehicleCatalog? _catalog;
@@ -94,48 +108,62 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   String? _appliedPromo;
   String? _promoMessage;
   HistoryOrder? _confirmed;
+  List<Map<String, String>> _recentRecipients = const [];
 
   bool get _current => mounted && _session == _storage.sessionGeneration;
+  bool get _isReceiver => _role == ShippingPartyRole.receiver;
 
-  void _startFormTour() => startTourOnce(
-    tourId: 'internal_shipping_request_screen_tour',
-    steps: () => [
-      AppTourStep(
-        targetKey: _senderKey,
-        title: 'بيانات الراسل',
-        description:
-            'راجع اسم ورقم الراسل وعنوان الاستلام. البيانات دي مشتركة لكل الشحنات في الطلب.',
-      ),
-      AppTourStep(
-        targetKey: _firstShipmentKey,
-        title: 'الشحنة ١',
-        description:
-            'اكتب بيانات المستلم وعنوانه ووصف الشحنة. مبلغ التحصيل خاص بالشحنة دي، واكتب صفر لو مفيش تحصيل.',
-      ),
-      AppTourStep(
-        targetKey: _addShipmentKey,
-        title: 'إضافة شحنة',
-        description:
-            'تقدر تضيف لحد ٦ شحنات في نفس الطلب، لكل شحنة مستلم وبيانات مستقلة. تقدر تحذف الشحنات الزائدة قبل التأكيد.',
-      ),
-      AppTourStep(
-        targetKey: _vehicleKey,
-        title: 'اختيار المركبة',
-        description: 'اختار مركبة من المتاح تكون مناسبة لكل الشحنات في الطلب.',
-      ),
-      AppTourStep(
-        targetKey: _promoKey,
-        title: 'كود الخصم (اختياري)',
-        description:
-            'لو معاك كود خصم اكتبه واضغط تطبيق، أو سيبه فاضي. الخصم على التوصيل، مش مبالغ التحصيل.',
-      ),
-      AppTourStep(
-        targetKey: _submitKey,
-        title: 'تأكيد الشحن',
-        description:
-            'راجع عدد الشحنات وإجمالي التوصيل والتحصيل قبل التأكيد. بعد تأكيد الطلب، رقّم كل شحنة بنفس الرقم الظاهر في تفاصيلها.',
-      ),
-    ],
+  List<String> get _stepTitles => _isReceiver
+      ? const ['الطرفان', 'الشحنة', 'التوصيل', 'المراجعة']
+      : const ['الراسل', 'الشحنات', 'التوصيل', 'المراجعة'];
+
+  void _startStepTour() => startTourOnce(
+    tourId: 'internal_shipping_step_${_step}_tour',
+    steps: () => switch (_step) {
+      0 => [
+        AppTourStep(
+          targetKey: _senderKey,
+          title: _isReceiver ? 'بيانات الراسل' : 'بياناتك',
+          description: _isReceiver
+              ? 'بيانات الشخص اللي هنستلم منه الشحنة.'
+              : 'بياناتك كراسل، وممكن تفعّل وضع المتجر لو عندك شحنات كتير.',
+        ),
+        if (_isReceiver)
+          AppTourStep(
+            targetKey: _receiverKey,
+            title: 'بيانات الاستلام',
+            description: 'بياناتك أنت كمستلم، والتوصيل هيتم على العنوان ده.',
+          ),
+      ],
+      1 => [
+        AppTourStep(
+          targetKey: _firstShipmentKey,
+          title: _isReceiver ? 'تفاصيل الشحنة' : 'الشحنة ١',
+          description: _isReceiver
+              ? 'اكتب وصف الشحنة اللي هنستلمها من الراسل.'
+              : 'اكتب بيانات المستلم ووصف الشحنة ومبلغ التحصيل إن وجد.',
+        ),
+      ],
+      2 => [
+        AppTourStep(
+          targetKey: _vehicleKey,
+          title: 'المركبة',
+          description: 'اختار المركبة المناسبة لكل الشحنات في الطلب.',
+        ),
+        AppTourStep(
+          targetKey: _promoKey,
+          title: 'كود الخصم',
+          description: 'اختياري، والخصم على التوصيل فقط.',
+        ),
+      ],
+      _ => [
+        AppTourStep(
+          targetKey: _submitKey,
+          title: 'تأكيد الشحن',
+          description: 'راجع البيانات واضغط تأكيد لإرسال الطلب.',
+        ),
+      ],
+    },
   );
 
   int? get _collectionTotal {
@@ -153,13 +181,28 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   void initState() {
     super.initState();
     _session = _storage.sessionGeneration;
-    _senderName.text = _storage.getFullName() ?? '';
-    _senderPhone.text = _storage.getPhoneNumber() ?? '';
-    _senderAddress.text = _storage.getAddress() ?? '';
-    _senderAddress.addListener(() => _addressEdited = true);
+    final fullName = _storage.getFullName() ?? '';
+    final phone = _storage.getPhoneNumber() ?? '';
+    final address = _storage.getAddress() ?? '';
+    if (_isReceiver) {
+      _drafts.first.name.text = fullName;
+      _drafts.first.phone.text = phone;
+      _drafts.first.address.text = address;
+      _drafts.first.address.addListener(() => _addressEdited = true);
+    } else {
+      _senderName.text = fullName;
+      _senderPhone.text = phone;
+      _senderAddress.text = address;
+      _senderAddress.addListener(() => _addressEdited = true);
+    }
+    _recentRecipients = List.of(_storage.getShippingRecipients());
     getIt<UserProfileService>().refresh().then((updated) {
-      if (updated && _current && !_addressEdited) {
-        _senderAddress.text = _storage.getAddress() ?? '';
+      if (!updated || !_current || _addressEdited) return;
+      final refreshed = _storage.getAddress() ?? '';
+      if (_isReceiver) {
+        _drafts.first.address.text = refreshed;
+      } else {
+        _senderAddress.text = refreshed;
       }
     });
     final pricing = context.read<PricingCubit>();
@@ -221,12 +264,70 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   }
 
   void _addShipment() {
-    if (_busy) return;
+    if (_busy || _isReceiver) return;
     if (_drafts.length == 6) {
       AppSnackbar.error(context, shipmentLimitMessage);
       return;
     }
     setState(() => _drafts.add(_ShipmentDraft()));
+  }
+
+  Future<void> _saveRecipient(_ShipmentDraft draft) async {
+    final name = draft.name.text.trim();
+    final phone = draft.phone.text.trim();
+    if (name.isEmpty || phone.isEmpty) {
+      AppSnackbar.error(context, 'اكتب اسم ورقم المستلم قبل الحفظ');
+      return;
+    }
+    await _storage.saveShippingRecipient(
+      name: name,
+      phone: phone,
+      address: draft.address.text,
+    );
+    if (!mounted || !_current) return;
+    setState(() => _recentRecipients = List.of(_storage.getShippingRecipients()));
+    AppSnackbar.success(context, 'تم حفظ المستلم');
+  }
+
+  void _applyRecipient(Map<String, String> recipient) {
+    final draft = _drafts.first;
+    setState(() {
+      draft.name.text = recipient['name'] ?? '';
+      draft.phone.text = recipient['phone'] ?? '';
+      draft.address.text = recipient['address'] ?? '';
+    });
+  }
+
+  bool _validateStep() {
+    if (!(_form.currentState?.validate() ?? true)) {
+      AppSnackbar.error(
+        context,
+        _step == 0 ? 'راجع بيانات الطرفين' : 'راجع بيانات الشحنة',
+      );
+      return false;
+    }
+    if (_step == 2) {
+      if (_catalogLoading || _catalog?.enabled != true || _vehicle == null) {
+        AppSnackbar.error(context, 'اختار المركبة قبل المتابعة');
+        return false;
+      }
+      if (_promo.text.trim().isNotEmpty && _appliedPromo == null) {
+        AppSnackbar.error(context, 'طبّق كود الخصم أو امسحه قبل المتابعة');
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _nextStep() {
+    if (_busy || _confirmed != null) return;
+    if (!_validateStep()) return;
+    if (_step < 3) setState(() => _step++);
+  }
+
+  void _previousStep() {
+    if (_busy || _step == 0) return;
+    setState(() => _step--);
   }
 
   Future<void> _checkPromo() async {
@@ -263,8 +364,41 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
 
   Future<void> _submit(int? unitCents) async {
     if (_busy || _confirmed != null || !_current) return;
-    if (!_form.currentState!.validate()) {
-      AppSnackbar.error(context, 'راجع بيانات الراسل والشحنات');
+    if (_senderName.text.trim().isEmpty ||
+        _senderPhone.text.trim().isEmpty ||
+        _senderAddress.text.trim().isEmpty) {
+      setState(() => _step = 0);
+      AppSnackbar.error(context, 'راجع بيانات الراسل');
+      return;
+    }
+    final senderValid =
+        RegExp(r'^\+?[0-9]{7,15}$').hasMatch(_senderPhone.text.trim());
+    if (!senderValid) {
+      setState(() => _step = 0);
+      AppSnackbar.error(context, 'راجع بيانات الراسل');
+      return;
+    }
+    for (final draft in _drafts) {
+      final phone = draft.phone.text.trim();
+      var collectionValid = true;
+      try {
+        moneyCents(draft.collection.text.trim());
+      } on FormatException {
+        collectionValid = false;
+      }
+      if (draft.name.text.trim().isEmpty ||
+          !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone) ||
+          draft.address.text.trim().isEmpty ||
+          draft.notes.text.trim().isEmpty ||
+          !collectionValid) {
+        setState(() => _step = 1);
+        AppSnackbar.error(context, 'راجع بيانات الشحنات');
+        return;
+      }
+    }
+    if (_isReceiver && _drafts.first.address.text.trim().isEmpty) {
+      setState(() => _step = 0);
+      AppSnackbar.error(context, 'راجع بيانات الاستلام');
       return;
     }
     if (_catalogLoading ||
@@ -366,7 +500,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: AppColors.olive),
+      borderSide: const BorderSide(color: AppColors.border),
     );
     final errorBorder = border.copyWith(
       borderSide: const BorderSide(color: AppColors.error, width: 1.5),
@@ -374,15 +508,17 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     return InputDecoration(
       hintText: hintText,
       errorMaxLines: 4,
+      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
         color: AppColors.textSecondary,
-        fontSize: 14,
+        fontSize: 12,
       ),
       suffixText: suffixText,
       suffixStyle: const TextStyle(
         fontFamily: 'Cairo',
         color: AppColors.textSecondary,
+        fontSize: 11,
         fontWeight: FontWeight.bold,
       ),
       isDense: true,
@@ -405,7 +541,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     label,
     style: const TextStyle(
       fontFamily: 'Cairo',
-      fontSize: 14,
+      fontSize: 11,
       fontWeight: FontWeight.w600,
       color: AppColors.textSecondary,
     ),
@@ -421,12 +557,12 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     String? hintText,
     List<TextInputFormatter>? inputFormatters,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 12),
+    padding: const EdgeInsets.only(top: 10),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _fieldLabel(label),
-        const SizedBox(height: 6),
+        const SizedBox(height: 5),
         TextFormField(
           key: ValueKey(label),
           controller: controller,
@@ -442,7 +578,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           maxLines: lines,
           inputFormatters: inputFormatters,
           onChanged: money ? (_) => setState(() {}) : null,
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           decoration: _inputDecoration(
             hintText:
                 hintText ??
@@ -491,22 +627,36 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         !_catalogLoading &&
         _catalog?.enabled == true &&
         _catalog!.vehicleTypes.isNotEmpty &&
-        unitCents != null;
+        unitCents != null &&
+        _vehicle != null;
     final confirmed = _confirmed;
-    setTourAvailable(canSubmit && confirmed == null && _current);
-    if (canSubmit && confirmed == null && _current) _startFormTour();
-    final collectionTotal = _collectionTotal;
+    final tourReady = !_busy && !_catalogLoading && confirmed == null && _current;
+    setTourAvailable(tourReady);
+    if (tourReady && _tourStep != _step) {
+      _tourStep = _step;
+      _startStepTour();
+    }
+    final collectionTotal = _isReceiver ? 0 : _collectionTotal;
     return PopScope(
       canPop: !_busy,
       child: GradientScaffold(
         appBar: AppBar(
           toolbarHeight:
               kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
+          backgroundColor: AppColors.shopSurface,
+          elevation: 0,
+          scrolledUnderElevation: 0,
           title: Text(
-            confirmed == null ? 'الشحن الداخلي' : 'تم تأكيد الطلب',
+            confirmed == null
+                ? (_isReceiver ? 'جلب شحنة إلى عنواني' : 'الشحن الداخلي')
+                : 'تم تأكيد الطلب',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: 'Cairo'),
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           automaticallyImplyLeading: !_busy,
           actions: [
@@ -517,278 +667,45 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         body: Directionality(
           textDirection: TextDirection.rtl,
           child: confirmed != null
-              ? _confirmation(confirmed)
-              : Form(
-                  key: _form,
-                  child: CheckoutLayout(
-                    content: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SectionCard(
-                          key: _senderKey,
-                          title: 'بيانات الراسل',
-                          icon: Icons.person_outline,
-                          children: [
-                            _field('اسم الراسل', _senderName, limit: 100),
-                            _field(
-                              'رقم الراسل',
-                              _senderPhone,
-                              limit: 20,
-                              phone: true,
-                            ),
-                            _field(
-                              'عنوان الاستلام',
-                              _senderAddress,
-                              limit: 255,
-                              lines: 2,
-                            ),
-                          ],
-                        ),
-                        for (final entry in _drafts.indexed)
-                          Padding(
-                            key: entry.$2.key,
-                            padding: const EdgeInsets.only(top: 16),
-                            child: SectionCard(
-                              key: entry.$1 == 0 ? _firstShipmentKey : null,
-                              title: 'الشحنة ${shipmentNumber(entry.$1 + 1)}',
-                              icon: Icons.inventory_2_outlined,
-                              trailing: _drafts.length > 1
-                                  ? IconButton(
-                                      tooltip: 'حذف الشحنة',
-                                      color: AppColors.error,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 48,
-                                        minHeight: 48,
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () {
-                                              if (_busy) return;
-                                              setState(
-                                                () => _drafts.remove(entry.$2),
-                                              );
-                                              // Dispose after the removed fields detach their listeners.
-                                              WidgetsBinding.instance
-                                                  .addPostFrameCallback(
-                                                    (_) => entry.$2.dispose(),
-                                                  );
-                                            },
-                                      icon: const Icon(Icons.delete_outline),
-                                    )
-                                  : null,
-                              children: [
-                                _field(
-                                  'اسم المستلم',
-                                  entry.$2.name,
-                                  limit: 100,
-                                ),
-                                _field(
-                                  'رقم المستلم',
-                                  entry.$2.phone,
-                                  limit: 11,
-                                  phone: true,
-                                  inputFormatters: AppRegex.phoneFormatters(),
-                                ),
-                                _field(
-                                  'عنوان المستلم',
-                                  entry.$2.address,
-                                  limit: 255,
-                                  lines: 2,
-                                ),
-                                _field(
-                                  'وصف الشحنة وملاحظات التوصيل',
-                                  entry.$2.notes,
-                                  limit: 300,
-                                  lines: 2,
-                                  hintText: 'صف محتوى الشحنة',
-                                ),
-                                _field(
-                                  'مبلغ التحصيل',
-                                  entry.$2.collection,
-                                  limit: 11,
-                                  money: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                        const SizedBox(height: 12),
-                        OutlinedButton.icon(
-                          key: _addShipmentKey,
-                          onPressed: _busy ? null : _addShipment,
-                          icon: const Icon(Icons.add),
-                          label: const Text('إضافة شحنة'),
-                        ),
-                        const SizedBox(height: 16),
-                        SectionCard(
-                          key: _vehicleKey,
-                          title: _drafts.length == 1
-                              ? 'اختار المركبة المناسبة للشحنة'
-                              : 'اختار المركبة المناسبة للشحنات',
-                          icon: Icons.local_shipping_outlined,
-                          children: [
-                            if (_catalogLoading)
-                              const AppLoadingIndicator()
-                            else if (_catalogError != null)
-                              Text(_catalogError!)
-                            else if (_catalog?.enabled != true)
-                              const Text('الشحن الداخلي الجديد غير متاح حاليًا')
-                            else if (_catalog!.vehicleTypes.isEmpty)
-                              const Text(
-                                'لا توجد مركبات متاحة للشحن الداخلي حاليًا',
-                              )
-                            else
-                              DropdownButtonFormField<String>(
-                                key: ValueKey((
-                                  _vehicle,
-                                  _catalog!.vehicleTypes.join(','),
-                                )),
-                                initialValue: _vehicle,
-                                isExpanded: true,
-                                isDense:
-                                    MediaQuery.textScalerOf(
-                                      context,
-                                    ).scale(15) <=
-                                    20,
-                                itemHeight: null,
-                                decoration: _inputDecoration(hintText: ''),
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 15,
-                                  color: AppColors.textPrimary,
-                                ),
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: AppColors.textSecondary,
-                                ),
-                                hint: const Text(
-                                  'اختر المركبة',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    color: AppColors.textSecondary,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                items: _catalog!.vehicleTypes
-                                    .map(
-                                      (type) => DropdownMenuItem(
-                                        value: type,
-                                        child: Text(shippingVehicleLabel(type)),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: _busy
-                                    ? null
-                                    : (value) =>
-                                          setState(() => _vehicle = value),
-                                validator: (value) => value == null
-                                    ? 'اختيار المركبة مطلوب'
-                                    : null,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        SectionCard(
-                          key: _promoKey,
-                          title: 'كود الخصم (اختياري)',
-                          icon: Icons.discount_outlined,
-                          children: [
-                            _fieldLabel('كود الخصم'),
-                            const SizedBox(height: 6),
-                            TextField(
-                              key: const ValueKey('كود الخصم'),
-                              controller: _promo,
-                              textDirection: TextDirection.ltr,
-                              textAlign: TextAlign.right,
-                              enabled: !_busy && !_checkingPromo,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 15,
-                              ),
-                              decoration: _inputDecoration(
-                                hintText: 'أدخل كود الخصم',
-                              ),
-                              textCapitalization: TextCapitalization.characters,
-                              onChanged: (_) => setState(() {
-                                _promoGeneration++;
-                                _discount = 0;
-                                _appliedPromo = null;
-                                _promoMessage = null;
-                              }),
-                            ),
-                            TextButton(
-                              onPressed: _busy || _checkingPromo
-                                  ? null
-                                  : _checkPromo,
-                              child: Text(
-                                _checkingPromo ? 'جاري التحقق...' : 'تطبيق',
-                              ),
-                            ),
-                            if (_promoMessage != null) Text(_promoMessage!),
-                          ],
-                        ),
-                      ],
-                    ),
-                    footer: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+              ? ColoredBox(
+                  color: AppColors.shopSurface,
+                  child: _confirmation(confirmed),
+                )
+              : ColoredBox(
+                  color: AppColors.shopSurface,
+                  child: Form(
+                    key: _form,
+                    child: CheckoutLayout(
+                      content: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text('عدد الشحنات: ${_drafts.length}'),
-                          if (_vehicle != null)
-                            Text('المركبة: ${shippingVehicleLabel(_vehicle!)}'),
-                          if (unitCents != null)
-                            Text(
-                              'سعر الشحنة: ${centsMoney(unitCents)} ج.م',
-                              style: const TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          if (total != null)
-                            Text(
-                              'إجمالي التوصيل${_appliedPromo == null ? '' : ' بعد الخصم'}: ${centsMoney(total)} ج.م',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryDark,
-                              ),
-                            )
-                          else if (pricing is PricingLoading ||
-                              pricing is PricingInitial)
-                            const Text('جاري تحميل الأسعار...'),
-                          if (!_catalogLoading &&
-                              pricing is! PricingLoading &&
-                              pricing is! PricingInitial &&
-                              (unitCents == null ||
-                                  _catalog?.enabled != true ||
-                                  _catalog!.vehicleTypes.isEmpty))
-                            TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => context.read<PricingCubit>().load(
-                                      force: true,
-                                    ),
-                              child: const Text('إعادة المحاولة'),
-                            ),
-                          Text(
-                            collectionTotal == null
-                                ? 'راجع مبالغ التحصيل لإظهار إجماليها'
-                                : 'إجمالي مبالغ التحصيل المطلوبة: ${centsMoney(collectionTotal)} ج.م',
-                            style: const TextStyle(fontFamily: 'Cairo'),
+                          ShippingStepProgress(
+                            current: _step + 1,
+                            total: 4,
+                            title: _stepTitles[_step],
                           ),
-                          const Text(
-                            'مبالغ التحصيل منفصلة عن سعر التوصيل. السعر النهائي عند التأكيد.',
-                            style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                          ),
-                          const SizedBox(height: 8),
-                          FilledButton(
-                            key: _submitKey,
-                            onPressed: canSubmit
-                                ? () => _submit(unitCents)
-                                : null,
-                            child: _busy
-                                ? const AppLoadingIndicator()
-                                : const Text('تأكيد الشحن'),
-                          ),
+                          const SizedBox(height: 12),
+                          if (_step == 0) ..._partyStep(),
+                          if (_step == 1) ..._shipmentsStep(),
+                          if (_step == 2) ..._deliveryStep(unitCents),
+                          if (_step == 3)
+                            ..._reviewStep(unitCents, total, collectionTotal),
                         ],
+                      ),
+                      footer: ShippingWizardFooter(
+                        summary: _footerSummary(
+                          pricing: pricing,
+                          unitCents: unitCents,
+                          total: total,
+                          collectionTotal: collectionTotal,
+                        ),
+                        actionLabel: _step == 3 ? 'تأكيد الشحن' : 'التالي',
+                        actionKey: _step == 3 ? _submitKey : null,
+                        onAction: _step == 3
+                            ? (canSubmit ? () => _submit(unitCents) : null)
+                            : _nextStep,
+                        onBack: _step == 0 ? null : _previousStep,
+                        busy: _busy,
                       ),
                     ),
                   ),
@@ -796,6 +713,532 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         ),
       ),
     );
+  }
+
+  List<Widget> _partyStep() {
+    final draft = _drafts.first;
+    return [
+      ShippingSectionCard(
+        key: _senderKey,
+        title: _isReceiver
+            ? 'بيانات الراسل (الطرف الآخر)'
+            : (_storeMode ? 'بيانات المتجر' : 'بياناتك كراسل'),
+        icon: Icons.person_outline,
+        children: [
+          _field('اسم الراسل', _senderName, limit: 100),
+          _field('رقم الراسل', _senderPhone, limit: 20, phone: true),
+          _field('عنوان الاستلام', _senderAddress, limit: 255, lines: 2),
+        ],
+      ),
+      if (_storeMode && !_isReceiver) ...[
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            const Icon(
+              Icons.storefront_outlined,
+              size: 16,
+              color: AppColors.primaryDark,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'وضع المتجر: تقدر تحفظ المستلمين وتضيف شحنات بسرعة من الخطوة الجاية.',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+      if (_isReceiver) ...[
+        const SizedBox(height: 10),
+        ShippingSectionCard(
+          key: _receiverKey,
+          title: 'بيانات الاستلام (أنت)',
+          icon: Icons.person_pin_circle_outlined,
+          children: [
+            _field('اسمك', draft.name, limit: 100),
+            _field(
+              'رقمك',
+              draft.phone,
+              limit: 11,
+              phone: true,
+              inputFormatters: AppRegex.phoneFormatters(),
+            ),
+            _field('عنوان التوصيل', draft.address, limit: 255, lines: 2),
+          ],
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _swapParties,
+          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+          label: const Text('تبديل بيانات الراسل والمستلم'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: AppColors.primaryDark,
+            side: const BorderSide(color: AppColors.primaryMuted),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _shipmentsStep() {
+    return [
+      if (_storeMode && !_isReceiver && _recentRecipients.isNotEmpty) ...[
+        ShippingSectionCard(
+          key: _storeRecipientsKey,
+          title: 'آخر المستلمين',
+          icon: Icons.history_rounded,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final recipient in _recentRecipients)
+                  ActionChip(
+                    avatar: const Icon(
+                      Icons.person_outline,
+                      size: 16,
+                      color: AppColors.primaryDark,
+                    ),
+                    label: Text(
+                      recipient['name'] ?? recipient['phone'] ?? '',
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                    ),
+                    onPressed: _busy ? null : () => _applyRecipient(recipient),
+                    backgroundColor: AppColors.white,
+                    side: const BorderSide(color: AppColors.border),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'اضغط على مستلم لملء بياناته، أو احفظ مستلم جديد من علامة الحفظ في كارت الشحنة.',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 10,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+      ],
+      for (final entry in _drafts.indexed)
+        Padding(
+          key: entry.$2.key,
+          padding: EdgeInsets.only(top: entry.$1 == 0 ? 0 : 10),
+          child: ShippingSectionCard(
+            key: entry.$1 == 0 ? _firstShipmentKey : null,
+            title: _isReceiver
+                ? 'تفاصيل الشحنة'
+                : 'الشحنة ${shipmentNumber(entry.$1 + 1)}',
+            icon: Icons.inventory_2_outlined,
+            trailing: _isReceiver
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_storeMode)
+                        IconButton(
+                          tooltip: 'حفظ المستلم',
+                          color: AppColors.primaryDark,
+                          constraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => _saveRecipient(entry.$2),
+                          icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                        ),
+                      if (_drafts.length > 1)
+                        IconButton(
+                          tooltip: 'حذف الشحنة',
+                          color: AppColors.error,
+                          constraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  if (_busy) return;
+                                  setState(() => _drafts.remove(entry.$2));
+                                  // Dispose after the removed fields detach their listeners.
+                                  WidgetsBinding.instance.addPostFrameCallback(
+                                    (_) => entry.$2.dispose(),
+                                  );
+                                },
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                        ),
+                    ],
+                  ),
+            children: [
+              if (!_isReceiver) ...[
+                _field('اسم المستلم', entry.$2.name, limit: 100),
+                _field(
+                  'رقم المستلم',
+                  entry.$2.phone,
+                  limit: 11,
+                  phone: true,
+                  inputFormatters: AppRegex.phoneFormatters(),
+                ),
+                _field('عنوان المستلم', entry.$2.address, limit: 255, lines: 2),
+              ],
+              _field(
+                _isReceiver
+                    ? 'وصف الشحنة المطلوب جلبها'
+                    : 'وصف الشحنة وملاحظات التوصيل',
+                entry.$2.notes,
+                limit: 300,
+                lines: 2,
+                hintText: 'صف محتوى الشحنة',
+              ),
+              if (!_isReceiver)
+                _field(
+                  'مبلغ التحصيل',
+                  entry.$2.collection,
+                  limit: 11,
+                  money: true,
+                ),
+            ],
+          ),
+        ),
+      if (!_isReceiver) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          key: _addShipmentKey,
+          onPressed: _busy ? null : _addShipment,
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('إضافة شحنة'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: AppColors.primaryDark,
+            side: const BorderSide(color: AppColors.primaryMuted),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _deliveryStep(int? unitCents) {
+    return [
+      ShippingSectionCard(
+        key: _vehicleKey,
+        title: _drafts.length == 1
+            ? 'اختار المركبة المناسبة للشحنة'
+            : 'اختار المركبة المناسبة للشحنات',
+        icon: Icons.local_shipping_outlined,
+        children: [
+          if (_catalogLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: AppLoadingIndicator(size: 28)),
+            )
+          else if (_catalogError != null)
+            Text(
+              _catalogError!,
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            )
+          else if (_catalog?.enabled != true)
+            const Text(
+              'الشحن الداخلي الجديد غير متاح حاليًا',
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            )
+          else if (_catalog!.vehicleTypes.isEmpty)
+            const Text(
+              'لا توجد مركبات متاحة للشحن الداخلي حاليًا',
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            )
+          else
+            DropdownButtonFormField<String>(
+              key: ValueKey((_vehicle, _catalog!.vehicleTypes.join(','))),
+              initialValue: _vehicle,
+              isExpanded: true,
+              isDense: true,
+              itemHeight: null,
+              decoration: _inputDecoration(hintText: ''),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                color: AppColors.textPrimary,
+              ),
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
+              hint: const Text(
+                'اختر المركبة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              items: _catalog!.vehicleTypes
+                  .map(
+                    (type) => DropdownMenuItem(
+                      value: type,
+                      child: Text(
+                        shippingVehicleLabel(type),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _vehicle = value),
+              validator: (value) =>
+                  value == null ? 'اختيار المركبة مطلوب' : null,
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      ShippingSectionCard(
+        key: _promoKey,
+        title: 'كود الخصم (اختياري)',
+        icon: Icons.discount_outlined,
+        children: [
+          _fieldLabel('كود الخصم'),
+          const SizedBox(height: 6),
+          TextField(
+            key: const ValueKey('كود الخصم'),
+            controller: _promo,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.right,
+            enabled: !_busy && !_checkingPromo,
+            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            decoration: _inputDecoration(hintText: 'أدخل كود الخصم'),
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => setState(() {
+              _promoGeneration++;
+              _discount = 0;
+              _appliedPromo = null;
+              _promoMessage = null;
+            }),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _busy || _checkingPromo ? null : _checkPromo,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 44),
+                foregroundColor: AppColors.primaryDark,
+                textStyle: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              child: Text(_checkingPromo ? 'جاري التحقق...' : 'تطبيق'),
+            ),
+          ),
+          if (_promoMessage != null)
+            Text(
+              _promoMessage!,
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+            ),
+        ],
+      ),
+      if (unitCents != null) ...[
+        const SizedBox(height: 10),
+        ShippingSectionCard(
+          title: 'سعر التوصيل',
+          icon: Icons.payments_outlined,
+          highlighted: false,
+          children: [
+            ShippingSummaryRow(
+              label: 'سعر الشحنة',
+              value: '${centsMoney(unitCents)} ج.م',
+            ),
+            ShippingSummaryRow(
+              label: 'عدد الشحنات',
+              value: '${_drafts.length}',
+            ),
+          ],
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _reviewStep(
+    int? unitCents,
+    int? total,
+    int? collectionTotal,
+  ) {
+    return [
+      const ShipmentNumberingReminder(),
+      const SizedBox(height: 10),
+      ShippingSectionCard(
+        title: 'ملخص الطلب',
+        icon: Icons.receipt_long_outlined,
+        highlighted: false,
+        children: [
+          ShippingSummaryRow(label: 'الراسل', value: _senderName.text.trim()),
+          ShippingSummaryRow(label: 'رقم الراسل', value: _senderPhone.text.trim()),
+          ShippingSummaryRow(
+            label: _isReceiver ? 'المستلم (أنت)' : 'المستلمون',
+            value: _isReceiver
+                ? _drafts.first.name.text.trim()
+                : '${_drafts.length} مستلم',
+          ),
+          ShippingSummaryRow(
+            label: 'المركبة',
+            value: _vehicle == null ? '—' : shippingVehicleLabel(_vehicle!),
+          ),
+          if (_appliedPromo != null)
+            ShippingSummaryRow(label: 'كود الخصم', value: _appliedPromo!),
+        ],
+      ),
+      const SizedBox(height: 10),
+      ShippingSectionCard(
+        title: 'التكلفة',
+        icon: Icons.payments_outlined,
+        highlighted: false,
+        children: [
+          if (unitCents != null)
+            ShippingSummaryRow(
+              label: 'سعر الشحنة',
+              value: '${centsMoney(unitCents)} ج.م',
+            ),
+          if (total != null)
+            ShippingSummaryRow(
+              label: _appliedPromo == null
+                  ? 'إجمالي التوصيل'
+                  : 'إجمالي التوصيل بعد الخصم',
+              value: '${centsMoney(total)} ج.م',
+              emphasized: true,
+            ),
+          if (!_isReceiver)
+            ShippingSummaryRow(
+              label: 'إجمالي التحصيل',
+              value: collectionTotal == null
+                  ? '—'
+                  : '${centsMoney(collectionTotal)} ج.م',
+            ),
+          if (total == null)
+            const Text(
+              'جاري تحميل الأسعار...',
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _isReceiver
+            ? 'هنستلم الشحنة من الراسل ونوصلها لعنوانك. السعر النهائي عند التأكيد.'
+            : 'مبالغ التحصيل منفصلة عن سعر التوصيل. السعر النهائي عند التأكيد.',
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 10,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _footerSummary({
+    required PricingState pricing,
+    required int? unitCents,
+    required int? total,
+    required int? collectionTotal,
+  }) {
+    return [
+      if (_step < 1)
+        ShippingSummaryRow(
+          label: 'نوع الشحنة',
+          value: _isReceiver ? 'جلب إلى عنواني' : 'إرسال شحنة',
+        ),
+      if (!_isReceiver && _step < 2)
+        ShippingSummaryRow(
+          label: 'عدد الشحنات',
+          value: '${_drafts.length}',
+        ),
+      if (unitCents != null && _step >= 1)
+        ShippingSummaryRow(
+          label: 'سعر الشحنة',
+          value: '${centsMoney(unitCents)} ج.م',
+        ),
+      if (total != null && _step >= 1)
+        ShippingSummaryRow(
+          label: 'إجمالي التوصيل',
+          value: '${centsMoney(total)} ج.م',
+          emphasized: true,
+        )
+      else if (pricing is PricingLoading || pricing is PricingInitial)
+        const Text(
+          'جاري تحميل الأسعار...',
+          style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+        )
+      else if (_step >= 2)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: _busy
+                ? null
+                : () => context.read<PricingCubit>().load(force: true),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 40),
+              padding: EdgeInsets.zero,
+              foregroundColor: AppColors.error,
+              textStyle: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11,
+              ),
+            ),
+            child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
+          ),
+        ),
+      if (!_isReceiver && _step >= 1)
+        ShippingSummaryRow(
+          label: 'إجمالي التحصيل',
+          value: collectionTotal == null
+              ? '—'
+              : '${centsMoney(collectionTotal)} ج.م',
+        ),
+    ];
+  }
+
+  void _swapParties() {
+    final draft = _drafts.first;
+    if (_drafts.length != 1) return;
+    final senderName = _senderName.text;
+    final senderPhone = _senderPhone.text;
+    final senderAddress = _senderAddress.text;
+    setState(() {
+      _senderName.text = draft.name.text;
+      _senderPhone.text = draft.phone.text;
+      _senderAddress.text = draft.address.text;
+      draft.name.text = senderName;
+      draft.phone.text = senderPhone;
+      draft.address.text = senderAddress;
+    });
   }
 
   Widget _confirmation(HistoryOrder order) {
@@ -806,38 +1249,94 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ShipmentNumberingReminder(),
-          const SizedBox(height: 16),
-          Text(
-            'رقم الطلب: ${order.displayLabel}',
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.bold,
-            ),
+          const SizedBox(height: 12),
+          ShippingSectionCard(
+            title: 'تم إنشاء الطلب',
+            icon: Icons.check_circle_outline_rounded,
+            highlighted: true,
+            children: [
+              Text(
+                'رقم الطلب: ${order.displayLabel}',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+              ShippingSummaryRow(
+                label: 'الراسل',
+                value: details.senderName ?? '—',
+              ),
+              ShippingSummaryRow(
+                label: 'رقم الراسل',
+                value: details.senderPhone ?? '—',
+              ),
+              ShippingSummaryRow(
+                label: 'عنوان الاستلام',
+                value: details.senderAddress ?? '—',
+              ),
+              ShippingSummaryRow(
+                label: 'المركبة',
+                value: shippingVehicleLabel(details.vehicleType!),
+              ),
+            ],
           ),
-          Text('الراسل: ${details.senderName}'),
-          Text(
-            details.senderPhone ?? '',
-            textDirection: TextDirection.ltr,
-            textAlign: TextAlign.right,
-          ),
-          Text(details.senderAddress ?? ''),
-          Text('المركبة: ${shippingVehicleLabel(details.vehicleType!)}'),
-          Text('إجمالي التوصيل: ${order.totalPrice.toStringAsFixed(2)} ج.م'),
-          Text(
-            'إجمالي مبالغ التحصيل المطلوبة: ${centsMoney(details.collectionTotalCents)} ج.م',
+          const SizedBox(height: 10),
+          ShippingSectionCard(
+            title: 'التكلفة',
+            icon: Icons.payments_outlined,
+            highlighted: false,
+            children: [
+              Text(
+                'إجمالي التوصيل: ${order.totalPrice.toStringAsFixed(2)} ج.م',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'إجمالي مبالغ التحصيل المطلوبة: ${centsMoney(details.collectionTotalCents)} ج.م',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
           ),
           for (final child in details.shipments)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: InternalShipmentCard(shipment: child, workflow: details.workflow, parentStatus: details.parentStatus),
+              child: InternalShipmentCard(
+                shipment: child,
+                workflow: details.workflow,
+                parentStatus: details.parentStatus,
+              ),
             ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () => context.go('/customer/history'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: AppColors.white,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             child: const Text('سجل الطلبات'),
           ),
         ],
       ),
     );
   }
+
 }

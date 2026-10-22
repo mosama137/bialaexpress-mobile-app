@@ -33,6 +33,7 @@ import 'package:tawseel/features/customer_home/presentation/views/home_kiosk_scr
 import 'package:tawseel/features/customer_home/presentation/views/home_shipping_screen.dart';
 import 'package:tawseel/features/customer_layout/presentation/views/customer_layout_screen.dart';
 import 'package:tawseel/features/customer_pricing/presentation/cubit/pricing_cubit.dart';
+import 'package:tawseel/features/customer_shipping/presentation/shipping_request_args.dart';
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_cubit.dart';
 import 'package:tawseel/features/customer_profile/presentation/cubit/profile_state.dart';
 import 'package:tawseel/features/customer_profile/presentation/views/profile_screen.dart';
@@ -261,13 +262,12 @@ void main() {
     expect(shop.state.cart, cart);
     router.go('/shipping');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('عندي شحنة هبعتها'));
+    await tester.pumpAndSettle();
     final inside = find.text('شحن داخل مدينة بيلا');
     final outside = find.text('شحن خارج مدينة بيلا');
-    expect(tester.getTopLeft(inside).dy, tester.getTopLeft(outside).dy);
-    expect(
-      tester.getCenter(inside).dx,
-      greaterThan(tester.getCenter(outside).dx),
-    );
+    expect(inside, findsOneWidget);
+    expect(outside, findsOneWidget);
     final shippingImages = find.byWidgetPredicate(
       (widget) =>
           widget is Ink &&
@@ -285,7 +285,10 @@ void main() {
       await tester.tap(title);
       await tester.pumpAndSettle();
       expect(destination, '/customer/shipping_request');
-      expect(extra, isOutside);
+      expect(extra, isA<ShippingRequestArgs>());
+      final args = extra! as ShippingRequestArgs;
+      expect(args.isOutside, isOutside);
+      expect(args.isReceiver, isFalse);
       router.pop();
       await tester.pumpAndSettle();
     }

@@ -43,6 +43,7 @@ import 'package:tawseel/features/customer_pricing/domain/usecases/get_pricing_us
 import 'package:tawseel/features/customer_pricing/presentation/cubit/pricing_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/internal_shipping_screen.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_cubit.dart';
+import 'package:tawseel/features/customer_shipping/presentation/widgets/shipping_wizard_footer.dart';
 import 'package:tawseel/features/customer_home/domain/entities/ad.dart';
 import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart';
 import 'package:tawseel/features/customer_home/presentation/cubit/home_cubit.dart';
@@ -253,6 +254,9 @@ void main() {
     if (!getIt.isRegistered<AppTourService>()) {
       final tours = AppTourService(prefs);
       await tours.markCompleted('internal_shipping_request_screen_tour');
+      for (var step = 0; step < 4; step++) {
+        await tours.markCompleted('internal_shipping_step_${step}_tour');
+      }
       getIt.registerSingleton<AppTourService>(tours);
     }
     await tester.pumpWidget(
@@ -283,12 +287,73 @@ void main() {
     matchRoot: true,
   );
 
+  Finder summaryRow(String label, String value) => find.byWidgetPredicate(
+    (widget) =>
+        widget is ShippingSummaryRow &&
+        widget.label == label &&
+        widget.value == value,
+  );
+
+  Future<void> dismissSnackBar(WidgetTester tester) async {
+    if (find.byType(SnackBar).evaluate().isNotEmpty) {
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> pressNext(WidgetTester tester) async {
+    await dismissSnackBar(tester);
+    final target = find.text('التالي').last;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pressPrevious(WidgetTester tester) async {
+    await dismissSnackBar(tester);
+    final target = find.text('السابق').last;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> goToShipments(WidgetTester tester) async {
+    if (find.text('اسم المستلم').evaluate().isNotEmpty) return;
+    if (find.text('المراجعة').evaluate().isNotEmpty) {
+      await pressPrevious(tester);
+    }
+    if (find.text('التوصيل').evaluate().isNotEmpty) {
+      await pressPrevious(tester);
+      return;
+    }
+    await pressNext(tester);
+  }
+
+  Future<void> goToReview(WidgetTester tester) async {
+    for (var i = 0; i < 4; i++) {
+      if (find.text('تأكيد الشحن').evaluate().isNotEmpty) return;
+      await pressNext(tester);
+    }
+  }
+
   Future<void> enter(
     WidgetTester tester,
     String label,
     String text, {
     int index = 0,
   }) async {
+    const shipmentLabels = {
+      'اسم المستلم',
+      'رقم المستلم',
+      'عنوان المستلم',
+      'وصف الشحنة وملاحظات التوصيل',
+      'مبلغ التحصيل',
+    };
+    if (shipmentLabels.contains(label) && field(label).evaluate().isEmpty) {
+      await goToShipments(tester);
+    }
     final target = field(label).at(index);
     await tester.ensureVisible(target);
     await tester.enterText(target, text);
@@ -296,6 +361,13 @@ void main() {
   }
 
   Future<void> tapText(WidgetTester tester, String text) async {
+    if (text == 'إضافة شحنة' && find.text(text).evaluate().isEmpty) {
+      await goToShipments(tester);
+    }
+    if (text == 'تأكيد الشحن' && find.text(text).evaluate().isEmpty) {
+      await goToReview(tester);
+      if (find.text(text).evaluate().isEmpty) return;
+    }
     final target = text == 'اختر المركبة'
         ? find.byType(DropdownButtonFormField<String>)
         : text == 'حذف الشحنة'
@@ -310,6 +382,7 @@ void main() {
   }
 
   Future<void> fill(WidgetTester tester, {int count = 1}) async {
+    await goToShipments(tester);
     for (var i = 0; i < count; i++) {
       await enter(tester, 'اسم المستلم', 'مستلم $i', index: i);
       await enter(tester, 'رقم المستلم', '01012345678', index: i);
@@ -322,8 +395,21 @@ void main() {
       );
       await enter(tester, 'مبلغ التحصيل', '12.30', index: i);
     }
+    if (find.byType(DropdownButtonFormField<String>).evaluate().isEmpty) {
+      await pressNext(tester);
+    }
     await tapText(tester, 'اختر المركبة');
     await tapText(tester, 'سيارة');
+  }
+
+  Future<void> fillReceiver(WidgetTester tester) async {
+    await goToShipments(tester);
+    await enter(tester, 'اسم المستلم', 'مستلم');
+    await enter(tester, 'رقم المستلم', '01012345678');
+    await enter(tester, 'عنوان المستلم', 'عنوان المستلم');
+    await enter(tester, 'وصف الشحنة وملاحظات التوصيل', 'وصف');
+    await enter(tester, 'مبلغ التحصيل', '12.30');
+    await pressNext(tester);
   }
 
   test('integer cents and final-total half-up rounding match server', () {
@@ -781,35 +867,18 @@ void main() {
     'Cairo inputs are compact and addresses and notes grow from one to two lines',
     (tester) async {
       await pumpForm(tester);
-      for (final input in [
-        find.byType(TextField),
-        find.byType(DropdownButtonFormField<String>),
-      ]) {
-        for (var i = 0; i < input.evaluate().length; i++) {
-          expect(tester.getSize(input.at(i)).height, inInclusiveRange(48, 60));
+      Future<void> checkInputs() async {
+        for (final input in [
+          find.byType(TextField),
+          find.byType(DropdownButtonFormField<String>),
+        ]) {
+          for (var i = 0; i < input.evaluate().length; i++) {
+            expect(tester.getSize(input.at(i)).height, inInclusiveRange(48, 60));
+          }
         }
       }
-      final dropdown = tester.widget<DropdownButton<String>>(
-        find.byType(DropdownButton<String>),
-      );
-      expect(dropdown.isDense, isTrue);
-      expect(dropdown.itemHeight, isNull);
-      for (final label in [
-        'رقم الراسل',
-        'رقم المستلم',
-        'مبلغ التحصيل',
-        'كود الخصم',
-      ]) {
-        expect(
-          tester.widget<TextField>(field(label)).textDirection,
-          TextDirection.ltr,
-        );
-      }
-      for (final label in [
-        'عنوان الاستلام',
-        'عنوان المستلم',
-        'وصف الشحنة وملاحظات التوصيل',
-      ]) {
+
+      Future<void> checkMultiline(String label) async {
         final input = field(label);
         final widget = tester.widget<TextField>(input);
         expect(widget.minLines, 1);
@@ -828,6 +897,43 @@ void main() {
         await enter(tester, label, 'عنوان');
         expect(tester.getSize(input).height, closeTo(oneLineHeight, 1));
       }
+
+      await checkInputs();
+      expect(
+        tester.widget<TextField>(field('رقم الراسل')).textDirection,
+        TextDirection.ltr,
+      );
+      await checkMultiline('عنوان الاستلام');
+
+      await goToShipments(tester);
+      await checkInputs();
+      for (final label in ['رقم المستلم', 'مبلغ التحصيل']) {
+        expect(
+          tester.widget<TextField>(field(label)).textDirection,
+          TextDirection.ltr,
+        );
+      }
+      for (final label in [
+        'عنوان المستلم',
+        'وصف الشحنة وملاحظات التوصيل',
+      ]) {
+        await checkMultiline(label);
+      }
+
+      await enter(tester, 'اسم المستلم', 'مستلم');
+      await enter(tester, 'رقم المستلم', '01012345678');
+      await enter(tester, 'مبلغ التحصيل', '12.30');
+      await pressNext(tester);
+      await checkInputs();
+      final dropdown = tester.widget<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      );
+      expect(dropdown.isDense, isTrue);
+      expect(dropdown.itemHeight, isNull);
+      expect(
+        tester.widget<TextField>(field('كود الخصم')).textDirection,
+        TextDirection.ltr,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -836,19 +942,21 @@ void main() {
     'small form keeps ASCII count, sender label and red header-only delete down to one draft',
     (tester) async {
       await pumpForm(tester, size: const Size(320, 568));
-      expect(find.text('بيانات الراسل'), findsOneWidget);
-      expect(find.text('بيانات الراسل المشتركة'), findsNothing);
-      expect(find.text('عدد الشحنات: 1'), findsOneWidget);
+      expect(find.text('الراسل'), findsOneWidget);
+      await goToShipments(tester);
+      expect(summaryRow('عدد الشحنات', '1'), findsOneWidget);
       expect(find.byTooltip('حذف الشحنة'), findsNothing);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
       await tapText(tester, 'إضافة شحنة');
       await tapText(tester, 'إضافة شحنة');
       await fill(tester, count: 3);
-      final count = find.text('عدد الشحنات: 3');
+      await pressPrevious(tester);
+      final count = summaryRow('عدد الشحنات', '3');
       await tester.ensureVisible(count);
       await tester.pumpAndSettle();
-      expect(count.hitTestable(), findsOneWidget);
-      expect(find.text('عدد الشحنات: ٣'), findsNothing);
+      expect(count, findsOneWidget);
+      expect(find.text('التالي').hitTestable(), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '٣'), findsNothing);
       expect(find.text('حذف الشحنة'), findsNothing);
       expect(find.byTooltip('حذف الشحنة'), findsNWidgets(3));
       final deletes = find.widgetWithIcon(IconButton, Icons.delete_outline);
@@ -893,7 +1001,7 @@ void main() {
         expect(controller, same(entry.value));
         expect(controller.text, values[entry.key]);
       }
-      expect(find.text('عدد الشحنات: 2'), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '2'), findsOneWidget);
       await tapText(tester, 'حذف الشحنة');
       expect(field('اسم المستلم'), findsOneWidget);
       expect(
@@ -901,9 +1009,10 @@ void main() {
         'مستلم 0',
       );
       expect(find.text('الشحنة ١'), findsOneWidget);
-      expect(find.text('عدد الشحنات: 1'), findsOneWidget);
+      expect(summaryRow('عدد الشحنات', '1'), findsOneWidget);
       expect(find.byTooltip('حذف الشحنة'), findsNothing);
       expect(find.byIcon(Icons.delete_outline), findsNothing);
+      await pressPrevious(tester);
       expect(
         tester.widget<TextField>(field('اسم الراسل')).controller!.text,
         'راسل',
@@ -912,9 +1021,7 @@ void main() {
         tester.widget<TextField>(field('عنوان الاستلام')).controller!.text,
         'عنوان الاستلام',
       );
-      await tester.ensureVisible(find.text('بيانات الراسل'));
-      await tester.pumpAndSettle();
-      expect(find.text('بيانات الراسل').hitTestable(), findsOneWidget);
+      expect(find.text('الراسل').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -923,6 +1030,7 @@ void main() {
     'one card initially, seventh attempt retains data, removal allows another',
     (tester) async {
       await pumpForm(tester);
+      await goToShipments(tester);
       expect(find.text('الشحنة ١'), findsOneWidget);
       expect(find.text('نوع الشحنة'), findsNothing);
       expect(find.text(shipmentReminderTitle), findsNothing);
@@ -942,7 +1050,6 @@ void main() {
       expect(field('اسم المستلم'), findsNWidgets(5));
       await tapText(tester, 'إضافة شحنة');
       expect(field('اسم المستلم'), findsNWidgets(6));
-      expect(find.text('اختار المركبة المناسبة للشحنات'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -978,27 +1085,21 @@ void main() {
         );
       }
       await pumpForm(tester);
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'تأكيد الشحن'),
-            )
-            .onPressed,
-        isNull,
-      );
+      await fillReceiver(tester);
       expect(remote.creates, 0);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-      remote.catalogError = null;
-      remote.catalog = const ShippingVehicleCatalog(
-        enabled: true,
-        vehicleTypes: ['TOKTOK'],
-      );
-      await tapText(tester, 'إعادة المحاولة');
-      expect(remote.catalogCalls, 2);
-      await tapText(tester, 'اختر المركبة');
-      expect(find.text('توك توك'), findsWidgets);
-      expect(find.text('سيارة'), findsNothing);
-      expect(find.text('موتوسيكل'), findsNothing);
+      if (mode == 'disabled') {
+        expect(find.text('الشحن الداخلي الجديد غير متاح حاليًا'), findsOneWidget);
+      }
+      if (mode == 'empty') {
+        expect(
+          find.text('لا توجد مركبات متاحة للشحن الداخلي حاليًا'),
+          findsOneWidget,
+        );
+      }
+      await tapText(tester, 'التالي');
+      expect(find.text('المراجعة'), findsNothing);
+      expect(remote.creates, 0);
     });
   }
 
@@ -1008,14 +1109,28 @@ void main() {
     remote.pendingCatalog = Completer<ShippingVehicleCatalog>();
     await pumpForm(tester, settle: false);
     await tester.pump();
+    Future<void> next() async {
+      await tester.tap(find.text('التالي').last);
+      await tester.pump();
+    }
+
+    await next();
+    await enter(tester, 'اسم المستلم', 'مستلم');
+    await enter(tester, 'رقم المستلم', '01012345678');
+    await enter(tester, 'عنوان المستلم', 'عنوان المستلم');
+    await enter(tester, 'وصف الشحنة وملاحظات التوصيل', 'وصف');
+    await enter(tester, 'مبلغ التحصيل', '12.30');
+    await next();
     expect(
       tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'تأكيد الشحن'),
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'التالي'),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(remote.creates, 0);
     remote.pendingCatalog!.complete(remote.catalog);
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
@@ -1025,17 +1140,24 @@ void main() {
     'required pickup, description, exact vehicle and collection validation',
     (tester) async {
       await pumpForm(tester);
-      await fill(tester);
       await enter(tester, 'عنوان الاستلام', '');
+      await pressNext(tester);
+      expect(find.text('هذا الحقل مطلوب'), findsWidgets);
+      await enter(tester, 'عنوان الاستلام', 'عنوان الاستلام');
+      await goToShipments(tester);
+      await enter(tester, 'اسم المستلم', 'مستلم');
+      await enter(tester, 'رقم المستلم', '01012345678');
+      await enter(tester, 'عنوان المستلم', 'عنوان المستلم');
       await enter(tester, 'مبلغ التحصيل', '1.234');
       await enter(tester, 'وصف الشحنة وملاحظات التوصيل', '');
-      await tapText(tester, 'تأكيد الشحن');
-      expect(remote.creates, 0);
-      expect(find.text('هذا الحقل مطلوب'), findsNWidgets(2));
+      await pressNext(tester);
+      expect(find.text('هذا الحقل مطلوب'), findsOneWidget);
       expect(
         find.text('أدخل مبلغًا صحيحًا بحد أقصى منزلتين عشريتين'),
         findsOneWidget,
       );
+      await tapText(tester, 'تأكيد الشحن');
+      expect(remote.creates, 0);
     },
   );
 
@@ -1043,16 +1165,16 @@ void main() {
     'six large-text drafts survive IME resize and long validation errors wrap',
     (tester) async {
       await pumpForm(tester, size: const Size(320, 568), scale: 2);
-      final dropdown = tester.widget<DropdownButton<String>>(
-        find.byType(DropdownButton<String>),
-      );
-      expect(dropdown.isDense, isFalse);
-      expect(dropdown.itemHeight, isNull);
       addTearDown(tester.view.resetViewInsets);
       for (var i = 1; i < 6; i++) {
         await tapText(tester, 'إضافة شحنة');
       }
       await fill(tester, count: 6);
+      final dropdown = tester.widget<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      );
+      expect(dropdown.isDense, isTrue);
+      expect(dropdown.itemHeight, isNull);
       await enter(
         tester,
         'عنوان المستلم',
@@ -1086,7 +1208,8 @@ void main() {
         same(controller),
       );
       expect(controller!.text, '12.30');
-      final submit = find.widgetWithText(FilledButton, 'تأكيد الشحن');
+      await goToReview(tester);
+      final submit = find.widgetWithText(ElevatedButton, 'تأكيد الشحن');
       await tester.ensureVisible(submit);
       await tester.pumpAndSettle();
       expect(submit.hitTestable(), findsOneWidget);
@@ -1126,14 +1249,15 @@ void main() {
       await pumpTour();
       expect(
         tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
-        'بيانات الراسل',
+        'بياناتك',
       );
       await tester.tap(find.text('تخطي'));
       await tester.pumpAndSettle();
-      expect(
-        tours.isCompleted('internal_shipping_request_screen_tour'),
-        isTrue,
-      );
+      expect(tours.isCompleted('internal_shipping_step_0_tour'), isTrue);
+      await goToShipments(tester);
+      await pumpTour();
+      await tester.tap(find.text('تخطي'));
+      await tester.pumpAndSettle();
       for (var i = 0; i < 5; i++) {
         await tapText(tester, 'إضافة شحنة');
       }
@@ -1146,25 +1270,23 @@ void main() {
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       await tester.tap(find.byType(AppTourHelpButton));
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 1; i++) {
         await pumpTour();
         final tooltip = tester.widget<AppTourTooltip>(
           find.byType(AppTourTooltip),
         );
         expect(tooltip.stepIndex, i);
-        expect(tooltip.stepCount, 6);
+        expect(tooltip.stepCount, 1);
         expect(find.byKey(tooltip.step.targetKey), findsOneWidget);
-        if (i == 1) {
-          expect(tooltip.step.title, 'الشحنة ١');
-          expect(
-            find.descendant(
-              of: find.byKey(tooltip.step.targetKey),
-              matching: find.text('المستلم المتبقي'),
-            ),
-            findsOneWidget,
-          );
-        }
-        await tester.tap(find.text(i == 5 ? 'إنهاء' : 'التالي'));
+        expect(tooltip.step.title, 'الشحنة ١');
+        expect(
+          find.descendant(
+            of: find.byKey(tooltip.step.targetKey),
+            matching: find.text('المستلم المتبقي'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('إنهاء'));
       }
       await tester.pumpAndSettle();
       expect(find.byType(AppTourTooltip), findsNothing);
@@ -1183,13 +1305,9 @@ void main() {
       await fill(tester, count: 3);
       await enter(tester, 'كود الخصم', 'save');
       await tapText(tester, 'تطبيق');
-      expect(find.text('إجمالي التوصيل بعد الخصم: 27.14 ج.م'), findsOneWidget);
-      expect(find.text('عدد الشحنات: 3'), findsOneWidget);
-      expect(find.text('المركبة: سيارة'), findsOneWidget);
-      expect(
-        find.text('إجمالي مبالغ التحصيل المطلوبة: 36.90 ج.م'),
-        findsOneWidget,
-      );
+      await goToReview(tester);
+      expect(summaryRow('إجمالي التوصيل بعد الخصم', '27.14 ج.م'), findsOneWidget);
+      expect(summaryRow('إجمالي التحصيل', '36.90 ج.م'), findsWidgets);
       await tapText(tester, 'تأكيد الشحن');
       expect(remote.creates, 1);
       expect(remote.payload!.keys.toSet(), {
@@ -1250,13 +1368,13 @@ void main() {
       await enter(tester, 'مبلغ التحصيل', '12.30');
       await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
       expect(
-        find.text('إجمالي مبالغ التحصيل المطلوبة: 17.85 ج.م'),
+        summaryRow('إجمالي التحصيل', '17.85 ج.م'),
         findsOneWidget,
       );
-      expect(find.text('إجمالي التوصيل: 20.10 ج.م'), findsOneWidget);
+      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsOneWidget);
       await enter(tester, 'مبلغ التحصيل', '1.234');
-      expect(find.text('راجع مبالغ التحصيل لإظهار إجماليها'), findsOneWidget);
-      expect(find.text('إجمالي التوصيل: 20.10 ج.م'), findsOneWidget);
+      expect(summaryRow('إجمالي التحصيل', '—'), findsOneWidget);
+      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsOneWidget);
       expect(remote.creates, 0);
     },
   );
@@ -1269,6 +1387,7 @@ void main() {
     await tapText(tester, 'تأكيد الشحن');
     expect(remote.creates, 1);
     expect(store.detailFor(41), isNull);
+    await goToShipments(tester);
     expect(
       tester.widget<TextField>(field('اسم المستلم')).controller!.text,
       'مستلم 0',
@@ -1285,42 +1404,27 @@ void main() {
       await pumpForm(tester);
       await tapText(tester, 'إضافة شحنة');
       await fill(tester, count: 2);
+      await pressPrevious(tester);
       final deletes = find.widgetWithIcon(IconButton, Icons.delete_outline);
+      expect(deletes, findsNWidgets(2));
       final remove = tester.widget<IconButton>(deletes.first).onPressed!;
-      final button = find.widgetWithText(FilledButton, 'تأكيد الشحن');
-      final submit = tester.widget<FilledButton>(button).onPressed!;
+      await goToReview(tester);
+      final button = find.widgetWithText(ElevatedButton, 'تأكيد الشحن');
+      final submit = tester.widget<ElevatedButton>(button).onPressed!;
       submit();
       submit();
       await tester.pump();
       expect(remote.creates, 1);
       expect(
-        tester
-            .widget<AppTourHelpButton>(find.byType(AppTourHelpButton))
-            .controller!
-            .onReplay,
+        tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
         isNull,
       );
-      expect(deletes, findsNWidgets(2));
-      for (final button in tester.widgetList<IconButton>(deletes)) {
-        expect(button.onPressed, isNull);
-      }
       remove();
       await tester.pump();
-      expect(field('اسم المستلم'), findsNWidgets(2));
-      expect(find.text('عدد الشحنات: 2'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(field('اسم المستلم').first).controller!.text,
-        'مستلم 0',
-      );
-      expect(
-        tester.widget<TextField>(field('اسم المستلم').last).controller!.text,
-        'مستلم 1',
-      );
       storage.beginLogout();
       remote.pendingCreate!.complete(remote.response(remote.payload!));
       await tester.pump();
       expect(store.detailFor(41), isNull);
-      expect(find.text(shipmentReminderTitle), findsNothing);
     },
   );
 

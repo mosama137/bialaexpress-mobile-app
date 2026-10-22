@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:injectable/injectable.dart';
@@ -32,6 +33,8 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientFallbackKey =
       'shop_cart_recipient_fallback_v2';
   static const String _productCatalogPrefix = 'product_catalog_v1_';
+  static const String _shippingRecipientsPrefix = 'shipping_recipients_v1_';
+  static const int _shippingRecipientsLimit = 8;
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
   static final _deviceIdPattern = RegExp(
@@ -109,6 +112,55 @@ class StorageService extends ChangeNotifier {
   String? getFullName() => _prefs.getString(_fullNameKey);
   String? getPhoneNumber() => _prefs.getString(_phoneNumberKey);
   String? getAddress() => _prefs.getString(_addressKey);
+
+  /// Recent shipping recipients for the store quick-add flow. Scoped to the
+  /// signed-in account so switching users never leaks recipients.
+  String get _shippingRecipientsKey =>
+      '$_shippingRecipientsPrefix${getUserId() ?? 'guest'}';
+
+  List<Map<String, String>> getShippingRecipients() {
+    final raw = _prefs.getString(_shippingRecipientsKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map(
+            (entry) => {
+              'name': '${entry['name'] ?? ''}',
+              'phone': '${entry['phone'] ?? ''}',
+              'address': '${entry['address'] ?? ''}',
+            },
+          )
+          .where((entry) => entry['phone']!.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveShippingRecipient({
+    required String name,
+    required String phone,
+    required String address,
+  }) async {
+    final trimmedPhone = phone.trim();
+    final trimmedName = name.trim();
+    if (trimmedPhone.isEmpty || trimmedName.isEmpty) return;
+    final entry = {
+      'name': trimmedName,
+      'phone': trimmedPhone,
+      'address': address.trim(),
+    };
+    final recipients = getShippingRecipients()
+      ..removeWhere((item) => item['phone'] == trimmedPhone);
+    recipients.insert(0, entry);
+    if (recipients.length > _shippingRecipientsLimit) {
+      recipients.removeRange(_shippingRecipientsLimit, recipients.length);
+    }
+    await _prefs.setString(_shippingRecipientsKey, jsonEncode(recipients));
+  }
 
   /// Persists the shop cart as a raw JSON string (encoding is the caller's job).
   Future<void> saveCartJson(String json) async {
@@ -216,6 +268,7 @@ class StorageService extends ChangeNotifier {
   Future<bool> clearSession() async {
     _sessionGeneration++;
     sessionInvalidation.notifyListeners();
+    final recipientsKey = _shippingRecipientsKey;
     final results = await Future.wait([
       _prefs.remove(_userRoleKey),
       _prefs.remove(_cartRecipientNameKey),
@@ -223,6 +276,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_cartRecipientAddressKey),
       _prefs.remove(_cartRecipientNotesKey),
       _prefs.remove(_cartRecipientFallbackKey),
+      _prefs.remove(recipientsKey),
       _prefs.remove(_addressKey),
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),
