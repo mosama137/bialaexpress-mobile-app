@@ -164,6 +164,7 @@ fake `status` getters were stubbed in the two test files. No full suite, native
 build, app publication or device E2E ran.
 
 - Rule: before implementing any change in this app (code, UI, tests, documentation or configuration), present the user with concrete options and wait for their explicit selection/confirmation. Do not start editing before that, even when the request itself seems clear.
+- Rule: in build mode, before the first code edit of every task, ask the user questions with concrete choices that confirm the scope (which files or areas will change) and the exact steps you will take. Wait for explicit confirmation; do not begin editing until the user answers.
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.
 - Keep documentation-only work to source/document inspection and `git diff --check`: no tests, analyzer, installs, codegen, builds, service commands or production flows. Do not read `.env`, secrets, signing material or credential-bearing logs.
 - Rule: any change to the app's UI (شكل) must review and update the app's guidance in the same task — keep the affected screen's AppTour steps, target keys and Arabic copy in sync, and update the detailed guide/README UI notes. A UI change is incomplete while its tour or guide notes are stale.
