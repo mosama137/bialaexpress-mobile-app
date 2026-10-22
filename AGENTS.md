@@ -104,12 +104,14 @@ prefers the saved profile name/phone/address in the request, then a locally
 corrected fallback saved by the compact sheet (legacy recipient drafts without
 the new fallback marker are ignored), and opens the sheet only when neither is
 valid. Sheet values are local to the cart and clear after a successful order.
-Notes remain
-persistent, the footer is 48dp high, and the cart tour is now two steps (review
-places, confirm). Shipping's own sender/recipient forms are unchanged. Targeted
-`flutter test` passed 57/57 for `test/address_autofill_test.dart` and
-`test/shop_test.dart`, plus 41/41 for the customer-profile and logout-regression
-files (98 targeted tests) with the temporary `/tmp/opencode/flutter-3.41.9-arm64`
+Notes remain persistent; the captain-confirmation note now sits above the store list; the
+footer confirm and promo apply actions use the item-entry dark-green CTA with
+white text, and the promo action matches the code field's actual height. The
+footer is 48dp high and the cart tour is now two steps (review places, confirm).
+Shipping's own sender/recipient forms are unchanged. Targeted `flutter test`
+passed 58/58 for `test/address_autofill_test.dart` and `test/shop_test.dart`,
+plus 41/41 for the customer-profile and logout-regression files (99 targeted
+tests) with the temporary `/tmp/opencode/flutter-3.41.9-arm64`
 SDK (an empty temporary `.env` asset was needed as the build asset and removed
 afterward). With that asset present, `flutter analyze --no-pub` is clean; an
 unnecessary `!` in `product_thumbnail.dart` was removed. No app build or

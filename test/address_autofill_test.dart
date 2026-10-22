@@ -281,6 +281,64 @@ void main() {
     );
   }
 
+  testWidgets(
+    'cart places the captain note first and matches promo action styling',
+    (tester) async {
+      shop.addOrMergePlace('Second store', const [
+        ShopItem(name: 'Second item', quantity: 1),
+      ]);
+      await mount(tester, const ShopCartScreen(), size: const Size(430, 2400));
+
+      final note = find.text(
+        'سيقوم الكابتن بالتواصل معك لتأكيد إجمالي المبلغ قبل الشراء',
+      );
+      final firstPlace = find.text('Store');
+      expect(
+        tester.getTopLeft(note).dy,
+        lessThan(tester.getTopLeft(firstPlace).dy),
+      );
+
+      final promoField = field('أدخل كود الخصم');
+      final apply = find.widgetWithText(ElevatedButton, 'تطبيق');
+      expect(tester.getSize(apply).height, tester.getSize(promoField).height);
+      expect(
+        tester
+            .widget<ElevatedButton>(apply)
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        AppColors.primaryDark,
+      );
+      expect(
+        tester
+            .widget<ElevatedButton>(apply)
+            .style!
+            .foregroundColor!
+            .resolve({}),
+        AppColors.white,
+      );
+
+      final confirm = find.widgetWithText(ElevatedButton, 'تأكيد الطلب');
+      expect(
+        tester
+            .widget<ElevatedButton>(confirm)
+            .style!
+            .backgroundColor!
+            .resolve({}),
+        AppColors.primaryDark,
+      );
+      expect(
+        tester
+            .widget<ElevatedButton>(confirm)
+            .style!
+            .foregroundColor!
+            .resolve({}),
+        AppColors.white,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final screen in [
     const ShopCartScreen(),
     const ShippingRequestScreen(isOutsideType: true),
