@@ -388,7 +388,7 @@ void main() {
     expect(find.byType(AppTourTooltip), findsOneWidget);
     expect(
       tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
-      'أنت مين؟',
+      'اختار الخدمة',
     );
     expect(service.isCompleted('shipping_type_screen_tour'), isFalse);
     await tester.tap(find.text('تخطي'));
@@ -466,7 +466,7 @@ void main() {
       expect(find.byType(AppTourTooltip), findsOneWidget);
       expect(
         tester.widget<AppTourTooltip>(find.byType(AppTourTooltip)).step.title,
-        'أنت مين؟',
+        'اختار الخدمة',
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:mocktail/mocktail.dart';
@@ -19,6 +20,7 @@ import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_c
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_state.dart';
 import 'package:tawseel/features/customer_shipping/presentation/shipping_request_args.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/shipping_scope_screen.dart';
+import 'package:tawseel/features/customer_shipping/presentation/views/shipping_type_selection_screen.dart';
 
 /// Never actually called by the kept tests below — they only exercise the
 /// type-toggle logic, which doesn't hit CreateOrderUseCase.
@@ -70,6 +72,58 @@ void main() {
     getIt.registerSingleton<CoverageController>(coverage);
   });
   tearDownAll(() => getIt.reset());
+
+  testWidgets(
+    'service cards stay side by side and equal at 320px with large text',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final ads = _AdsCubit();
+      whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
+      addTearDown(ads.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: BlocProvider<AdsCubit>.value(
+              value: ads,
+              child: const ShippingTypeSelectionScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final senderCard = find
+          .ancestor(of: find.text('عندي شحنة'), matching: find.byType(InkWell))
+          .first;
+      final receiverCard = find
+          .ancestor(
+            of: find.text('عايز أستلم حاجة'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      final senderRect = tester.getRect(senderCard);
+      final receiverRect = tester.getRect(receiverCard);
+      expect(senderRect.width, closeTo(receiverRect.width, 0.01));
+      expect(senderRect.height, closeTo(receiverRect.height, 0.01));
+      expect(senderRect.top, closeTo(receiverRect.top, 0.01));
+      expect(senderRect.width, greaterThanOrEqualTo(48));
+      expect(senderRect.height, greaterThanOrEqualTo(190));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'shipping choices remain readable and reachable on small RTL viewport at scale 2',
