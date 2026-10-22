@@ -23,12 +23,8 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
     with AppTourMixin {
   final _insideCardKey = GlobalKey();
   final _outsideCardKey = GlobalKey();
-  final _storeKey = GlobalKey();
 
   bool? _isOutside;
-  bool _storeMode = false;
-
-  bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
 
   @override
   void initState() {
@@ -47,12 +43,6 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
           description:
               'اختار ده لو التوصيل هيكون خارج بيلا أو للأماكن المجاورة.',
         ),
-        if (!_isReceiver)
-          AppTourStep(
-            targetKey: _storeKey,
-            title: 'عندك متجر؟',
-            description: 'فعّلها لو عندك شحنات كتير وعايز تحفظ المستلمين.',
-          ),
       ],
     );
   }
@@ -65,7 +55,6 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
       extra: ShippingRequestArgs(
         isOutside: isOutside,
         role: widget.args.role,
-        storeMode: _storeMode,
         scopeHandled: true,
       ),
     );
@@ -160,16 +149,6 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                   );
                 },
               ),
-              if (!_isReceiver) ...[
-                const SizedBox(height: 12),
-                KeyedSubtree(
-                  key: _storeKey,
-                  child: _StoreModeTile(
-                    value: _storeMode,
-                    onChanged: (value) => setState(() => _storeMode = value),
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
             ],
           ),
@@ -256,65 +235,6 @@ class _ScopeCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StoreModeTile extends StatelessWidget {
-  const _StoreModeTile({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.storefront_outlined,
-            size: 18,
-            color: AppColors.primaryDark,
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'عندك متجر؟',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  'إضافة سريعة لعملاء متجرك وآخر المستلمين',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: AppColors.white,
-            activeTrackColor: AppColors.primaryDark,
-          ),
-        ],
       ),
     );
   }

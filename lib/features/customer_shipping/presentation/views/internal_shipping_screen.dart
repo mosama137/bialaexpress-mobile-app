@@ -81,7 +81,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   final _vehicleKey = GlobalKey();
   final _promoKey = GlobalKey();
   final _submitKey = GlobalKey();
-  final _storeRecipientsKey = GlobalKey();
   final _form = GlobalKey<FormState>();
   final _senderName = TextEditingController();
   final _senderPhone = TextEditingController();
@@ -94,7 +93,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   late final int _session;
   late final StreamSubscription<PricingState> _pricingSubscription;
   late final ShippingPartyRole _role = widget.args.role;
-  late final bool _storeMode = widget.args.storeMode;
   int _catalogGeneration = 0;
   int _step = 0;
   int _tourStep = -1;
@@ -110,7 +108,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   String? _appliedPromo;
   String? _promoMessage;
   HistoryOrder? _confirmed;
-  List<Map<String, String>> _recentRecipients = const [];
 
   bool get _current => mounted && _session == _storage.sessionGeneration;
   bool get _isReceiver => _role == ShippingPartyRole.receiver;
@@ -128,7 +125,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           title: _isReceiver ? 'بيانات الراسل' : 'بياناتك',
           description: _isReceiver
               ? 'بيانات الشخص اللي هنستلم منه الشحنة.'
-              : 'بياناتك كراسل، وممكن تفعّل وضع المتجر لو عندك شحنات كتير.',
+              : 'بياناتك كراسل.',
         ),
         if (_isReceiver)
           AppTourStep(
@@ -195,7 +192,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       _senderAddress.text = address;
       _senderAddress.addListener(() => _addressEdited = true);
     }
-    _recentRecipients = List.of(_storage.getShippingRecipients());
     getIt<UserProfileService>().refresh().then((updated) {
       if (!updated || !_current || _addressEdited) return;
       final refreshed = _storage.getAddress() ?? '';
@@ -270,32 +266,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       return;
     }
     setState(() => _drafts.add(_ShipmentDraft()));
-  }
-
-  Future<void> _saveRecipient(_ShipmentDraft draft) async {
-    final name = draft.name.text.trim();
-    final phone = draft.phone.text.trim();
-    if (name.isEmpty || phone.isEmpty) {
-      AppSnackbar.error(context, 'اكتب اسم ورقم المستلم قبل الحفظ');
-      return;
-    }
-    await _storage.saveShippingRecipient(
-      name: name,
-      phone: phone,
-      address: draft.address.text,
-    );
-    if (!mounted || !_current) return;
-    setState(() => _recentRecipients = List.of(_storage.getShippingRecipients()));
-    AppSnackbar.success(context, 'تم حفظ المستلم');
-  }
-
-  void _applyRecipient(Map<String, String> recipient) {
-    final draft = _drafts.first;
-    setState(() {
-      draft.name.text = recipient['name'] ?? '';
-      draft.phone.text = recipient['phone'] ?? '';
-      draft.address.text = recipient['address'] ?? '';
-    });
   }
 
   bool _validateStep() {
@@ -720,7 +690,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         key: _senderKey,
         title: _isReceiver
             ? 'بيانات الراسل (الطرف الآخر)'
-            : (_storeMode ? 'بيانات المتجر' : 'بياناتك كراسل'),
+            : 'بياناتك كراسل',
         icon: Icons.person_outline,
         children: [
           _field('اسم الراسل', _senderName, limit: 100),
@@ -728,29 +698,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           _field('عنوان الاستلام', _senderAddress, limit: 255, lines: 2),
         ],
       ),
-      if (_storeMode && !_isReceiver) ...[
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            const Icon(
-              Icons.storefront_outlined,
-              size: 16,
-              color: AppColors.primaryDark,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                'وضع المتجر: تقدر تحفظ المستلمين وتضيف شحنات بسرعة من الخطوة الجاية.',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
       if (_isReceiver) ...[
         const SizedBox(height: 10),
         ShippingSectionCard(
@@ -794,46 +741,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
 
   List<Widget> _shipmentsStep() {
     return [
-      if (_storeMode && !_isReceiver && _recentRecipients.isNotEmpty) ...[
-        ShippingSectionCard(
-          key: _storeRecipientsKey,
-          title: 'آخر المستلمين',
-          icon: Icons.history_rounded,
-          children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final recipient in _recentRecipients)
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.person_outline,
-                      size: 16,
-                      color: AppColors.primaryDark,
-                    ),
-                    label: Text(
-                      recipient['name'] ?? recipient['phone'] ?? '',
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                    ),
-                    onPressed: _busy ? null : () => _applyRecipient(recipient),
-                    backgroundColor: AppColors.white,
-                    side: const BorderSide(color: AppColors.border),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'اضغط على مستلم لملء بياناته، أو احفظ مستلم جديد من علامة الحفظ في كارت الشحنة.',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-      ],
       for (final entry in _drafts.indexed)
         Padding(
           key: entry.$2.key,
@@ -849,19 +756,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_storeMode)
-                        IconButton(
-                          tooltip: 'حفظ المستلم',
-                          color: AppColors.primaryDark,
-                          constraints: const BoxConstraints(
-                            minWidth: 40,
-                            minHeight: 40,
-                          ),
-                          onPressed: _busy
-                              ? null
-                              : () => _saveRecipient(entry.$2),
-                          icon: const Icon(Icons.bookmark_add_outlined, size: 20),
-                        ),
                       if (_drafts.length > 1)
                         IconButton(
                           tooltip: 'حذف الشحنة',

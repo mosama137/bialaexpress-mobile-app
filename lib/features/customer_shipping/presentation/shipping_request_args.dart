@@ -5,13 +5,11 @@ enum ShippingPartyRole { sender, receiver }
 class ShippingRequestArgs {
   final bool? isOutside;
   final ShippingPartyRole role;
-  final bool storeMode;
   final bool scopeHandled;
 
   const ShippingRequestArgs({
     this.isOutside,
     this.role = ShippingPartyRole.sender,
-    this.storeMode = false,
     this.scopeHandled = false,
   });
 

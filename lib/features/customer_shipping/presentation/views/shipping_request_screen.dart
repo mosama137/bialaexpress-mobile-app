@@ -98,12 +98,9 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
   bool _receiverAddressEdited = false;
   int _step = 0;
   int _tourStep = -1;
-  List<Map<String, String>> _recentRecipients = const [];
   final _reviewKey = GlobalKey();
-  final _quickRecipientsKey = GlobalKey();
 
   bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
-  bool get _storeMode => widget.args.storeMode;
   bool get _isOutside => widget.args.isOutside ?? false;
   List<String> get _stepTitles => const [
     'الطرفان',
@@ -151,7 +148,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
       _senderAddressController.text = address;
       _senderAddressController.addListener(() => _senderAddressEdited = true);
     }
-    _recentRecipients = List.of(_storageService.getShippingRecipients());
     final generation = _storageService.sessionGeneration;
     getIt<UserProfileService>().refresh().then((updated) {
       if (!updated ||
@@ -467,33 +463,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
       _nameController.text = senderName;
       _phoneController.text = senderPhone;
       _addressController.text = senderAddress;
-    });
-  }
-
-  Future<void> _saveRecipient() async {
-    final name = _nameController.text.trim();
-    final phone = _phoneController.text.trim();
-    if (name.isEmpty || phone.isEmpty) {
-      AppSnackbar.error(context, 'اكتب اسم ورقم المستلم قبل الحفظ');
-      return;
-    }
-    await _storageService.saveShippingRecipient(
-      name: name,
-      phone: phone,
-      address: _addressController.text,
-    );
-    if (!mounted) return;
-    setState(
-      () => _recentRecipients = List.of(_storageService.getShippingRecipients()),
-    );
-    AppSnackbar.success(context, 'تم حفظ المستلم');
-  }
-
-  void _applyRecipient(Map<String, String> recipient) {
-    setState(() {
-      _nameController.text = recipient['name'] ?? '';
-      _phoneController.text = recipient['phone'] ?? '';
-      _addressController.text = recipient['address'] ?? '';
     });
   }
 
@@ -1131,73 +1100,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                       ),
                     ),
                   ],
-                  if (_storeMode && !_isReceiver) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: isLoading ? null : _saveRecipient,
-                      icon: const Icon(
-                        Icons.bookmark_add_outlined,
-                        size: 18,
-                      ),
-                      label: const Text('حفظ المستلم'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        foregroundColor: AppColors.primaryDark,
-                        side: const BorderSide(color: AppColors.primaryMuted),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
                   ],
                   if (_step == 1) ...[
-                  if (_storeMode && !_isReceiver &&
-                      _recentRecipients.isNotEmpty) ...[
-                    ShippingSectionCard(
-                      key: _quickRecipientsKey,
-                      title: 'آخر المستلمين',
-                      icon: Icons.history_rounded,
-                      children: [
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final recipient in _recentRecipients)
-                              ActionChip(
-                                avatar: const Icon(
-                                  Icons.person_outline,
-                                  size: 16,
-                                  color: AppColors.primaryDark,
-                                ),
-                                label: Text(
-                                  recipient['name'] ??
-                                      recipient['phone'] ??
-                                      '',
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 11,
-                                  ),
-                                ),
-                                onPressed: isLoading
-                                    ? null
-                                    : () => _applyRecipient(recipient),
-                                backgroundColor: AppColors.white,
-                                side: const BorderSide(
-                                  color: AppColors.border,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                  ],
                   const SizedBox(height: 16),
                   _sectionCard(
                     key: _shippingDataCardKey,
