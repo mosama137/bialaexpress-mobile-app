@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/coverage_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -19,18 +20,20 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
+import '../../../../core/widgets/coverage_banner.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
-import '../../../../core/widgets/section_card.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
-import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
 import '../shop_categories.dart';
+import '../widgets/shop_item_tile.dart';
 import 'shop_item_entry_screen.dart';
 
 enum _PromoStatus { none, checking, valid, invalid }
+
+typedef _CartRecipient = ({String name, String phone, String address});
 
 /// Promo codes are matched case-sensitively against what's stored on the
 /// backend, which is always uppercase — force it here rather than rely on
@@ -54,93 +57,39 @@ class ShopCartScreen extends StatefulWidget {
 
 class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
   final _storageService = getIt<StorageService>();
-  final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _addressController = TextEditingController();
   final _notesController = TextEditingController();
   final _promoController = TextEditingController();
   final _checkPromoUseCase = getIt<CheckPromoUseCase>();
   int? _promoDiscount;
-  final _phoneFocusNode = FocusNode();
-  final _addressFocusNode = FocusNode();
   final _notesFocusNode = FocusNode();
   final _scrollController = ScrollController();
 
   final _firstPlaceCardKey = GlobalKey();
-  final _recipientSectionKey = GlobalKey();
   final _submitButtonKey = GlobalKey();
   bool _tourStarted = false;
 
   _PromoStatus _promoStatus = _PromoStatus.none;
   String? _appliedPromoCode;
-
-  bool _nameError = false;
-  bool _phoneError = false;
-  bool _addressError = false;
   late final int _sessionGeneration;
 
   @override
   void initState() {
     super.initState();
     _sessionGeneration = _storageService.sessionGeneration;
-    _nameController.text =
-        _storageService.getCartRecipientName() ??
-        _storageService.getFullName() ??
-        '';
-    _phoneController.text =
-        _storageService.getCartRecipientPhone() ??
-        _storageService.getPhoneNumber() ??
-        '';
-    _addressController.text =
-        _storageService.getCartRecipientAddress() ??
-        _storageService.getAddress() ??
-        '';
-    _notesController.text = _storageService.getCartRecipientNotes() ?? '';
-    final initialAddress = _addressController.text;
-    getIt<UserProfileService>().refresh().then((updated) {
-      if (updated &&
-          mounted &&
-          _sessionGeneration == _storageService.sessionGeneration &&
-          _storageService.getCartRecipientAddress() == null &&
-          _addressController.text == initialAddress) {
-        _addressController.text = _storageService.getAddress() ?? '';
-      }
-    });
-
-    for (final c in [
-      _nameController,
-      _phoneController,
-      _addressController,
-      _notesController,
-    ]) {
-      c.addListener(_onRecipientFieldChanged);
-    }
+    _notesController.text = _storageService.getCartNotes() ?? '';
+    unawaited(getIt<UserProfileService>().refresh());
+    _notesController.addListener(_onNotesChanged);
   }
 
-  void _onRecipientFieldChanged() {
+  void _onNotesChanged() {
     if (_sessionGeneration != _storageService.sessionGeneration) return;
-    setState(() {
-      _nameError = false;
-      _phoneError = false;
-      _addressError = false;
-    });
-    _storageService.saveCartRecipientInfo(
-      name: _nameController.text,
-      phone: _phoneController.text,
-      address: _addressController.text,
-      notes: _notesController.text,
-    );
+    _storageService.saveCartNotes(_notesController.text);
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _phoneController.dispose();
-    _addressController.dispose();
     _notesController.dispose();
     _promoController.dispose();
-    _phoneFocusNode.dispose();
-    _addressFocusNode.dispose();
     _notesFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -193,16 +142,18 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
       hintStyle: const TextStyle(
         fontFamily: 'Cairo',
         color: AppColors.textSecondary,
-        fontSize: 14,
+        fontSize: 12,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      isDense: true,
+      constraints: const BoxConstraints(minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       filled: true,
       fillColor: AppColors.white,
       enabledBorder: hasError
           ? errorBorder
           : OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.olive, width: 1),
+              borderSide: const BorderSide(color: AppColors.border),
             ),
       focusedBorder: hasError
           ? errorBorder
@@ -216,35 +167,88 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     );
   }
 
-  /// Validates the recipient fields, highlights the invalid ones with a red
-  /// border, and toasts the first problem found. Returns true when ready.
-  bool _validateAndHighlight(double? deliveryCost) {
-    final name = _nameController.text.trim();
-    final phone = _phoneController.text.trim();
-    final address = _addressController.text.trim();
+  bool _isValidName(String name) =>
+      name.isNotEmpty &&
+      name.length <= 100 &&
+      AppRegex.lettersOnly.hasMatch(name);
 
-    final nameError = name.isEmpty || !AppRegex.lettersOnly.hasMatch(name);
-    final phoneError = !AppRegex.phone.hasMatch(phone);
-    final addressError = address.isEmpty;
+  bool _isValidPhone(String phone) => AppRegex.phone.hasMatch(phone);
 
-    setState(() {
-      _nameError = nameError;
-      _phoneError = phoneError;
-      _addressError = addressError;
-    });
+  bool _isValidAddress(String address) =>
+      address.isNotEmpty && address.length <= 255;
 
-    final message = switch (true) {
-      _ when nameError => 'اسم المستلم يجب أن يحتوي على حروف فقط',
-      _ when phoneError => 'رقم المستلم يجب أن يبدأ بـ 01 ويتكون من 11 رقم',
-      _ when addressError => 'الرجاء إدخال العنوان',
-      _ when deliveryCost == null => 'سعر التوصيل غير متاح حاليًا',
-      _ => null,
-    };
-    if (message != null) {
-      AppSnackbar.error(context, message);
-      return false;
+  bool _isValidRecipient(_CartRecipient recipient) =>
+      _isValidName(recipient.name) &&
+      _isValidPhone(recipient.phone) &&
+      _isValidAddress(recipient.address);
+
+  _CartRecipient _profileRecipient() => (
+    name: (_storageService.getFullName() ?? '').trim(),
+    phone: (_storageService.getPhoneNumber() ?? '').trim(),
+    address: (_storageService.getAddress() ?? '').trim(),
+  );
+
+  _CartRecipient _draftRecipient() => (
+    name: (_storageService.getCartRecipientName() ?? '').trim(),
+    phone: (_storageService.getCartRecipientPhone() ?? '').trim(),
+    address: (_storageService.getCartRecipientAddress() ?? '').trim(),
+  );
+
+  _CartRecipient _recipientForOrder() {
+    final profile = _profileRecipient();
+    final draft = _draftRecipient();
+    return (
+      name: _isValidName(profile.name) ? profile.name : draft.name,
+      phone: _isValidPhone(profile.phone) ? profile.phone : draft.phone,
+      address: _isValidAddress(profile.address)
+          ? profile.address
+          : draft.address,
+    );
+  }
+
+  Future<_CartRecipient?> _showRecipientSheet(_CartRecipient initial) {
+    return showModalBottomSheet<_CartRecipient>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.shopSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (context) => _RecipientSheet(initial: initial),
+    );
+  }
+
+  Future<void> _submit(
+    double? deliveryCost,
+    double? effectiveDeliveryCost,
+  ) async {
+    if (deliveryCost == null) {
+      AppSnackbar.error(context, 'سعر التوصيل غير متاح حاليًا');
+      return;
     }
-    return true;
+    var recipient = _recipientForOrder();
+    if (!_isValidRecipient(recipient)) {
+      final edited = await _showRecipientSheet(recipient);
+      if (edited == null || !mounted) return;
+      recipient = edited;
+      await _storageService.saveCartRecipientInfo(
+        name: recipient.name,
+        phone: recipient.phone,
+        address: recipient.address,
+        notes: _notesController.text,
+      );
+      if (!mounted) return;
+    }
+    if (_sessionGeneration != _storageService.sessionGeneration) return;
+    context.read<ShopCubit>().submitOrder(
+      receiverName: recipient.name,
+      receiverPhone: recipient.phone,
+      address: recipient.address,
+      notes: _notesController.text.trim(),
+      deliveryCost: effectiveDeliveryCost ?? deliveryCost,
+      promoCode: _appliedPromoCode,
+    );
   }
 
   Future<void> _confirmRemovePlace(BuildContext context, int placeIndex) async {
@@ -279,18 +283,6 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     }
   }
 
-  void _submit(double? deliveryCost, double? effectiveDeliveryCost) {
-    if (!_validateAndHighlight(deliveryCost)) return;
-    context.read<ShopCubit>().submitOrder(
-      receiverName: _nameController.text.trim(),
-      receiverPhone: _phoneController.text.trim(),
-      address: _addressController.text.trim(),
-      notes: _notesController.text.trim(),
-      deliveryCost: effectiveDeliveryCost!,
-      promoCode: _appliedPromoCode,
-    );
-  }
-
   // Getting here can involve several nested pushes (category → item entry →
   // cart, possibly repeated per shop), so back always jumps straight to home
   // instead of unwinding that whole stack one screen at a time.
@@ -307,7 +299,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
         appBar: AppBar(
           toolbarHeight:
               kToolbarHeight * MediaQuery.textScalerOf(context).scale(20) / 20,
-          backgroundColor: AppColors.transparent,
+          backgroundColor: AppColors.shopSurface,
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
@@ -322,477 +314,384 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 20,
+              fontSize: 18,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
             ),
           ),
         ),
-        body: Directionality(
-          textDirection: TextDirection.rtl,
-          child: BlocConsumer<ShopCubit, ShopState>(
-            listener: (context, state) {
-              if (state is ShopSuccess) {
-                _storageService.clearCartRecipientInfo();
-                AppSnackbar.success(context, 'تم تأكيد الطلب بنجاح');
-                context.go('/customer/history');
-              } else if (state is ShopError) {
-                // Closed reception is presented full-screen by
-                // CoverageCheckHost after the location check; it must not
-                // also snackbar here.
-                if (getIt<CoverageController>().status !=
-                    CoverageStatus.receptionClosed) {
-                  AppSnackbar.error(context, state.message);
+        body: ColoredBox(
+          color: AppColors.shopSurface,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: BlocConsumer<ShopCubit, ShopState>(
+              listener: (context, state) {
+                if (state is ShopSuccess) {
+                  _storageService.clearCartRecipientInfo();
+                  AppSnackbar.success(context, 'تم تأكيد الطلب بنجاح');
+                  context.go('/customer/history');
+                } else if (state is ShopError) {
+                  // Closed reception is presented full-screen by
+                  // CoverageCheckHost after the location check; it must not
+                  // also snackbar here.
+                  if (getIt<CoverageController>().status !=
+                      CoverageStatus.receptionClosed) {
+                    AppSnackbar.error(context, state.message);
+                  }
                 }
-              }
-            },
-            builder: (context, state) {
-              setTourAvailable(state.cart.isNotEmpty);
-              final cart = state.cart;
-              final isLoading = state is ShopLoading;
-              final pricingState = context.watch<PricingCubit>().state;
-              final tier = pricingState is PricingLoaded
-                  ? pricingState.pricing.tierForPlaceCount(cart.length)
-                  : null;
-              final deliveryCost = tier?.deliveryCost;
-              // Backend validates/consumes the promo but doesn't discount the
-              // stored order cost itself — zero it here once a code has passed
-              // check-promo, so both the client and the captain see 0 to pay.
-              final effectiveDeliveryCost =
-                  (_appliedPromoCode != null && _promoDiscount != null)
-                  ? ((deliveryCost ?? 0.0) * (1 - (_promoDiscount! / 100)))
-                        .roundToDouble()
-                  : (deliveryCost ?? 0.0).roundToDouble();
-              final isPricingLoading =
-                  pricingState is PricingInitial ||
-                  pricingState is PricingLoading;
-              final pricingFailed = pricingState is PricingError;
-              final canSubmit = cart.isNotEmpty && !isLoading;
+              },
+              builder: (context, state) {
+                setTourAvailable(state.cart.isNotEmpty);
+                final cart = state.cart;
+                final isLoading = state is ShopLoading;
+                final pricingState = context.watch<PricingCubit>().state;
+                final tier = pricingState is PricingLoaded
+                    ? pricingState.pricing.tierForPlaceCount(cart.length)
+                    : null;
+                final deliveryCost = tier?.deliveryCost;
+                // Backend validates/consumes the promo but doesn't discount the
+                // stored order cost itself — zero it here once a code has passed
+                // check-promo, so both the client and the captain see 0 to pay.
+                final effectiveDeliveryCost =
+                    (_appliedPromoCode != null && _promoDiscount != null)
+                    ? ((deliveryCost ?? 0.0) * (1 - (_promoDiscount! / 100)))
+                          .roundToDouble()
+                    : (deliveryCost ?? 0.0).roundToDouble();
+                final isPricingLoading =
+                    pricingState is PricingInitial ||
+                    pricingState is PricingLoading;
+                final pricingFailed = pricingState is PricingError;
+                final canSubmit = cart.isNotEmpty && !isLoading;
 
-              if (cart.isEmpty) {
-                return Center(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.remove_shopping_cart_outlined,
-                            size: 64,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'لم تقم بإضافة أي طلبات بعد',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'تصفح المتاجر وأضف ما تريد شراءه',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 13,
+                if (cart.isEmpty) {
+                  return Center(
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.remove_shopping_cart_outlined,
+                              size: 52,
                               color: AppColors.textSecondary,
                             ),
-                          ),
-                          const SizedBox(height: 24),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: double.infinity,
-                              minHeight: 52,
-                            ),
-                            child: ElevatedButton(
-                              onPressed: () => context.go('/customer/home'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                elevation: 0,
-                              ),
-                              child: const Text(
-                                'تسوق الآن',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primaryDeep,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
-
-              // Deferred until the cart actually has a place card to
-              // spotlight, rather than at initState — a first-ever visit to
-              // this screen can land on the empty state above.
-              if (!_tourStarted) {
-                _tourStarted = true;
-                startTourOnce(
-                  tourId: 'shop_cart_screen_tour',
-                  prepare: () async {
-                    if (!_scrollController.hasClients) return;
-                    // Replay starts from the first place without changing draft inputs.
-                    _scrollController.jumpTo(
-                      _scrollController.position.minScrollExtent,
-                    );
-                    await WidgetsBinding.instance.endOfFrame;
-                  },
-                  steps: () => [
-                    AppTourStep(
-                      targetKey: _firstPlaceCardKey,
-                      title: 'راجع طلبك',
-                      description:
-                          'اضغط على أي متجر عشان تضيف منتجات أكتر، أو استخدم + و - لتعديل الكمية.',
-                    ),
-                    AppTourStep(
-                      targetKey: _recipientSectionKey,
-                      title: 'بيانات الاستلام',
-                      description:
-                          'أدخل بيانات الشخص اللي هيستلم الطلب: الاسم، الرقم، والعنوان.',
-                    ),
-                    AppTourStep(
-                      targetKey: _submitButtonKey,
-                      title: 'أكد طلبك',
-                      description:
-                          'بعد ما تتأكد من كل حاجة، اضغط هنا لتأكيد الطلب.',
-                    ),
-                  ],
-                );
-              }
-
-              return CheckoutLayout(
-                controller: _scrollController,
-                // Keep the form and tour targets mounted while moving between steps.
-                content: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const CoverageBanner(),
-                    for (
-                      int placeIndex = 0;
-                      placeIndex < cart.length;
-                      placeIndex++
-                    ) ...[
-                      KeyedSubtree(
-                        key: placeIndex == 0 ? _firstPlaceCardKey : null,
-                        child: _buildPlaceCard(
-                          context,
-                          cart[placeIndex],
-                          placeIndex,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.warning.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: const Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: AppColors.textSecondary,
-                            size: 20,
-                          ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'سيقوم الكابتن بالتواصل معك لتأكيد إجمالي المبلغ قبل الشراء',
+                            const SizedBox(height: 16),
+                            const Text(
+                              'لم تقم بإضافة أي طلبات بعد',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: 'Cairo',
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SectionCard(
-                      key: _recipientSectionKey,
-                      title: 'بيانات الاستلام',
-                      icon: Icons.person_pin_circle_outlined,
-                      children: [
-                        const Text(
-                          'اسم المستلم',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _nameController,
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: (_) => _phoneFocusNode.requestFocus(),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                            FilteringTextInputFormatter.deny(AppRegex.emoji),
-                          ],
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                          ),
-                          decoration: _decoration(
-                            hintText: 'أدخل اسم المستلم',
-                            hasError: _nameError,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'رقم المستلم',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _phoneController,
-                          focusNode: _phoneFocusNode,
-                          keyboardType: TextInputType.phone,
-                          textDirection: TextDirection.ltr,
-                          textAlign: TextAlign.right,
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: (_) => _addressFocusNode.requestFocus(),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(11),
-                          ],
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                          ),
-                          decoration: _decoration(
-                            hintText: '01xxxxxxxxx',
-                            hasError: _phoneError,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'عنوان المستلم',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        TextField(
-                          controller: _addressController,
-                          focusNode: _addressFocusNode,
-                          textInputAction: TextInputAction.next,
-                          onSubmitted: (_) => _notesFocusNode.requestFocus(),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.deny(AppRegex.emoji),
-                          ],
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                          ),
-                          decoration: _decoration(
-                            hintText: 'أدخل العنوان',
-                            hasError: _addressError,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'ملاحظات (اختياري)',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _notesController,
-                      focusNode: _notesFocusNode,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) =>
-                          _submit(deliveryCost, effectiveDeliveryCost),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.deny(AppRegex.emoji),
-                      ],
-                      maxLines: 2,
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
-                      decoration: _decoration(hintText: 'أضف ملاحظة إن وجدت'),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'كود الخصم (اختياري)',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    _buildPromoField(),
-                  ],
-                ),
-                footer: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 12,
-                        runSpacing: 4,
-                        children: [
-                          const Text(
-                            'سعر التوصيل',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                          if (isPricingLoading)
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: AppLoadingIndicator(
-                                color: AppColors.primaryDark,
-                                size: 16,
-                                strokeWidth: 2,
+                            const SizedBox(height: 8),
+                            const Text(
+                              'تصفح المتاجر وأضف ما تريد شراءه',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
                               ),
-                            )
-                          else if (pricingFailed)
-                            TextButton(
-                              onPressed: () =>
-                                  context.read<PricingCubit>().load(),
-                              child: const Text(
-                                'فشل التحميل، أعد المحاولة',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 13,
-                                  color: AppColors.error,
+                            ),
+                            const SizedBox(height: 24),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: double.infinity,
+                                minHeight: 48,
+                              ),
+                              child: ElevatedButton(
+                                onPressed: () => context.go('/customer/home'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  elevation: 0,
+                                ),
+                                child: const Text(
+                                  'تسوق الآن',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primaryDeep,
+                                  ),
                                 ),
                               ),
-                            )
-                          else
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                if (_appliedPromoCode != null &&
-                                    deliveryCost != null) ...[
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                // Deferred until the cart actually has a place card to
+                // spotlight, rather than at initState — a first-ever visit to
+                // this screen can land on the empty state above.
+                if (!_tourStarted) {
+                  _tourStarted = true;
+                  startTourOnce(
+                    tourId: 'shop_cart_screen_tour',
+                    prepare: () async {
+                      if (!_scrollController.hasClients) return;
+                      // Replay starts from the first place without changing draft inputs.
+                      _scrollController.jumpTo(
+                        _scrollController.position.minScrollExtent,
+                      );
+                      await WidgetsBinding.instance.endOfFrame;
+                    },
+                    steps: () => [
+                      AppTourStep(
+                        targetKey: _firstPlaceCardKey,
+                        title: 'راجع طلبك',
+                        description:
+                            'اضغط على أي متجر عشان تضيف منتجات أكتر، أو استخدم + و - لتعديل الكمية.',
+                      ),
+                      AppTourStep(
+                        targetKey: _submitButtonKey,
+                        title: 'أكد طلبك',
+                        description:
+                            'بعد ما تتأكد من كل حاجة، اضغط هنا لتأكيد الطلب.',
+                      ),
+                    ],
+                  );
+                }
+
+                return CheckoutLayout(
+                  controller: _scrollController,
+                  // Keep the form and tour targets mounted while moving between steps.
+                  content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const CoverageBanner(),
+                      for (
+                        int placeIndex = 0;
+                        placeIndex < cart.length;
+                        placeIndex++
+                      ) ...[
+                        KeyedSubtree(
+                          key: placeIndex == 0 ? _firstPlaceCardKey : null,
+                          child: _buildPlaceCard(
+                            context,
+                            cart[placeIndex],
+                            placeIndex,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              color: AppColors.textSecondary,
+                              size: 18,
+                            ),
+                            SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'سيقوم الكابتن بالتواصل معك لتأكيد إجمالي المبلغ قبل الشراء',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'ملاحظات (اختياري)',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _notesController,
+                        focusNode: _notesFocusNode,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) =>
+                            _submit(deliveryCost, effectiveDeliveryCost),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.deny(AppRegex.emoji),
+                        ],
+                        maxLines: 2,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                        ),
+                        decoration: _decoration(hintText: 'أضف ملاحظة إن وجدت'),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'كود الخصم (اختياري)',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _buildPromoField(),
+                    ],
+                  ),
+                  footer: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.black.withValues(alpha: 0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, -4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            const Text(
+                              'سعر التوصيل',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            if (isPricingLoading)
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: AppLoadingIndicator(
+                                  color: AppColors.primaryDark,
+                                  size: 16,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            else if (pricingFailed)
+                              TextButton(
+                                onPressed: () =>
+                                    context.read<PricingCubit>().load(),
+                                child: const Text(
+                                  'فشل التحميل، أعد المحاولة',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 12,
+                                    color: AppColors.error,
+                                  ),
+                                ),
+                              )
+                            else
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  if (_appliedPromoCode != null &&
+                                      deliveryCost != null) ...[
+                                    Text(
+                                      '${deliveryCost.toStringAsFixed(2)} ج.م',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                        decoration: TextDecoration.lineThrough,
+                                      ),
+                                    ),
+                                  ],
                                   Text(
-                                    '${deliveryCost.toStringAsFixed(2)} ج.م',
+                                    '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
-                                      fontSize: 13,
-                                      color: AppColors.textSecondary,
-                                      decoration: TextDecoration.lineThrough,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primaryDark,
                                     ),
                                   ),
                                 ],
-                                Text(
-                                  '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ConstrainedBox(
-                        key: _submitButtonKey,
-                        constraints: const BoxConstraints(
-                          minWidth: double.infinity,
-                          minHeight: 56,
+                              ),
+                          ],
                         ),
-                        child: ElevatedButton(
-                          onPressed: canSubmit
-                              ? () =>
-                                    _submit(deliveryCost, effectiveDeliveryCost)
-                              : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            disabledBackgroundColor: AppColors.primaryMuted
-                                .withValues(alpha: 0.5),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            elevation: 0,
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          key: _submitButtonKey,
+                          constraints: const BoxConstraints(
+                            minWidth: double.infinity,
+                            minHeight: 48,
                           ),
-                          child: isLoading
-                              ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: AppLoadingIndicator(
-                                    color: AppColors.primaryDeep,
-                                    size: 24,
-                                    strokeWidth: 2.5,
+                          child: ElevatedButton(
+                            onPressed: canSubmit
+                                ? () => _submit(
+                                    deliveryCost,
+                                    effectiveDeliveryCost,
+                                  )
+                                : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              disabledBackgroundColor: AppColors.primaryMuted
+                                  .withValues(alpha: 0.5),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              elevation: 0,
+                            ),
+                            child: isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: AppLoadingIndicator(
+                                      color: AppColors.primaryDeep,
+                                      size: 22,
+                                      strokeWidth: 2.5,
+                                    ),
+                                  )
+                                : const Text(
+                                    'تأكيد الطلب',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.primaryDeep,
+                                    ),
                                   ),
-                                )
-                              : const Text(
-                                  'تأكيد الطلب',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.primaryDeep,
-                                  ),
-                                ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -826,7 +725,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                     textAlign: TextAlign.right,
                     textCapitalization: TextCapitalization.characters,
                     inputFormatters: [UpperCaseTextFormatter()],
-                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
                     onChanged: (_) {
                       if (_promoStatus != _PromoStatus.none) {
                         setState(() => _promoStatus = _PromoStatus.none);
@@ -933,245 +832,374 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     int placeIndex,
   ) {
     final meta = shopCategoryMetaFor(place.category ?? place.name);
+    final itemCount = place.items.length;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withAlpha(6),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () => openShopPlace(context, place),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryLightTint,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: meta?.svg != null
-                          ? SvgPicture.asset(
-                              meta!.svg!,
-                              width: 20,
-                              height: 20,
-                              colorFilter: const ColorFilter.mode(
-                                AppColors.primaryDark,
-                                BlendMode.srcIn,
+      child: Material(
+        color: AppColors.white,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => openShopPlace(context, place),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 4, 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryLightTint,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: meta?.svg != null
+                            ? SvgPicture.asset(
+                                meta!.svg!,
+                                width: 16,
+                                height: 16,
+                                colorFilter: const ColorFilter.mode(
+                                  AppColors.primaryDark,
+                                  BlendMode.srcIn,
+                                ),
+                              )
+                            : Icon(
+                                meta?.icon ?? Icons.storefront_outlined,
+                                size: 16,
+                                color: AppColors.primaryDark,
                               ),
-                            )
-                          : Icon(
-                              meta?.icon ?? Icons.storefront_outlined,
-                              size: 20,
-                              color: AppColors.primaryDark,
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      place.name,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
                       ),
                     ),
-                  ),
-                  const Icon(
-                    Icons.chevron_left_rounded,
-                    color: AppColors.textSecondary,
-                  ),
-                  IconButton(
-                    tooltip: 'حذف المكان',
-                    icon: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.error,
-                      size: 20,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            place.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            itemCount == 1 ? 'منتج واحد' : '$itemCount منتجات',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 10.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    onPressed: () => _confirmRemovePlace(context, placeIndex),
-                  ),
+                    const Icon(
+                      Icons.chevron_left_rounded,
+                      size: 18,
+                      color: AppColors.textSecondary,
+                    ),
+                    IconButton(
+                      tooltip: 'حذف المكان',
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppColors.error,
+                        size: 18,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      onPressed: () => _confirmRemovePlace(context, placeIndex),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Column(
+                children: [
+                  for (
+                    int itemIndex = 0;
+                    itemIndex < place.items.length;
+                    itemIndex++
+                  )
+                    ShopItemTile(
+                      item: place.items[itemIndex],
+                      category: place.category ?? place.name,
+                      margin: const EdgeInsets.only(top: 6),
+                      onIncrement: () => context
+                          .read<ShopCubit>()
+                          .updateItemQuantity(placeIndex, itemIndex, 1),
+                      onDecrement: () => context
+                          .read<ShopCubit>()
+                          .updateItemQuantity(placeIndex, itemIndex, -1),
+                      onDelete: () =>
+                          _confirmRemoveItem(context, placeIndex, itemIndex),
+                    ),
                 ],
               ),
             ),
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecipientSheet extends StatefulWidget {
+  const _RecipientSheet({required this.initial});
+
+  final _CartRecipient initial;
+
+  @override
+  State<_RecipientSheet> createState() => _RecipientSheetState();
+}
+
+class _RecipientSheetState extends State<_RecipientSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _addressController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initial.name);
+    _phoneController = TextEditingController(text: widget.initial.phone);
+    _addressController = TextEditingController(text: widget.initial.address);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? value) {
+    final name = value?.trim() ?? '';
+    if (name.isEmpty) return 'الرجاء إدخال اسم المستلم';
+    if (name.length > 100 || !AppRegex.lettersOnly.hasMatch(name)) {
+      return 'اسم المستلم يجب أن يحتوي على حروف فقط';
+    }
+    return null;
+  }
+
+  String? _validatePhone(String? value) {
+    final phone = value?.trim() ?? '';
+    if (phone.isEmpty) return 'الرجاء إدخال رقم المستلم';
+    if (!AppRegex.phone.hasMatch(phone)) {
+      return 'رقم المستلم يجب أن يبدأ بـ 01 ويتكون من 11 رقم';
+    }
+    return null;
+  }
+
+  String? _validateAddress(String? value) {
+    final address = value?.trim() ?? '';
+    if (address.isEmpty) return 'الرجاء إدخال العنوان';
+    if (address.length > 255) return 'العنوان طويل جدًا';
+    return null;
+  }
+
+  InputDecoration _decoration(String hintText) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        color: AppColors.textSecondary,
+        fontSize: 12,
+      ),
+      errorStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+      isDense: true,
+      constraints: const BoxConstraints(minHeight: 48),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      filled: true,
+      fillColor: AppColors.white,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primaryDark, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _label(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textSecondary,
+      ),
+    );
+  }
+
+  void _save() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.of(context).pop<_CartRecipient>((
+      name: _nameController.text.trim(),
+      phone: _phoneController.text.trim(),
+      address: _addressController.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final insets = MediaQuery.viewInsetsOf(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: insets.bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+          child: Form(
+            key: _formKey,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (
-                  int itemIndex = 0;
-                  itemIndex < place.items.length;
-                  itemIndex++
-                )
-                  Container(
-                    margin: const EdgeInsets.only(top: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerRight,
-                        end: Alignment.centerLeft,
-                        colors: [
-                          AppColors.primaryLightTint.withValues(alpha: 0.55),
-                          AppColors.primaryLightTint.withValues(alpha: 0.15),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final stacked =
-                            constraints.maxWidth < 440 ||
-                            MediaQuery.textScalerOf(context).scale(14) > 20;
-                        return Flex(
-                          direction: stacked ? Axis.vertical : Axis.horizontal,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Flexible(
-                              flex: stacked ? 0 : 1,
-                              child: Row(
-                                children: [
-                                  ProductThumbnail(
-                                    imageUrl: place.items[itemIndex].imgUrl,
-                                    category: place.category ?? place.name,
-                                    size: 36,
-                                    borderRadius: 9,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      place.items[itemIndex].name,
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 14,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8, height: 8),
-                            SizedBox(
-                              width: stacked ? constraints.maxWidth : 220,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: AppColors.white,
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            tooltip: 'تقليل الكمية',
-                                            icon: const Icon(
-                                              Icons.remove_rounded,
-                                              size: 18,
-                                              color: AppColors.primaryDark,
-                                            ),
-                                            constraints: const BoxConstraints(
-                                              minWidth: 48,
-                                              minHeight: 48,
-                                            ),
-                                            visualDensity:
-                                                VisualDensity.standard,
-                                            onPressed: () => context
-                                                .read<ShopCubit>()
-                                                .updateItemQuantity(
-                                                  placeIndex,
-                                                  itemIndex,
-                                                  -1,
-                                                ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              '${place.items[itemIndex].formattedQuantity} ${place.items[itemIndex].unit}',
-                                              textAlign: TextAlign.center,
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'زيادة الكمية',
-                                            icon: const Icon(
-                                              Icons.add_rounded,
-                                              size: 18,
-                                              color: AppColors.primaryDark,
-                                            ),
-                                            constraints: const BoxConstraints(
-                                              minWidth: 48,
-                                              minHeight: 48,
-                                            ),
-                                            visualDensity:
-                                                VisualDensity.standard,
-                                            onPressed: () => context
-                                                .read<ShopCubit>()
-                                                .updateItemQuantity(
-                                                  placeIndex,
-                                                  itemIndex,
-                                                  1,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'حذف المنتج',
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: AppColors.error,
-                                    ),
-                                    constraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 48,
-                                    ),
-                                    visualDensity: VisualDensity.standard,
-                                    onPressed: () => _confirmRemoveItem(
-                                      context,
-                                      placeIndex,
-                                      itemIndex,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                      color: AppColors.primaryMuted,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.person_pin_circle_outlined,
+                      size: 20,
+                      color: AppColors.primaryDark,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'استكمال بيانات الاستلام',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'إغلاق',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+                const Text(
+                  'البيانات المحفوظة في حسابك ناقصة أو غير صالحة. عدّلها لإتمام الطلب الحالي.',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _label('اسم المستلم'),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _nameController,
+                  textInputAction: TextInputAction.next,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                    FilteringTextInputFormatter.deny(AppRegex.emoji),
+                    LengthLimitingTextInputFormatter(100),
+                  ],
+                  validator: _validateName,
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  decoration: _decoration('أدخل اسم المستلم'),
+                ),
+                const SizedBox(height: 10),
+                _label('رقم المستلم'),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.right,
+                  textInputAction: TextInputAction.next,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(11),
+                  ],
+                  validator: _validatePhone,
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  decoration: _decoration('01xxxxxxxxx'),
+                ),
+                const SizedBox(height: 10),
+                _label('عنوان المستلم'),
+                const SizedBox(height: 6),
+                TextFormField(
+                  controller: _addressController,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _save(),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(AppRegex.emoji),
+                    LengthLimitingTextInputFormatter(255),
+                  ],
+                  validator: _validateAddress,
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  decoration: _decoration('أدخل العنوان'),
+                ),
+                const SizedBox(height: 14),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ElevatedButton(
+                    onPressed: _save,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryDark,
+                      foregroundColor: AppColors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                      textStyle: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    child: const Text('متابعة وتأكيد الطلب'),
+                  ),
+                ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

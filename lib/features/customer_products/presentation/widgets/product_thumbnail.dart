@@ -47,7 +47,7 @@ class ProductThumbnail extends StatelessWidget {
         height: size,
         child: hasImage
             ? CachedNetworkImage(
-                imageUrl: url!,
+                imageUrl: url,
                 fit: BoxFit.cover,
                 placeholder: (context, url) => _fallback(),
                 errorWidget: (context, url, error) => _fallback(),

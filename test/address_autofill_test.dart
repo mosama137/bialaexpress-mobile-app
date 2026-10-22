@@ -320,7 +320,7 @@ void main() {
       'أدخل عنوان الراسل',
       'تأكيد الشحن',
     ),
-    ('cart', const ShopCartScreen(), 'أدخل العنوان', 'تأكيد الطلب'),
+    ('cart', const ShopCartScreen(), 'أضف ملاحظة إن وجدت', 'تأكيد الطلب'),
   ]) {
     testWidgets(
       '$name resize and IME preserve draft with inset-safe reachable checkout',
@@ -411,7 +411,7 @@ void main() {
           expect(controller.text, 'Resize draft address');
           expect(editableState.widget.focusNode.hasFocus, isTrue);
           if (name == 'cart') {
-            expect(storage.getCartRecipientAddress(), 'Resize draft address');
+            expect(storage.getCartNotes(), 'Resize draft address');
           } else if (name == 'external shipping') {
             expect(selection(tester, 0), 'City B');
             expect(selection(tester, 1), 'City A');
@@ -499,56 +499,110 @@ void main() {
     );
   }
 
-  for (final draft in [null, 'Draft address', '']) {
-    testWidgets(
-      'cart saved draft ($draft) takes precedence, edits reach submitted payload',
-      (tester) async {
-        if (draft != null) {
-          await storage.saveCartRecipientInfo(
-            name: 'Recipient',
-            phone: '01100000000',
-            address: draft,
-            notes: 'Note',
-          );
-        }
-        await mount(tester, const ShopCartScreen());
-        expect(text(tester, field('أدخل العنوان')), draft ?? 'Saved address');
-        await tester.enterText(field('أدخل العنوان'), 'Edited recipient');
-        await tester.pump();
-        expect(storage.getCartRecipientAddress(), 'Edited recipient');
-        await tester.ensureVisible(find.text('تأكيد الطلب'));
-        await tester.tap(find.text('تأكيد الطلب'));
-        await tester.pumpAndSettle();
-        final body =
-            verify(() => create.call(captureAny())).captured.single as Map;
-        expect(body['receiverAddress'], 'Edited recipient');
-        expect(storage.getAddress(), 'Saved address');
-      },
-    );
-  }
-
-  testWidgets(
-    'late cart profile refresh fills missing address but never replaces edits',
-    (tester) async {
-      final pending = Completer<bool>();
-      when(() => profile.refresh()).thenAnswer((_) => pending.future);
-      await mount(tester, const ShopCartScreen());
-      await tester.enterText(field('أدخل العنوان'), 'Edited recipient');
-      await storage.saveUserProfile(
-        userId: 1,
-        fullName: 'Sender',
-        phoneNumber: '01000000000',
-        address: 'Refreshed address',
-      );
-      pending.complete(true);
-      await tester.pumpAndSettle();
-      expect(text(tester, field('أدخل العنوان')), 'Edited recipient');
-    },
-  );
-
-  testWidgets('cart refresh fills an untouched legacy profile address', (
+  testWidgets('cart submits saved profile recipient without a reception card', (
     tester,
   ) async {
+    await mount(tester, const ShopCartScreen());
+    expect(find.text('بيانات الاستلام'), findsNothing);
+    expect(find.text('اسم المستلم'), findsNothing);
+    expect(find.text('أدخل العنوان'), findsNothing);
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    final body = verify(() => create.call(captureAny())).captured.single as Map;
+    expect(body['receiverName'], 'Sender');
+    expect(body['receiverPhone'], '01000000000');
+    expect(body['receiverAddress'], 'Saved address');
+    expect(storage.getCartRecipientAddress(), isNull);
+  });
+
+  testWidgets('cart legacy recipient draft does not override the profile', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('shop_cart_recipient_name', 'Other Recipient');
+    await prefs.setString('shop_cart_recipient_phone', '01100000000');
+    await prefs.setString('shop_cart_recipient_address', 'Draft address');
+    await prefs.setString('shop_cart_recipient_notes', 'Note');
+    expect(storage.getCartRecipientAddress(), isNull);
+    await mount(tester, const ShopCartScreen());
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    final body = verify(() => create.call(captureAny())).captured.single as Map;
+    expect(body['receiverName'], 'Sender');
+    expect(body['receiverPhone'], '01000000000');
+    expect(body['receiverAddress'], 'Saved address');
+  });
+
+  testWidgets('cart legacy recipient draft cannot bypass the fallback sheet', (
+    tester,
+  ) async {
+    await storage.saveUserProfile(
+      userId: 1,
+      fullName: 'Sender',
+      phoneNumber: '01000000000',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('shop_cart_recipient_name', 'Other Recipient');
+    await prefs.setString('shop_cart_recipient_phone', '01100000000');
+    await prefs.setString('shop_cart_recipient_address', 'Draft address');
+    await mount(tester, const ShopCartScreen());
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكمال بيانات الاستلام'), findsOneWidget);
+    expect(text(tester, field('أدخل اسم المستلم')), 'Sender');
+    expect(text(tester, field('01xxxxxxxxx')), '01000000000');
+    expect(text(tester, field('أدخل العنوان')), isEmpty);
+    verifyNever(() => create.call(any()));
+  });
+
+  testWidgets('cart asks for missing profile details in a compact sheet', (
+    tester,
+  ) async {
+    await storage.saveUserProfile(
+      userId: 1,
+      fullName: 'Sender',
+      phoneNumber: '01000000000',
+    );
+    await mount(tester, const ShopCartScreen());
+    expect(find.text('استكمال بيانات الاستلام'), findsNothing);
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكمال بيانات الاستلام'), findsOneWidget);
+    expect(text(tester, field('أدخل اسم المستلم')), 'Sender');
+    expect(text(tester, field('01xxxxxxxxx')), '01000000000');
+    await tester.enterText(field('أدخل العنوان'), 'Corrected address');
+    await tester.ensureVisible(find.text('متابعة وتأكيد الطلب'));
+    await tester.tap(find.text('متابعة وتأكيد الطلب'));
+    await tester.pumpAndSettle();
+    final body = verify(() => create.call(captureAny())).captured.single as Map;
+    expect(body['receiverName'], 'Sender');
+    expect(body['receiverPhone'], '01000000000');
+    expect(body['receiverAddress'], 'Corrected address');
+    expect(storage.getCartRecipientAddress(), 'Corrected address');
+  });
+
+  testWidgets('dismissing the recipient sheet does not submit', (tester) async {
+    await storage.saveUserProfile(
+      userId: 1,
+      fullName: 'Sender',
+      phoneNumber: '01000000000',
+    );
+    await mount(tester, const ShopCartScreen());
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكمال بيانات الاستلام'), findsOneWidget);
+    await tester.tap(find.byTooltip('إغلاق'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكمال بيانات الاستلام'), findsNothing);
+    verifyNever(() => create.call(any()));
+  });
+
+  testWidgets('cart submit uses a refreshed profile address', (tester) async {
     await storage.saveUserProfile(
       userId: 1,
       fullName: 'Sender',
@@ -557,7 +611,6 @@ void main() {
     final pending = Completer<bool>();
     when(() => profile.refresh()).thenAnswer((_) => pending.future);
     await mount(tester, const ShopCartScreen());
-    expect(text(tester, field('أدخل العنوان')), '');
     await storage.saveUserProfile(
       userId: 1,
       fullName: 'Sender',
@@ -566,7 +619,12 @@ void main() {
     );
     pending.complete(true);
     await tester.pumpAndSettle();
-    expect(text(tester, field('أدخل العنوان')), 'Refreshed address');
+    await tester.ensureVisible(find.text('تأكيد الطلب'));
+    await tester.tap(find.text('تأكيد الطلب'));
+    await tester.pumpAndSettle();
+    expect(find.text('استكمال بيانات الاستلام'), findsNothing);
+    final body = verify(() => create.call(captureAny())).captured.single as Map;
+    expect(body['receiverAddress'], 'Refreshed address');
   });
 
   testWidgets(
@@ -1021,14 +1079,13 @@ void main() {
     });
   }
 
-  testWidgets(
-    'mounted old cart cannot save recipient data after session clear',
-    (tester) async {
-      await mount(tester, const ShopCartScreen());
-      await storage.clearSession();
-      await tester.enterText(field('أدخل العنوان'), 'Old account draft');
-      await tester.pump();
-      expect(storage.getCartRecipientAddress(), isNull);
-    },
-  );
+  testWidgets('mounted old cart cannot save notes after session clear', (
+    tester,
+  ) async {
+    await mount(tester, const ShopCartScreen());
+    await storage.clearSession();
+    await tester.enterText(field('أضف ملاحظة إن وجدت'), 'Old account notes');
+    await tester.pump();
+    expect(storage.getCartNotes(), isNull);
+  });
 }

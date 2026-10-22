@@ -29,6 +29,8 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientPhoneKey = 'shop_cart_recipient_phone';
   static const String _cartRecipientAddressKey = 'shop_cart_recipient_address';
   static const String _cartRecipientNotesKey = 'shop_cart_recipient_notes';
+  static const String _cartRecipientFallbackKey =
+      'shop_cart_recipient_fallback_v2';
   static const String _productCatalogPrefix = 'product_catalog_v1_';
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
@@ -142,13 +144,27 @@ class StorageService extends ChangeNotifier {
     await _prefs.setString(_cartRecipientPhoneKey, phone);
     await _prefs.setString(_cartRecipientAddressKey, address);
     await _prefs.setString(_cartRecipientNotesKey, notes);
+    await _prefs.setBool(_cartRecipientFallbackKey, true);
   }
 
-  String? getCartRecipientName() => _prefs.getString(_cartRecipientNameKey);
-  String? getCartRecipientPhone() => _prefs.getString(_cartRecipientPhoneKey);
-  String? getCartRecipientAddress() =>
-      _prefs.getString(_cartRecipientAddressKey);
+  bool get _hasCartRecipientFallback =>
+      _prefs.getBool(_cartRecipientFallbackKey) ?? false;
+  String? getCartRecipientName() => _hasCartRecipientFallback
+      ? _prefs.getString(_cartRecipientNameKey)
+      : null;
+  String? getCartRecipientPhone() => _hasCartRecipientFallback
+      ? _prefs.getString(_cartRecipientPhoneKey)
+      : null;
+  String? getCartRecipientAddress() => _hasCartRecipientFallback
+      ? _prefs.getString(_cartRecipientAddressKey)
+      : null;
   String? getCartRecipientNotes() => _prefs.getString(_cartRecipientNotesKey);
+
+  Future<void> saveCartNotes(String notes) async {
+    await _prefs.setString(_cartRecipientNotesKey, notes);
+  }
+
+  String? getCartNotes() => _prefs.getString(_cartRecipientNotesKey);
 
   Future<void> clearCartRecipientInfo() async {
     await Future.wait([
@@ -156,6 +172,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_cartRecipientPhoneKey),
       _prefs.remove(_cartRecipientAddressKey),
       _prefs.remove(_cartRecipientNotesKey),
+      _prefs.remove(_cartRecipientFallbackKey),
     ]);
   }
 
@@ -205,6 +222,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_cartRecipientPhoneKey),
       _prefs.remove(_cartRecipientAddressKey),
       _prefs.remove(_cartRecipientNotesKey),
+      _prefs.remove(_cartRecipientFallbackKey),
       _prefs.remove(_addressKey),
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),

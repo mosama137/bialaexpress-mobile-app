@@ -23,6 +23,7 @@ import '../../../customer_stores/presentation/cubit/shop_stores_state.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
 import '../shop_categories.dart';
+import '../widgets/shop_item_tile.dart';
 
 /// Opens the item-entry screen for an existing cart place, prefilled with
 /// what's already in it — used by both the category screen's cart preview
@@ -1106,7 +1107,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       ),
       child: Row(
         children: [
-          _circleAction(
+          ShopCircleAction(
             icon: Icons.add_rounded,
             tooltip: 'زيادة كمية المنتج',
             onPressed: () => _stepQuantity(1),
@@ -1151,46 +1152,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               ),
             ),
           ),
-          _circleAction(
+          ShopCircleAction(
             icon: Icons.remove_rounded,
             tooltip: 'تقليل كمية المنتج',
             onPressed: () => _stepQuantity(-1),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _circleAction({
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-    Color backgroundColor = AppColors.primaryLightTint,
-    Color foregroundColor = AppColors.primaryDark,
-  }) {
-    return SizedBox(
-      width: 48,
-      height: 48,
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        style: IconButton.styleFrom(
-          padding: EdgeInsets.zero,
-          minimumSize: const Size(48, 48),
-          maximumSize: const Size(48, 48),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: AppColors.transparent,
-          foregroundColor: foregroundColor,
-        ),
-        icon: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 16),
-        ),
       ),
     );
   }
@@ -1231,8 +1198,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           _buildGroupLabel('في السلة', existingItems.length),
           const SizedBox(height: 8),
           for (final entry in existingItems.indexed)
-            _buildItemCard(
+            ShopItemTile(
               item: entry.$2,
+              category: widget.category,
               onIncrement: () =>
                   _updateExistingItemQuantity(context, entry.$1, 1),
               onDecrement: () =>
@@ -1246,8 +1214,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           _buildGroupLabel('منتجات جديدة', _draftItems.length),
           const SizedBox(height: 8),
           for (final entry in _draftItems.indexed)
-            _buildItemCard(
+            ShopItemTile(
               item: entry.$2,
+              category: widget.category,
               onIncrement: () => _updateDraftItemQuantity(entry.$1, 1),
               onDecrement: () => _updateDraftItemQuantity(entry.$1, -1),
               onDelete: () => _removeDraftItem(entry.$1),
@@ -1374,112 +1343,6 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               ],
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildItemCard({
-    required ShopItem item,
-    required VoidCallback onIncrement,
-    required VoidCallback onDecrement,
-    required VoidCallback onDelete,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stacked =
-              constraints.maxWidth < 430 ||
-              MediaQuery.textScalerOf(context).scale(16) > 22;
-          final details = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.name,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${item.formattedQuantity} ${item.unit}',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          );
-          final thumbnail = ProductThumbnail(
-            imageUrl: item.imgUrl,
-            category: widget.category,
-          );
-          final remove = _circleAction(
-            icon: Icons.delete_outline_rounded,
-            tooltip: 'حذف المنتج',
-            onPressed: onDelete,
-            backgroundColor: AppColors.error.withValues(alpha: 0.08),
-            foregroundColor: AppColors.error,
-          );
-          final controls = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _circleAction(
-                icon: Icons.add_rounded,
-                tooltip: 'زيادة الكمية',
-                onPressed: onIncrement,
-              ),
-              const SizedBox(width: 4),
-              _circleAction(
-                icon: Icons.remove_rounded,
-                tooltip: 'تقليل الكمية',
-                onPressed: onDecrement,
-              ),
-            ],
-          );
-          if (stacked) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    remove,
-                    const SizedBox(width: 6),
-                    thumbnail,
-                    const SizedBox(width: 8),
-                    Expanded(child: details),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: controls,
-                ),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              remove,
-              const SizedBox(width: 6),
-              thumbnail,
-              const SizedBox(width: 8),
-              Expanded(child: details),
-              const SizedBox(width: 6),
-              controls,
-            ],
-          );
-        },
       ),
     );
   }

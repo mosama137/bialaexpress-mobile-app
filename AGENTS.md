@@ -95,6 +95,26 @@ regenerated. Targeted search/cache/history tests were added, but Flutter/Dart is
 unavailable on this host, so they have not been run; no build, publication or
 device E2E accompanied this source change.
 
+October 22 compact cart source: the `قائمة مشترياتي` item row is now the shared
+`ShopItemTile` (with `ShopCircleAction`) used by both item entry and the cart;
+cart stores render as compact pale-green cards with 30dp category chips, 13dp
+titles, 10.5dp counts and the same 40dp product thumbnails/32dp visual controls
+inside 48dp targets. The editable `بيانات الاستلام` card was removed: checkout
+prefers the saved profile name/phone/address in the request, then a locally
+corrected fallback saved by the compact sheet (legacy recipient drafts without
+the new fallback marker are ignored), and opens the sheet only when neither is
+valid. Sheet values are local to the cart and clear after a successful order.
+Notes remain
+persistent, the footer is 48dp high, and the cart tour is now two steps (review
+places, confirm). Shipping's own sender/recipient forms are unchanged. Targeted
+`flutter test` passed 57/57 for `test/address_autofill_test.dart` and
+`test/shop_test.dart`, plus 41/41 for the customer-profile and logout-regression
+files (98 targeted tests) with the temporary `/tmp/opencode/flutter-3.41.9-arm64`
+SDK (an empty temporary `.env` asset was needed as the build asset and removed
+afterward). With that asset present, `flutter analyze --no-pub` is clean; an
+unnecessary `!` in `product_thumbnail.dart` was removed. No app build or
+publication.
+
 Flutter 3.41.9 targeted checks passed: 43 in `test/captain_shipments_test.dart`,
 33 in `test/internal_shipping_test.dart`, 7 in the customer-history repository
 test file and 2 in the customer-detail Cubit test file, plus focused Dart analysis
