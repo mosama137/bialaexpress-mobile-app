@@ -667,50 +667,33 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
   List<Widget> _footerSummary({
     required PricingState pricingState,
     required double? resolvedDeliveryCost,
-    required double effectiveDeliveryCost,
   }) {
-    return [
-      ShippingSummaryRow(
-        label: 'نوع الشحنة',
-        value: _isReceiver ? 'جلب إلى عنواني' : 'إرسال شحنة',
-      ),
-      if (resolvedDeliveryCost != null)
-        ShippingSummaryRow(
-          label: _appliedPromoCode == null
-              ? 'سعر التوصيل'
-              : 'سعر التوصيل بعد الخصم',
-          value: '${effectiveDeliveryCost.toStringAsFixed(2)} ج.م',
-          emphasized: true,
-        )
-      else if (pricingState is PricingLoading ||
-          pricingState is PricingInitial)
-        const Text(
+    if (resolvedDeliveryCost != null) return const [];
+    if (pricingState is PricingLoading || pricingState is PricingInitial) {
+      return const [
+        Text(
           'جاري تحميل الأسعار...',
           style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-        )
-      else
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: () => context.read<PricingCubit>().load(force: true),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 40),
-              padding: EdgeInsets.zero,
-              foregroundColor: AppColors.error,
-              textStyle: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 11,
-              ),
+        ),
+      ];
+    }
+    return [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: () => context.read<PricingCubit>().load(force: true),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 40),
+            padding: EdgeInsets.zero,
+            foregroundColor: AppColors.error,
+            textStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
             ),
-            child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
           ),
+          child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
         ),
-      if (!_isReceiver)
-        ShippingSummaryRow(
-          label: 'سعر التحصيل',
-          value:
-              '${(double.tryParse(_collectedPriceController.text.trim()) ?? 0).toStringAsFixed(2)} ج.م',
-        ),
+      ),
     ];
   }
 
@@ -1440,7 +1423,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                 summary: _footerSummary(
                   pricingState: pricingState,
                   resolvedDeliveryCost: resolvedDeliveryCost,
-                  effectiveDeliveryCost: effectiveDeliveryCost,
                 ),
                 actionLabel: _step == 3 ? 'تأكيد الشحن' : 'التالي',
                 actionKey: _step == 3 ? _submitButtonKey : null,

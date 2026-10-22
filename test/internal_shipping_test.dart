@@ -1361,20 +1361,16 @@ void main() {
   );
 
   testWidgets(
-    'collection summary updates while editing without changing delivery fee',
+    'footer omits delivery and collection summaries while editing',
     (tester) async {
       await pumpForm(tester);
       await tapText(tester, 'إضافة شحنة');
       await enter(tester, 'مبلغ التحصيل', '12.30');
       await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
-      expect(
-        summaryRow('إجمالي التحصيل', '17.85 ج.م'),
-        findsOneWidget,
-      );
-      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsOneWidget);
-      await enter(tester, 'مبلغ التحصيل', '1.234');
-      expect(summaryRow('إجمالي التحصيل', '—'), findsOneWidget);
-      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsOneWidget);
+      expect(summaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
+      expect(summaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
+      expect(summaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
+      expect(find.text('نوع الشحنة'), findsNothing);
       expect(remote.creates, 0);
     },
   );

@@ -695,9 +695,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                       footer: ShippingWizardFooter(
                         summary: _footerSummary(
                           pricing: pricing,
-                          unitCents: unitCents,
                           total: total,
-                          collectionTotal: collectionTotal,
                         ),
                         actionLabel: _step == 3 ? 'تأكيد الشحن' : 'التالي',
                         actionKey: _step == 3 ? _submitKey : null,
@@ -1165,63 +1163,40 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
 
   List<Widget> _footerSummary({
     required PricingState pricing,
-    required int? unitCents,
     required int? total,
-    required int? collectionTotal,
   }) {
     return [
-      if (_step < 1)
-        ShippingSummaryRow(
-          label: 'نوع الشحنة',
-          value: _isReceiver ? 'جلب إلى عنواني' : 'إرسال شحنة',
-        ),
       if (!_isReceiver && _step < 2)
         ShippingSummaryRow(
           label: 'عدد الشحنات',
           value: '${_drafts.length}',
         ),
-      if (unitCents != null && _step >= 1)
-        ShippingSummaryRow(
-          label: 'سعر الشحنة',
-          value: '${centsMoney(unitCents)} ج.م',
-        ),
-      if (total != null && _step >= 1)
-        ShippingSummaryRow(
-          label: 'إجمالي التوصيل',
-          value: '${centsMoney(total)} ج.م',
-          emphasized: true,
-        )
-      else if (pricing is PricingLoading || pricing is PricingInitial)
-        const Text(
-          'جاري تحميل الأسعار...',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-        )
-      else if (_step >= 2)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            onPressed: _busy
-                ? null
-                : () => context.read<PricingCubit>().load(force: true),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 40),
-              padding: EdgeInsets.zero,
-              foregroundColor: AppColors.error,
-              textStyle: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 11,
+      if (total == null) ...[
+        if (pricing is PricingLoading || pricing is PricingInitial)
+          const Text(
+            'جاري تحميل الأسعار...',
+            style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+          )
+        else if (_step >= 2)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => context.read<PricingCubit>().load(force: true),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 40),
+                padding: EdgeInsets.zero,
+                foregroundColor: AppColors.error,
+                textStyle: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 11,
+                ),
               ),
+              child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
             ),
-            child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
           ),
-        ),
-      if (!_isReceiver && _step >= 1)
-        ShippingSummaryRow(
-          label: 'إجمالي التحصيل',
-          value: collectionTotal == null
-              ? '—'
-              : '${centsMoney(collectionTotal)} ج.م',
-        ),
+      ],
     ];
   }
 
