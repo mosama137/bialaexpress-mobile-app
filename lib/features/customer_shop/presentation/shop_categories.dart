@@ -48,10 +48,10 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'خضروات',
+    title: 'خضروات وفاكهة',
     apiCategory: 'VEGETABLES',
-    storePickerLabel: 'اختر محل الخضار',
-    subtitle: 'خضروات وفواكه طازجة',
+    storePickerLabel: 'اختر محل الخضروات والفاكهة',
+    subtitle: 'خضروات وفاكهة طازجة',
     itemLabel: 'اسم الصنف',
     itemHint: 'أدخل اسم الصنف',
     imageAsset: 'assets/images/vegetables.webp',
@@ -59,7 +59,7 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'مطعم',
+    title: 'مطاعم',
     apiCategory: 'RESTAURANT',
     storePickerLabel: 'اختر المطعم',
     subtitle: 'وجبات جاهزة',
@@ -70,15 +70,26 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'تسالي',
+    title: 'تسالي ومشروبات',
     apiCategory: 'NUTS',
-    storePickerLabel: 'اختر محل التسالي',
-    subtitle: 'لب ومكسرات وتسالي',
+    storePickerLabel: 'اختر محل التسالي والمشروبات',
+    subtitle: 'لب ومكسرات ومشروبات',
     itemLabel: 'اسم الصنف',
     itemHint: 'أدخل اسم الصنف',
     imageAsset: 'assets/images/nuts.webp',
     icon: null,
     svg: 'assets/images/peanut.svg',
+  ),
+  (
+    title: 'مخبوزات',
+    apiCategory: 'BAKERY',
+    storePickerLabel: 'اختر المخبز',
+    subtitle: 'خبز وحلويات طازجة',
+    itemLabel: 'اسم المنتج',
+    itemHint: 'أدخل اسم المنتج',
+    imageAsset: 'assets/images/bakery.webp',
+    icon: Icons.bakery_dining_outlined,
+    svg: null,
   ),
   (
     title: 'اخرى',
@@ -93,11 +104,24 @@ const List<ShopCategoryMeta> kShopCategories = [
   ),
 ];
 
+const _legacyShopCategoryKeys = {
+  'خضروات': 'VEGETABLES',
+  'مطعم': 'RESTAURANT',
+  'تسالي': 'NUTS',
+};
+
 /// Looks up the category matching a cart place's name — null for a custom
-/// "اخرى" place the user typed themselves, which has no fixed icon.
+/// "اخرى" place the user typed themselves, which has no fixed icon. Legacy
+/// titles remain readable for carts saved before the category rename.
 ShopCategoryMeta? shopCategoryMetaFor(String placeName) {
   for (final category in kShopCategories) {
     if (category.title == placeName) return category;
+  }
+  final legacyKey = _legacyShopCategoryKeys[placeName];
+  if (legacyKey != null) {
+    for (final category in kShopCategories) {
+      if (category.apiCategory == legacyKey) return category;
+    }
   }
   return null;
 }

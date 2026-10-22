@@ -76,7 +76,7 @@ found; layout fixes do not make them reachable:
 
 No separate pricing, support, pharmacy-image-picker, password-reset, captain
 registration/deletion, live-map or notification-detail screen was found. Pricing
-and support are embedded; all six shop categories share item entry.
+and support are embedded; all seven shop categories share item entry.
 
 ## Feature And State Checklist
 
@@ -94,7 +94,7 @@ where implemented; listing a state does not assert a completed device test.
 | Customer profile | `_buildInfoCard`, `_ProfileSkeleton`; long name/phone/address, both editors, support, logout spinner, customer deletion/error, tour |
 | Shipping selection/external | Selection cards; route/pickup/dropoff/type dropdowns; sender/receiver name/phone/address; notes, promo/apply/clear, optional collection; validation, pricing/retry, footer/submit, coverage, tour |
 | Internal shipping | Shared sender name/phone/pickup; 1..6 removable child forms with recipient name/phone/address/notes/collection; add-limit feedback; catalog loading/error/disabled/no-fleet/vehicle dropdown; promo; totals/validation/submit; confirmation |
-| Shop category/items | Six category cards from `F/customer_shop/presentation/shop_categories.dart`; new/existing/custom-place modes; place/product/quantity/unit fields; draft/existing item cards, increment/decrement/delete; add-to-cart confirmation, footer, tours |
+| Shop category/items | Seven category cards from `F/customer_shop/presentation/shop_categories.dart`; new/existing/custom-place modes; place/product/quantity/unit fields; draft/existing item cards, increment/decrement/delete; add-to-cart confirmation, footer, tours |
 | Cart | Empty/non-empty/multi-place; edit/remove place/item, quantity controls; recipient name/phone/address, note, promo, fee/discount; validation/submit/coverage/tour |
 | Captain dashboard | Availability checking/updating/offline/failed/confirmed; unavailable/no-offer/error messages; offer accept/reject/busy; active shopping/legacy shipping/numbered shipments; refresh, delivery/call/details actions |
 | Captain detail | Missing order; restricted offer versus accepted details; shopping collection checklist, collection pending/busy/done/error; shipping route/contact/info cards; accept/reject/on-the-way/delivery; numbered child controls/progress |

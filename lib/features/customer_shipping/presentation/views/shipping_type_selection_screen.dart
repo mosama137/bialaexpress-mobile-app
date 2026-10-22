@@ -76,23 +76,23 @@ class _ShippingTypeSelectionScreenState
                       'عايز تعمل إيه النهارده؟',
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 26,
-                        height: 1.3,
+                        fontSize: 22,
+                        height: 1.25,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 6),
                     const Text(
                       'اختار الخدمة المناسبة ليك وهنكمل معاك خطوة بخطوة',
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 15,
-                        height: 1.5,
+                        fontSize: 13,
+                        height: 1.4,
                         color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     KeyedSubtree(
                       key: _roleKey,
                       child: IntrinsicHeight(
@@ -101,17 +101,17 @@ class _ShippingTypeSelectionScreenState
                           children: [
                             Expanded(
                               child: _RoleCard(
-                                icon: Icons.outbox_outlined,
+                                image: 'assets/images/shipping-send.webp',
                                 title: 'عندي شحنة',
                                 subtitle: 'ابعت شحنة لعميل أو لشخص تاني',
                                 onTap: () =>
                                     _selectRole(ShippingPartyRole.sender),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: _RoleCard(
-                                icon: Icons.move_to_inbox_outlined,
+                                image: 'assets/images/shipping-receive.webp',
                                 title: 'عايز أستلم حاجة',
                                 subtitle:
                                     'هنجيبها من المكان اللي تختاره ونوصلها لك',
@@ -137,13 +137,13 @@ class _ShippingTypeSelectionScreenState
 
 class _RoleCard extends StatelessWidget {
   const _RoleCard({
-    required this.icon,
+    required this.image,
     required this.title,
     required this.subtitle,
     required this.onTap,
   });
 
-  final IconData icon;
+  final String image;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -159,53 +159,52 @@ class _RoleCard extends StatelessWidget {
         color: AppColors.white,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppColors.border),
         ),
         child: InkWell(
           onTap: onTap,
           splashColor: AppColors.primaryGlow,
           highlightColor: AppColors.primaryFaintTint,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 190),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryFaintTint,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Icon(icon, size: 32, color: AppColors.primaryDark),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 88,
+                child: Ink.image(image: AssetImage(image), fit: BoxFit.cover),
+              ),
+              Container(
+                constraints: const BoxConstraints(minHeight: 86),
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        height: 1.3,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11.5,
+                        height: 1.45,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 17,
-                    height: 1.35,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12.5,
-                    height: 1.5,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -541,7 +541,7 @@ void main() {
         ),
       ]);
 
-      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضروات': 1});
+      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضروات وفاكهة': 1});
     });
   });
 
@@ -1028,7 +1028,7 @@ void main() {
       shop.addOrMergePlace('سوبرماركت', const [
         ShopItem(name: 'أرز', quantity: 1),
       ]);
-      shop.addOrMergePlace('خضروات', const [
+      shop.addOrMergePlace('خضروات وفاكهة', const [
         ShopItem(name: 'جزر', quantity: 1),
       ]);
       final router = GoRouter(
@@ -1079,12 +1079,12 @@ void main() {
     testWidgets(
       'a category without store names still reopens its existing place',
       (tester) async {
-        // The picker fixture only has SUPERMARKET stores, so خضروات falls
+        // The picker fixture only has SUPERMARKET stores, so vegetables fall
         // back to the legacy reopen path.
-        final extra = await tapCategory(tester, 'خضروات');
+        final extra = await tapCategory(tester, 'خضروات وفاكهة');
         expect(extra, isA<ShopItemEntryArgs>());
         final args = extra! as ShopItemEntryArgs;
-        expect(args.category, 'خضروات');
+        expect(args.category, 'خضروات وفاكهة');
         expect(args.existingItems, isNotNull);
         expect(args.existingItems!.single.name, 'جزر');
       },

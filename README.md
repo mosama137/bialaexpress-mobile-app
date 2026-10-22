@@ -18,13 +18,13 @@ automated tests, and explicit native-build/device-verification limits.
 The October 6 customer UI uses four retained tabs: shopping (the default home),
 shipping, history and account. Shopping categories are image cards, two columns
 on phones with additional columns on wider layouts. Recent orders remain below
-them under `طلباتك الأخيرة`. Shipping has side-by-side inside/outside Biala cards.
+them under `طلباتك الأخيرة`. Shipping starts with illustrated send/receive service cards, then side-by-side inside/outside Biala cards.
 Both landing tabs share one ads Cubit and the same header/carousel placement;
 item entry, cart and shipment forms remain full-screen routes. `/customer/shop`
 redirects to `/customer/home`, preserving existing item-entry return paths.
 
-The eight original [WebP illustrations](assets/images/README.md) total 50,492
-bytes. The roastery category depicts peanuts and sunflower seeds, not frying.
+The eleven original [WebP illustrations](assets/images/README.md) total 61,416
+bytes. The roastery category depicts peanuts and sunflower seeds, not frying; the bakery card shows breads rather than cakes.
 No API contract, pricing, captain flow or dependency change is required. Source
 changes and mocked widget checks do not establish an installed mobile release.
 

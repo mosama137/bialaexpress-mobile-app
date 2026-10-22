@@ -23,24 +23,24 @@ class ShopCategoryGrid extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const spacing = 12.0;
+          const spacing = 10.0;
           // Keep two columns on small phones; only add columns when cards
-          // can be at least 180 logical pixels wide.
-          final columns = ((constraints.maxWidth + spacing) / (180 + spacing))
+          // can be at least 170 logical pixels wide.
+          final columns = ((constraints.maxWidth + spacing) / (170 + spacing))
               .floor()
               .clamp(2, 4);
           final itemWidth =
               (constraints.maxWidth - spacing * (columns - 1)) / columns;
           final titleStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
             fontFamily: 'Cairo',
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.bold,
             color: AppColors.primaryDark,
           );
           final subtitleStyle = Theme.of(context).textTheme.bodyMedium!
               .copyWith(
                 fontFamily: 'Cairo',
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: MediaQuery.boldTextOf(context)
                     ? FontWeight.bold
                     : null,
@@ -57,7 +57,7 @@ class ShopCategoryGrid extends StatelessWidget {
           for (final category in kShopCategories) {
             measure.text = TextSpan(text: category.title, style: titleStyle);
             measure.layout(
-              maxWidth: (itemWidth - 24).clamp(0, double.infinity),
+              maxWidth: (itemWidth - 20).clamp(0, double.infinity),
             );
             var height = measure.height;
             if (category.subtitle.isNotEmpty) {
@@ -66,15 +66,15 @@ class ShopCategoryGrid extends StatelessWidget {
                 style: subtitleStyle,
               );
               measure.layout(
-                maxWidth: (itemWidth - 24).clamp(0, double.infinity),
+                maxWidth: (itemWidth - 20).clamp(0, double.infinity),
               );
-              height += 4 + measure.height;
+              height += 3 + measure.height;
             }
             if (height > textHeight) textHeight = height;
           }
           measure.dispose();
           final itemHeight =
-              itemWidth / (3 / 2) + 24 + textHeight.ceilToDouble();
+              itemWidth / (3 / 2) + 20 + textHeight.ceilToDouble();
 
           return Wrap(
             spacing: spacing,
@@ -150,7 +150,7 @@ class ShopCategoryGrid extends StatelessWidget {
           color: AppColors.white,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             side: const BorderSide(color: AppColors.inactive),
           ),
           child: Stack(
@@ -169,13 +169,13 @@ class ShopCategoryGrid extends StatelessWidget {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(category.title, style: titleStyle),
                         if (category.subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(category.subtitle, style: subtitleStyle),
                         ],
                       ],
@@ -185,15 +185,15 @@ class ShopCategoryGrid extends StatelessWidget {
               ),
               if (itemCount > 0)
                 Positioned(
-                  top: 8,
-                  left: 8,
+                  top: 6,
+                  left: 6,
                   child: Semantics(
                     label: '$itemCount عناصر في السلة',
                     child: ExcludeSemantics(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 7,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
@@ -212,7 +212,7 @@ class ShopCategoryGrid extends StatelessWidget {
                           children: [
                             const Icon(
                               Icons.shopping_bag_outlined,
-                              size: 14,
+                              size: 13,
                               color: AppColors.primaryDeep,
                             ),
                             const SizedBox(width: 4),
@@ -220,7 +220,7 @@ class ShopCategoryGrid extends StatelessWidget {
                               '$itemCount',
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
-                                fontSize: 12,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.primaryDeep,
                               ),

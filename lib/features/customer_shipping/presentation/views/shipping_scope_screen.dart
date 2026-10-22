@@ -79,7 +79,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
           'مكان الشحنة',
           style: TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 18,
+            fontSize: 17,
             fontWeight: FontWeight.bold,
             color: AppColors.textPrimary,
           ),
@@ -101,7 +101,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                 'اختار نوع الشحن',
                 style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.bold,
                   color: AppColors.textPrimary,
                 ),
@@ -134,7 +134,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                     return Column(
                       children: [
                         cards[0],
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         cards[1],
                       ],
                     );
@@ -143,7 +143,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: cards[0]),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(child: cards[1]),
                     ],
                   );
@@ -190,7 +190,7 @@ class _ScopeCard extends StatelessWidget {
         color: AppColors.white,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(
             color: selected ? AppColors.primaryDark : AppColors.inactive,
             width: selected ? 1.5 : 1,
@@ -198,7 +198,7 @@ class _ScopeCard extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -207,7 +207,7 @@ class _ScopeCard extends StatelessWidget {
                 child: Ink.image(image: AssetImage(image), fit: BoxFit.cover),
               ),
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -215,7 +215,7 @@ class _ScopeCard extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: AppColors.primaryDark,
                       ),
@@ -225,7 +225,7 @@ class _ScopeCard extends StatelessWidget {
                       subtitle,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 12,
+                        fontSize: 11.5,
                         color: AppColors.textSecondary,
                       ),
                     ),

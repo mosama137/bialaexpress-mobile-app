@@ -144,7 +144,7 @@ void main() {
       final size = tester.getSize(images.at(i));
       expect(size.width / size.height, closeTo(1.5, 0.01));
     }
-    for (var i = 0; i < kShopCategories.length; i += 2) {
+    for (var i = 0; i + 1 < kShopCategories.length; i += 2) {
       final right = tester.getRect(images.at(i));
       final left = tester.getRect(images.at(i + 1));
       expect(right.top, closeTo(left.top, 0.01));
@@ -154,8 +154,8 @@ void main() {
       }
     }
     final recent = find.text('طلباتك الأخيرة');
-    expect(find.text('تسالي'), findsOneWidget);
-    expect(find.text('لب ومكسرات وتسالي'), findsOneWidget);
+    expect(find.text('تسالي ومشروبات'), findsOneWidget);
+    expect(find.text('لب ومكسرات ومشروبات'), findsOneWidget);
     expect(find.text('مقلة'), findsNothing);
     expect(find.text('مأكولات مقلية'), findsNothing);
     expect(
