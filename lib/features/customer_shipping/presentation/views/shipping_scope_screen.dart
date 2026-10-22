@@ -50,7 +50,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
         if (!_isReceiver)
           AppTourStep(
             targetKey: _storeKey,
-            title: 'أنا متجر',
+            title: 'عندك متجر؟',
             description: 'فعّلها لو عندك شحنات كتير وعايز تحفظ المستلمين.',
           ),
       ],
@@ -289,7 +289,7 @@ class _StoreModeTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'أنا متجر',
+                  'عندك متجر؟',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 13,
