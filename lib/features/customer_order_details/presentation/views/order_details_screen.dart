@@ -200,6 +200,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                       ..._buildShoppingDetails(
                         order.details as ShoppingOrderDetails,
                         order.date,
+                        order.totalPrice,
                       )
                     else if (order.details is ShippingOrderDetails)
                       ..._buildShippingDetails(
@@ -435,7 +436,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
     ];
   }
 
-  List<Widget> _buildShoppingDetails(ShoppingOrderDetails d, String date) {
+  List<Widget> _buildShoppingDetails(
+    ShoppingOrderDetails d,
+    String date,
+    double deliveryCost,
+  ) {
     final receiverRows = <_InfoRowData>[
       (label: 'الاسم', value: d.receiverName, phone: null),
       (label: 'رقم الهاتف', value: d.receiverPhone, phone: d.receiverPhone),
@@ -525,11 +530,122 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                       ],
                     ),
                   ),
+                if (place.paidAmount != null &&
+                    place.paidAmount!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      'المدفوع: ${_formatPaidAmount(place.paidAmount!)} ج.م',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
         ),
+      _buildShoppingTotalsCard(d, deliveryCost),
     ];
+  }
+
+  String _formatPaidAmount(String value) {
+    try {
+      return centsMoney(moneyCents(value));
+    } on FormatException {
+      return value;
+    }
+  }
+
+  Widget _buildShoppingTotalsCard(
+    ShoppingOrderDetails details,
+    double deliveryCost,
+  ) {
+    final paid = details.paidTotalCents;
+    int delivery;
+    int? total;
+    try {
+      delivery = moneyCents(deliveryCost.toStringAsFixed(2));
+      total = paid == null ? null : paid + delivery;
+    } on FormatException {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.primaryLightTint,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'ملخص المشتريات',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _totalsRow(
+            'قيمة المشتريات',
+            paid == null ? 'غير مسجل' : '${centsMoney(paid)} ج.م',
+          ),
+          _totalsRow('تكلفة التوصيل', '${centsMoney(delivery)} ج.م'),
+          const Divider(height: 20),
+          _totalsRow(
+            'الإجمالي شامل التوصيل',
+            total == null ? 'غير متاح' : '${centsMoney(total)} ج.م',
+            emphasize: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalsRow(String label, String value, {bool emphasize = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 16,
+        runSpacing: 6,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: emphasize ? 14 : 13,
+              fontWeight: emphasize ? FontWeight.bold : FontWeight.normal,
+              color: emphasize
+                  ? AppColors.textPrimary
+                  : AppColors.textSecondary,
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: emphasize ? 16 : 13,
+              fontWeight: FontWeight.bold,
+              color: emphasize
+                  ? AppColors.primaryDark
+                  : AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildShopStatusChip(String status) {

@@ -130,6 +130,21 @@ class ShoppingOrderDetails extends Equatable {
     this.captainPhone,
   });
 
+  int? get paidTotalCents {
+    if (places.isEmpty) return null;
+    var total = 0;
+    for (final place in places) {
+      final amount = place.paidAmount;
+      if (amount == null || amount.trim().isEmpty) return null;
+      try {
+        total += moneyCents(amount.trim());
+      } on FormatException {
+        return null;
+      }
+    }
+    return total;
+  }
+
   Map<String, dynamic> toJson() => {
     'receiverName': receiverName,
     'receiverPhone': receiverPhone,

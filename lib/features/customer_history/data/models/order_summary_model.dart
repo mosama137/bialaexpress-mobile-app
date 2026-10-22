@@ -13,6 +13,7 @@ List<ShopPlace> _parseShops(dynamic rawShops) {
     return ShopPlace(
       name: shop['shopName'] as String? ?? '',
       status: shop['status'] as String?,
+      paidAmount: shop['paidAmount']?.toString(),
       items: rawItems is List
           ? rawItems.whereType<Map<String, dynamic>>().map((item) {
               return ShopItem(

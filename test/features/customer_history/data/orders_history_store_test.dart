@@ -20,6 +20,7 @@ void main() {
         places: [
           ShopPlace(
             name: 'سوبرماركت',
+            paidAmount: '125.50',
             items: [
               ShopItem(
                 name: 'أرز',
@@ -40,6 +41,8 @@ void main() {
     final details = restored.details as ShoppingOrderDetails;
     expect(details.receiverName, 'أحمد');
     expect(details.places.single.name, 'سوبرماركت');
+    expect(details.places.single.paidAmount, '125.50');
+    expect(details.paidTotalCents, 12550);
     expect(details.places.single.items.single.name, 'أرز');
     expect(
       details.places.single.items.single.imgUrl,
