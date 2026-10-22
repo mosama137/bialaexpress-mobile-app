@@ -49,10 +49,8 @@ class AppDialog {
             style: ElevatedButton.styleFrom(
               backgroundColor: isDestructive
                   ? AppColors.error
-                  : AppColors.primary,
-              foregroundColor: isDestructive
-                  ? AppColors.white
-                  : AppColors.primaryDeep,
+                  : AppColors.primaryDark,
+              foregroundColor: AppColors.white,
               elevation: 0,
               minimumSize: const Size(64, 52),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

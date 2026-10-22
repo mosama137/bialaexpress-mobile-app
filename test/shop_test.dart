@@ -858,6 +858,10 @@ void main() {
       await tester.tap(addToCartButton);
       await tester.pumpAndSettle();
       expect(find.text('تم إضافة المنتجات إلى السلة'), findsOneWidget);
+      final goToCart = find.widgetWithText(ElevatedButton, 'اذهب للسلة');
+      final goToCartStyle = tester.widget<ElevatedButton>(goToCart).style!;
+      expect(goToCartStyle.backgroundColor!.resolve({}), AppColors.primaryDark);
+      expect(goToCartStyle.foregroundColor!.resolve({}), AppColors.white);
       expect(shop.state.cart.single.name, 'بنده');
       expect(shop.state.cart.single.category, 'سوبرماركت');
       await tester.pumpWidget(const SizedBox.shrink());
