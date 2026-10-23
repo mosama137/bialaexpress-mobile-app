@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_endpoints.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/services/app_rating_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -16,7 +18,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/customer_service_card.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
 import '../../../../core/widgets/shimmer.dart';
-import '../../../../core/network/result.dart';
+import '../../../../core/widgets/webview_screen.dart';
 import '../cubit/profile_cubit.dart';
 import '../cubit/profile_state.dart';
 
@@ -34,7 +36,6 @@ class _ProfileScreenState extends State<ProfileScreen>
   // GlobalKey" the moment two instances are briefly alive at once (a route
   // transition, or this screen pushed twice) — each instance now owns its
   // own keys.
-  final _editNameButtonKey = GlobalKey();
   final _customerServiceCardKey = GlobalKey();
   final _ratingTileKey = GlobalKey();
 
@@ -104,11 +105,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                         tourId: 'profile_screen_tour',
                         steps: () => [
                           AppTourStep(
-                            targetKey: _editNameButtonKey,
-                            title: 'تعديل الاسم',
-                            description: 'اضغط هنا لو عايز تغيّر اسمك.',
-                          ),
-                          AppTourStep(
                             targetKey: _customerServiceCardKey,
                             title: 'خدمة العملاء',
                             description:
@@ -140,9 +136,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                           AccountHeader(
                             name: profile.name,
                             phone: profile.phone,
-                            editButtonKey: _editNameButtonKey,
-                            onEditName: () =>
-                                _showEditNameDialog(context, profile.name),
                           ),
                           const SizedBox(height: 22),
                           AccountSection(
@@ -203,9 +196,16 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     ),
                                   ),
                                   AccountTile(
-                                    icon: Icons.help_outline_rounded,
-                                    title: 'إعادة الجولة التعريفية',
-                                    onTap: replayTour,
+                                    icon: Icons.privacy_tip_outlined,
+                                    title: 'سياسة الخصوصية',
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => const WebViewScreen(
+                                          url: ApiConfig.privacyPolicyUrl,
+                                          title: 'سياسة الخصوصية',
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -215,8 +215,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                           AccountSection(
                             title: 'الحساب',
                             children: [
-                              _buildLogoutButton(context),
                               _buildDeleteButton(context),
+                              _buildLogoutButton(context),
                             ],
                           ),
                         ],

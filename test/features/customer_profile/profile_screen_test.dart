@@ -204,9 +204,9 @@ void main() {
         textScale: 2,
         keyboardInset: 260,
       );
-      await tester.ensureVisible(find.byTooltip('تعديل الاسم'));
+      await tester.ensureVisible(find.byIcon(Icons.person_outline_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تعديل الاسم'));
+      await tester.tap(find.byIcon(Icons.person_outline_rounded));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -216,6 +216,17 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('profile links the privacy policy and drops the tour row', (
+    tester,
+  ) async {
+    await showProfile(tester);
+
+    expect(find.text('سياسة الخصوصية'), findsOneWidget);
+    expect(find.text('إعادة الجولة التعريفية'), findsNothing);
+    expect(find.byTooltip('تعديل الاسم'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('finishing logout after the profile is disposed is safe', (
     tester,

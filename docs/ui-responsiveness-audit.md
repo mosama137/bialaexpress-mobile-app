@@ -161,7 +161,7 @@ All nine tour IDs are **S**:
 | --- | --- |
 | `home_screen_tour` | Shipping/shopping actions |
 | `history_screen_tour` | Filters/order details |
-| `profile_screen_tour` | Support/edit name |
+| `profile_screen_tour` | Support/rating |
 | `order_details_screen_tour` | Status/conditional call |
 | `shipping_type_screen_tour` | Internal/external choices |
 | `shipping_request_screen_tour` | Route/pickup/dropoff/sender/receiver/shipment/confirm |

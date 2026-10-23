@@ -249,9 +249,15 @@ store configuration, API/backend change or new dependency.
   separate stream from `onOrderCreated`; the home/history reload listeners stay
   on the latter so persisted remote observations can re-arm the prompt without
   a refresh loop.
-- The customer tour `profile_screen_tour` now has three steps and keys for the
-  header name editor, customer-service card and rating row. Keep these in sync
-  with any later layout change.
+- The customer tour `profile_screen_tour` now has two steps and keys for the
+  customer-service card and rating row. The header no longer carries a name
+  editor; names and addresses stay editable from the `بياناتي` rows. Replay is
+  available from the tour help button beside the cart, not from the profile
+  screen. Keep these in sync with any later layout change.
+- The customer profile support card now ends with a `سياسة الخصوصية` row that
+  opens `ApiConfig.privacyPolicyUrl` in `WebViewScreen` (same link as
+  registration). The account section shows `حذف الحساب` before the unchanged
+  `تسجيل الخروج` button.
 - Dialog behavior (`lib/core/widgets/app_rating_dialog.dart`): 4–5 stars open the
   platform store listing (`market://` with a Play fallback, or the App Store);
   1–3 stars offer customer support on the customer side and a thank-you only on

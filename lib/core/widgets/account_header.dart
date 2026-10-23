@@ -8,14 +8,10 @@ class AccountHeader extends StatelessWidget {
     super.key,
     required this.name,
     required this.phone,
-    required this.onEditName,
-    this.editButtonKey,
   });
 
   final String name;
   final String phone;
-  final VoidCallback onEditName;
-  final Key? editButtonKey;
 
   String get _initial {
     final trimmed = name.trim();
@@ -26,7 +22,7 @@ class AccountHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 16, 10, 16),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: AlignmentDirectional.topStart,
@@ -91,20 +87,6 @@ class AccountHeader extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: IconButton(
-              key: editButtonKey,
-              tooltip: 'تعديل الاسم',
-              onPressed: onEditName,
-              icon: const Icon(
-                Icons.edit_outlined,
-                color: AppColors.primaryDark,
-                size: 20,
-              ),
             ),
           ),
         ],

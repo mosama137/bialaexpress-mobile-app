@@ -165,9 +165,9 @@ void main() {
       textScale: 2,
       keyboardInset: 260,
     );
-    await tester.ensureVisible(find.byTooltip('تعديل الاسم'));
+    await tester.ensureVisible(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('تعديل الاسم'));
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(tester.takeException(), isNull);

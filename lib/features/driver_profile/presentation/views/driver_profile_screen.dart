@@ -84,8 +84,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                           AccountHeader(
                             name: profile.name,
                             phone: profile.phone,
-                            onEditName: () =>
-                                _showEditNameDialog(context, profile.name),
                           ),
                           const SizedBox(height: 22),
                           AccountSection(
