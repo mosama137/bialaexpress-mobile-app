@@ -224,3 +224,46 @@ review findings. The older review date and verification limitations remain histo
 - Timing references: `../../src/modules/auth/services/otp.service.ts:11` defines five-minute expiry, two-minute cooldown and five attempts; lines 88, 128, 144 and 180 implement resend invalidation, exhaustion, proof expiry and consumption. `../../src/config/env.ts:18`, `../../src/utils/jwt.ts:12` and `../../src/modules/auth/controllers/refresh.controller.ts:60` define refresh defaults and new token issuance. Local `lib/features/auth/presentation/cubit/auth_cubit.dart:160` starts the resend cooldown; `lib/core/network/api_client.dart:119` and `:324` implement on-demand refresh and token persistence.
 - Setup/CI references: `lib/core/network/api_client.dart:44`, `lib/core/network/api_endpoints.dart:6`, `lib/core/widgets/update_required_screen.dart:11`, `.github/workflows/release-android.yml:115` and `.github/workflows/release-ios.yml:202`. Artifact uploads are active, but source configuration does not establish artifact availability or store acceptance.
 - Verification was limited to source/document consistency, local Git metadata and `git diff --check`. No secrets/environment values, tests, installs, analyzer/codegen/builds, services, production flows, commits, pushes or release actions were involved.
+
+## Focused Handoff: 2026-10-23
+
+Source-only account-page refresh and app-rating prompt; no build, publication,
+store configuration, API/backend change or new dependency.
+
+- Shared UI is in `lib/core/widgets/account_header.dart`,
+  `account_section.dart` (`AccountSection`/`AccountCard`/`AccountTile`) and
+  `account_skeleton.dart`. Both profile views use the same header and `بياناتي`
+  grouping. The customer keeps service, rating, tour-replay, logout and deletion;
+  the captain has rating and logout only (no customer-service card, no tour).
+- `lib/core/services/app_rating_service.dart` stores first-launch time, unique
+  completed order IDs, last-prompt time and rated/opted-out flags in
+  `SharedPreferences`. Eligibility is three completed orders + seven days from
+  first launch, at most once per 90 days, and only after the prompt is shown.
+- `lib/core/widgets/rating_prompt_host.dart` is mounted in `lib/app.dart`. It
+  records completed IDs from `OrdersHistoryStore` and the captain session,
+  prompts only on `/customer/home` or `/driver/home` after three seconds, once
+  per app session, and skips while the captain has an active order. The manual
+  account row bypasses those presentation conditions. Because the host sits in
+  `MaterialApp.builder` above the navigator, it shows the dialog through the
+  router's root-navigator context. `OrdersHistoryStore.onOrdersObserved` is a
+  separate stream from `onOrderCreated`; the home/history reload listeners stay
+  on the latter so persisted remote observations can re-arm the prompt without
+  a refresh loop.
+- The customer tour `profile_screen_tour` now has three steps and keys for the
+  header name editor, customer-service card and rating row. Keep these in sync
+  with any later layout change.
+- Dialog behavior (`lib/core/widgets/app_rating_dialog.dart`): 4–5 stars open the
+  platform store listing (`market://` with a Play fallback, or the App Store);
+  1–3 stars offer customer support on the customer side and a thank-you only on
+  the captain side; `لاحقاً` postpones and `لا تسألني تاني` disables the prompt.
+  The custom filtered prompt carries store-policy risk; it is not equivalent to
+  the operating system's in-app review API.
+- Verification: focused `flutter analyze --no-pub` reported only the two
+  pre-existing `driver_session_cubit_test.dart` argument-count errors for
+  `ConfirmShopCollectedUseCase.call` (unrelated to this task). Targeted tests
+  passed: customer profile 6/6, captain profile 5/5, rating service 5/5, rating
+  dialog 4/4, rating host 1/1, App/widget compatibility 26/26 and the four
+  profile cases in `captain_ui_test.dart`, using `--no-pub --no-test-assets`.
+  The three dashboard groups in that file fail identically against `HEAD`'s test
+  snapshot and the unchanged dashboard source, so they are pre-existing and
+  unrelated. No full suite, native build, device E2E or publication ran.

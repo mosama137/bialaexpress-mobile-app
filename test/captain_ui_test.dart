@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/connectivity_cubit.dart';
 import 'package:tawseel/core/services/notification_store.dart';
+import 'package:tawseel/core/services/app_rating_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/theme/app_theme.dart';
 import 'package:tawseel/core/widgets/app_content.dart';
@@ -102,6 +103,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final repository = _Repository();
     getIt.registerSingleton<CollectedShopsStore>(CollectedShopsStore(prefs));
+    getIt.registerSingleton<AppRatingService>(AppRatingService(prefs));
     getIt.registerSingleton<ConfirmShopCollectedUseCase>(
       ConfirmShopCollectedUseCase(repository),
     );
@@ -381,7 +383,7 @@ void main() {
       when(() => profile.logout()).thenAnswer((_) => logout.future);
       await pump(tester, shell(const DriverProfileScreen()), size);
       expect(
-        tester.widget<Text>(find.text('01000000000')).textDirection,
+        tester.widget<Text>(find.text('01000000000').first).textDirection,
         TextDirection.ltr,
       );
       await reachable(tester, find.text('تسجيل الخروج'));
@@ -493,7 +495,7 @@ void main() {
           keyboard: 220,
         );
         final edit = address
-            ? find.text('العنوان: عنوان تجريبي')
+            ? find.text('عنوان تجريبي')
             : find.byTooltip('تعديل الاسم');
         await reachable(tester, edit);
         await tester.tap(edit);

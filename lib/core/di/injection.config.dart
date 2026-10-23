@@ -126,6 +126,7 @@ import '../../features/driver_profile/presentation/cubit/driver_profile_cubit.da
 import '../cache/cache_store.dart' as _i457;
 import '../network/api_client.dart' as _i557;
 import '../network/connectivity_cubit.dart' as _i838;
+import '../services/app_rating_service.dart' as _i406;
 import '../services/app_tour_service.dart' as _i821;
 import '../services/coverage_controller.dart' as _i806;
 import '../services/fcm_service.dart' as _i928;
@@ -159,6 +160,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.lazySingleton<_i457.CacheStore>(
       () => _i457.CacheStore(gh<_i460.SharedPreferences>()),
+    );
+    gh.lazySingleton<_i406.AppRatingService>(
+      () => _i406.AppRatingService(gh<_i460.SharedPreferences>()),
     );
     gh.lazySingleton<_i821.AppTourService>(
       () => _i821.AppTourService(gh<_i460.SharedPreferences>()),

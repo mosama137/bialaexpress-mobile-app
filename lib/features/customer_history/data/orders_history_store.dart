@@ -13,6 +13,7 @@ class OrdersHistoryStore {
   final SharedPreferences _prefs;
   final Map<int, HistoryOrder> _detailById;
   final _controller = StreamController<void>.broadcast();
+  final _observedController = StreamController<void>.broadcast();
   Future<void>? _pendingWrite;
 
   static const _prefsKey = 'orders_history_detail';
@@ -82,6 +83,7 @@ class OrdersHistoryStore {
     }
     // Do not emit onOrderCreated: these observations are already a refresh.
     await _persist(isCurrentSession: isCurrentSession);
+    _observedController.add(null);
   }
 
   /// Fires whenever a new order's detail is cached, or any order's status
@@ -89,6 +91,11 @@ class OrdersHistoryStore {
   /// inside a `StatefulShellRoute` branch Flutter never disposes) know to
   /// reload the list even while their tab isn't the active branch.
   Stream<void> get onOrderCreated => _controller.stream;
+
+  /// Fires after remote observations are persisted. Kept separate from
+  /// [onOrderCreated] because the screens listening to that stream trigger the
+  /// refresh that produced these observations, so emitting there would loop.
+  Stream<void> get onOrdersObserved => _observedController.stream;
 
   /// Rebuilds [remote] with locally cached product images/category tags.
   /// The API does not return images, so callers that render a fresh response
@@ -150,6 +157,10 @@ class OrdersHistoryStore {
   }
 
   HistoryOrder? detailFor(int orderId) => _detailById[orderId];
+
+  /// Every locally persisted/observed order. Used by install-level signals
+  /// (e.g. the rating prompt) that only need aggregate status counts.
+  Iterable<HistoryOrder> get orders => _detailById.values;
 
   /// Call after any action that changes an order's status server-side
   /// (e.g. cancel) so every listening screen re-fetches, not just the one

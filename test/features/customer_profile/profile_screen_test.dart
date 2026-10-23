@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/api_endpoints.dart';
+import 'package:tawseel/core/services/app_rating_service.dart';
 import 'package:tawseel/core/services/app_tour_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/services/user_profile_service.dart';
@@ -82,6 +83,7 @@ void main() {
     when(() => profile.refresh()).thenAnswer((_) async => false);
     getIt.registerSingleton<ApiClient>(api);
     getIt.registerSingleton<StorageService>(storage);
+    getIt.registerSingleton<AppRatingService>(AppRatingService(prefs));
     getIt.registerSingleton<AppTourService>(tours);
     cubit = ProfileCubit(storage, api, _DeleteAccount(), profile);
     await cubit.loadProfile();
@@ -173,7 +175,7 @@ void main() {
       await tester.pump();
 
       expect(cubit.state, isA<ProfileLoaded>());
-      expect(find.text('Customer fixture'), findsOneWidget);
+      expect(find.text('Customer fixture'), findsWidgets);
       expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
       expect(
         find.descendant(of: button, matching: find.byType(AppLoadingIndicator)),

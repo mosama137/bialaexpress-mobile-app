@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus_platform_interface/package_info_data.dart';
 import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 import 'package:tawseel/app.dart';
@@ -17,9 +18,11 @@ import 'package:tawseel/core/network/maintenance_notifier.dart';
 import 'package:tawseel/core/network/update_required_notifier.dart';
 import 'package:tawseel/core/router/app_router.dart';
 import 'package:tawseel/core/services/coverage_controller.dart';
+import 'package:tawseel/core/services/app_rating_service.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
 import 'package:tawseel/core/widgets/update_required_screen.dart';
+import 'package:tawseel/features/customer_history/data/orders_history_store.dart';
 import 'package:tawseel/features/driver_home/presentation/cubit/driver_session_cubit.dart';
 
 class _TokenStorage extends Mock implements TokenStorage {}
@@ -95,7 +98,7 @@ void main() {
   HttpOverrides? previousHttpOverrides;
   late PackageInfoPlatform previousPackageReader;
 
-  setUp(() {
+  setUp(() async {
     previousPackageReader = PackageInfoPlatform.instance;
     PackageInfoPlatform.instance = _PackageReader();
     previousHttpOverrides = HttpOverrides.current;
@@ -117,7 +120,11 @@ void main() {
     when(() => storage.isLoggingOut).thenReturn(false);
     when(() => storage.isCurrentSession(any())).thenReturn(true);
     when(() => storage.isOnboardingCompleted()).thenReturn(true);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     getIt.registerSingleton<StorageService>(storage);
+    getIt.registerSingleton<AppRatingService>(AppRatingService(prefs));
+    getIt.registerSingleton<OrdersHistoryStore>(OrdersHistoryStore(prefs));
     getIt.registerSingleton<DriverSessionCubit>(driver);
     final coverage = _Coverage();
     when(() => coverage.isCustomer).thenReturn(false);

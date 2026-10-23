@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/di/injection.dart';
+import '../../../../core/services/app_rating_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/account_header.dart';
+import '../../../../core/widgets/account_section.dart';
+import '../../../../core/widgets/account_skeleton.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/app_rating_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
 import '../../../customer_profile/presentation/cubit/profile_state.dart';
@@ -50,11 +56,17 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 builder: (context, state) {
                   if (state is ProfileInitial) {
                     context.read<DriverProfileCubit>().loadProfile();
-                    return const Center(child: AppLoadingIndicator());
+                    return const AccountSkeleton(
+                      sectionCount: 2,
+                      actionCount: 1,
+                    );
                   }
 
                   if (state is ProfileLoading) {
-                    return const Center(child: AppLoadingIndicator());
+                    return const AccountSkeleton(
+                      sectionCount: 2,
+                      actionCount: 1,
+                    );
                   }
 
                   if (state is ProfileLoaded ||
@@ -62,139 +74,78 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                     final profile = state is ProfileLoaded
                         ? state.profile
                         : (state as ProfileNameUpdateError).profile;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24.0,
-                        vertical: 20.0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 10),
+                    final isRated = getIt<AppRatingService>().isRated;
 
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AccountHeader(
+                            name: profile.name,
+                            phone: profile.phone,
+                            onEditName: () =>
+                                _showEditNameDialog(context, profile.name),
+                          ),
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'بياناتي',
                             children: [
-                              Expanded(
-                                child: _buildInfoCard(
-                                  label: 'الاسم كامل',
-                                  value: profile.name,
-                                  icon: Icons.person_outline_rounded,
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'تعديل الاسم',
-                                icon: const Icon(
-                                  Icons.edit_outlined,
-                                  color: AppColors.primaryDark,
-                                ),
-                                onPressed: () =>
-                                    _showEditNameDialog(context, profile.name),
+                              AccountCard(
+                                children: [
+                                  AccountTile(
+                                    icon: Icons.person_outline_rounded,
+                                    title: 'الاسم',
+                                    subtitle: profile.name,
+                                    onTap: () => _showEditNameDialog(
+                                      context,
+                                      profile.name,
+                                    ),
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.phone_android_rounded,
+                                    title: 'رقم الهاتف',
+                                    subtitle: profile.phone,
+                                    subtitleTextDirection: TextDirection.ltr,
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.location_on_outlined,
+                                    title: 'العنوان',
+                                    subtitle: profile.address ?? 'إضافة عنوان',
+                                    onTap: () => _editAddress(context, profile),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          _buildInfoCard(
-                            label: 'رقم الهاتف',
-                            value: profile.phone,
-                            icon: Icons.phone_android_rounded,
-                            isLtr: true,
-                          ),
-
-                          const SizedBox(height: 24),
-
-                          TextButton.icon(
-                            onPressed: () async {
-                              final cubit = context.read<DriverProfileCubit>();
-                              final address = await showEditNameDialog(
-                                context,
-                                profile.address ?? '',
-                                isAddress: true,
-                              );
-                              if (address != null && !cubit.isClosed) {
-                                await cubit.updateAddress(address);
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.location_on_outlined,
-                              color: AppColors.primaryDark,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'العنوان: ${profile.address ?? 'إضافة عنوان'}',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              minWidth: double.infinity,
-                              minHeight: 52,
-                            ),
-                            child: OutlinedButton.icon(
-                              onPressed: _isLoggingOut
-                                  ? null
-                                  : () async {
-                                      setState(() => _isLoggingOut = true);
-                                      try {
-                                        await context
-                                            .read<DriverProfileCubit>()
-                                            .logout();
-                                        if (context.mounted) {
-                                          context.go('/login');
-                                        }
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => _isLoggingOut = false);
-                                        }
-                                      }
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'التطبيق',
+                            children: [
+                              AccountCard(
+                                children: [
+                                  AccountTile(
+                                    icon: Icons.star_outline_rounded,
+                                    title: 'قيّم التطبيق',
+                                    subtitle: isRated
+                                        ? 'شكراً لتقييمك'
+                                        : 'رأيك يساعدنا نطوّر الخدمة',
+                                    onTap: () async {
+                                      await showAppRatingDialog(
+                                        context,
+                                        isCustomer: false,
+                                      );
+                                      if (mounted) setState(() {});
                                     },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.error,
-                                side: const BorderSide(
-                                  color: AppColors.error,
-                                  width: 1.2,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
+                                  ),
+                                ],
                               ),
-                              icon: _isLoggingOut
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: AppLoadingIndicator(
-                                        color: AppColors.error,
-                                        size: 20,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.logout_rounded, size: 18),
-                              label: _isLoggingOut
-                                  ? const Text(
-                                      'جارٍ تسجيل الخروج...',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    )
-                                  : const Text(
-                                      'تسجيل الخروج',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                            ),
+                            ],
+                          ),
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'الحساب',
+                            children: [_buildLogoutButton(context)],
                           ),
                         ],
                       ),
@@ -202,12 +153,15 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   }
 
                   if (state is ProfileError) {
-                    return Center(
-                      child: Text(
-                        state.message,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          color: AppColors.error,
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(
+                        child: Text(
+                          state.message,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            color: AppColors.error,
+                          ),
                         ),
                       ),
                     );
@@ -218,6 +172,70 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editAddress(BuildContext context, UserProfile profile) async {
+    final cubit = context.read<DriverProfileCubit>();
+    final address = await showEditNameDialog(
+      context,
+      profile.address ?? '',
+      isAddress: true,
+    );
+    if (address != null && !cubit.isClosed) {
+      await cubit.updateAddress(address);
+    }
+  }
+
+  Widget _buildLogoutButton(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: double.infinity,
+        minHeight: 52,
+      ),
+      child: OutlinedButton.icon(
+        onPressed: _isLoggingOut
+            ? null
+            : () async {
+                setState(() => _isLoggingOut = true);
+                try {
+                  await context.read<DriverProfileCubit>().logout();
+                  if (context.mounted) {
+                    context.go('/login');
+                  }
+                } finally {
+                  if (mounted) {
+                    setState(() => _isLoggingOut = false);
+                  }
+                }
+              },
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error, width: 1.2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: _isLoggingOut
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: AppLoadingIndicator(
+                  color: AppColors.error,
+                  size: 20,
+                  strokeWidth: 2,
+                ),
+              )
+            : const Icon(Icons.logout_rounded, size: 18),
+        label: Text(
+          _isLoggingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج',
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -240,61 +258,5 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     if (cubit.state is ProfileLoaded) {
       AppSnackbar.success(context, 'تم تحديث الاسم بنجاح');
     }
-  }
-
-  Widget _buildInfoCard({
-    required String label,
-    required String value,
-    required IconData icon,
-    bool isLtr = false,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: AppColors.primaryDark, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  textDirection: isLtr ? TextDirection.ltr : null,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

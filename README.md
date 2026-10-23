@@ -28,6 +28,29 @@ bytes. The roastery category depicts peanuts and sunflower seeds, not frying; th
 No API contract, pricing, captain flow or dependency change is required. Source
 changes and mocked widget checks do not establish an installed mobile release.
 
+### Account And Rating Prompt (2026-10-23)
+
+Both account screens share `AccountHeader`, `AccountSection`/`AccountCard`/
+`AccountTile` and `AccountSkeleton`. The customer screen groups `بياناتي`
+(name/phone/address), `الدعم` (customer service, rating and tour replay) and
+`الحساب` (logout and customer-only deletion). The captain screen has the same
+header and `بياناتي`, an `التطبيق` card with the rating row, and `الحساب` with
+logout only: no customer-service card and no profile tour. The customer tour now
+targets the header name editor, the customer-service card and the rating row.
+
+`AppRatingService` keeps install-level `SharedPreferences` state (first launch,
+unique completed order IDs, last prompt, rated/opted-out flags). The prompt is
+eligible after three completed orders and seven days from first launch, at most
+once per 90 days, never while the captain has an active order, and is shown only
+on `/customer/home` or `/driver/home` after a three-second delay, once per app
+session. Completed order IDs come from `OrdersHistoryStore` (customer) and the
+captain session's completed orders. The dialog opens the store listing for 4–5
+stars, routes 1–3 star customers to support while captains only see a thank-you,
+and offers `لاحقاً` / `لا تسألني تاني`. The manual rating row opens the same
+dialog at any time. This is source-only: no API, backend, dependency or store
+configuration changed. The custom filtered pre-prompt carries the usual
+store-policy risk; an OS in-app-review prompt is the alternative if that matters.
+
 ## Project Map
 
 | Path | Responsibility |

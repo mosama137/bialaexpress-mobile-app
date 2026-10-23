@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/di/injection.dart';
+import '../../../../core/services/app_rating_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
+import '../../../../core/widgets/account_header.dart';
+import '../../../../core/widgets/account_section.dart';
+import '../../../../core/widgets/account_skeleton.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/app_rating_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
-import '../../../../core/widgets/edit_name_dialog.dart';
 import '../../../../core/widgets/customer_service_card.dart';
+import '../../../../core/widgets/edit_name_dialog.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../../core/network/result.dart';
 import '../cubit/profile_cubit.dart';
@@ -30,6 +36,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   // own keys.
   final _editNameButtonKey = GlobalKey();
   final _customerServiceCardKey = GlobalKey();
+  final _ratingTileKey = GlobalKey();
 
   bool _tourStarted = false;
   bool _isLoggingOut = false;
@@ -76,7 +83,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                   if (state is ProfileInitial ||
                       state is ProfileLoading ||
                       !minimumDelayElapsed) {
-                    return const _ProfileSkeleton();
+                    return const AccountSkeleton(
+                      sectionCount: 3,
+                      actionCount: 2,
+                    );
                   }
 
                   if (state is ProfileLoaded ||
@@ -94,194 +104,120 @@ class _ProfileScreenState extends State<ProfileScreen>
                         tourId: 'profile_screen_tour',
                         steps: () => [
                           AppTourStep(
+                            targetKey: _editNameButtonKey,
+                            title: 'تعديل الاسم',
+                            description: 'اضغط هنا لو عايز تغيّر اسمك.',
+                          ),
+                          AppTourStep(
                             targetKey: _customerServiceCardKey,
                             title: 'خدمة العملاء',
                             description:
                                 'تقدر تتواصل مع خدمة العملاء بالاتصال أو عبر واتساب من هنا.',
-                            // This card sits right before the logout/delete
-                            // buttons, with nothing to scroll into that
-                            // would open up real room below it — the
-                            // auto-picker's "more room above" reading is
-                            // technically correct but means climbing back
-                            // up over the card itself. Forced below instead
-                            // so the card always stays fully visible.
+                            // This card sits before the account actions,
+                            // with nothing below that opens real room — the
+                            // auto-picker's "more room above" reading means
+                            // climbing back over the card itself. Force
+                            // below so it always stays fully visible.
                             preferBelow: true,
                           ),
                           AppTourStep(
-                            targetKey: _editNameButtonKey,
-                            title: 'تعديل الاسم',
-                            description: 'اضغط هنا لو عايز تغيّر اسمك.',
+                            targetKey: _ratingTileKey,
+                            title: 'قيّم التطبيق',
+                            description:
+                                'شارك تجربتك معانا، رأيك يساعدنا نطوّر الخدمة.',
                           ),
                         ],
                       );
                     }
 
+                    final isRated = getIt<AppRatingService>().isRated;
+
                     return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24.0,
-                        vertical: 20.0,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const SizedBox(height: 10),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                          AccountHeader(
+                            name: profile.name,
+                            phone: profile.phone,
+                            editButtonKey: _editNameButtonKey,
+                            onEditName: () =>
+                                _showEditNameDialog(context, profile.name),
+                          ),
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'بياناتي',
                             children: [
-                              Expanded(
-                                child: _buildInfoCard(
-                                  label: 'الاسم كامل',
-                                  value: profile.name,
-                                  icon: Icons.person_outline_rounded,
-                                ),
-                              ),
-                              IconButton(
-                                key: _editNameButtonKey,
-                                tooltip: 'تعديل الاسم',
-                                icon: const Icon(
-                                  Icons.edit_outlined,
-                                  color: AppColors.primaryDark,
-                                ),
-                                onPressed: () =>
-                                    _showEditNameDialog(context, profile.name),
+                              AccountCard(
+                                children: [
+                                  AccountTile(
+                                    icon: Icons.person_outline_rounded,
+                                    title: 'الاسم',
+                                    subtitle: profile.name,
+                                    onTap: () => _showEditNameDialog(
+                                      context,
+                                      profile.name,
+                                    ),
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.phone_android_rounded,
+                                    title: 'رقم الهاتف',
+                                    subtitle: profile.phone,
+                                    subtitleTextDirection: TextDirection.ltr,
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.location_on_outlined,
+                                    title: 'العنوان',
+                                    subtitle: profile.address ?? 'إضافة عنوان',
+                                    onTap: () => _editAddress(context, profile),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          _buildInfoCard(
-                            label: 'رقم الهاتف',
-                            value: profile.phone,
-                            icon: Icons.phone_android_rounded,
-                            textDirection: TextDirection.ltr,
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'الدعم',
+                            children: [
+                              KeyedSubtree(
+                                key: _customerServiceCardKey,
+                                child: const CustomerServiceCard(),
+                              ),
+                              AccountCard(
+                                children: [
+                                  KeyedSubtree(
+                                    key: _ratingTileKey,
+                                    child: AccountTile(
+                                      icon: Icons.star_outline_rounded,
+                                      title: 'قيّم التطبيق',
+                                      subtitle: isRated
+                                          ? 'شكراً لتقييمك'
+                                          : 'رأيك يساعدنا نطوّر الخدمة',
+                                      onTap: () async {
+                                        await showAppRatingDialog(
+                                          context,
+                                          isCustomer: true,
+                                        );
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.help_outline_rounded,
+                                    title: 'إعادة الجولة التعريفية',
+                                    onTap: replayTour,
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 14),
-                          KeyedSubtree(
-                            key: _customerServiceCardKey,
-                            child: const CustomerServiceCard(),
-                          ),
-
-                          const SizedBox(height: 24),
-
-                          TextButton.icon(
-                            onPressed: () async {
-                              final cubit = context.read<ProfileCubit>();
-                              final address = await showEditNameDialog(
-                                context,
-                                profile.address ?? '',
-                                isAddress: true,
-                              );
-                              if (address != null && !cubit.isClosed) {
-                                await cubit.updateAddress(address);
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.location_on_outlined,
-                              color: AppColors.primaryDark,
-                              size: 18,
-                            ),
-                            label: Text(
-                              'العنوان: ${profile.address ?? 'إضافة عنوان'}',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: _isLoggingOut
-                                  ? null
-                                  : () async {
-                                      setState(() => _isLoggingOut = true);
-                                      try {
-                                        await context
-                                            .read<ProfileCubit>()
-                                            .logout();
-                                        if (context.mounted) {
-                                          context.go('/login');
-                                        }
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() => _isLoggingOut = false);
-                                        }
-                                      }
-                                    },
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                foregroundColor: AppColors.error,
-                                side: const BorderSide(
-                                  color: AppColors.error,
-                                  width: 1.2,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: _isLoggingOut
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: AppLoadingIndicator(
-                                        color: AppColors.error,
-                                        size: 20,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.logout_rounded, size: 18),
-                              label: Text(
-                                _isLoggingOut
-                                    ? 'جارٍ تسجيل الخروج...'
-                                    : 'تسجيل الخروج',
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          const SizedBox(height: 12),
-
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              onPressed: () => _confirmDeleteAccount(context),
-                              style: ElevatedButton.styleFrom(
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                backgroundColor: AppColors.error,
-                                foregroundColor: AppColors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.delete_forever_rounded,
-                                size: 18,
-                              ),
-                              label: const Text(
-                                'حذف الحساب',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
+                          const SizedBox(height: 22),
+                          AccountSection(
+                            title: 'الحساب',
+                            children: [
+                              _buildLogoutButton(context),
+                              _buildDeleteButton(context),
+                            ],
                           ),
                         ],
                       ),
@@ -307,6 +243,96 @@ class _ProfileScreenState extends State<ProfileScreen>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editAddress(BuildContext context, UserProfile profile) async {
+    final cubit = context.read<ProfileCubit>();
+    final address = await showEditNameDialog(
+      context,
+      profile.address ?? '',
+      isAddress: true,
+    );
+    if (address != null && !cubit.isClosed) {
+      await cubit.updateAddress(address);
+    }
+  }
+
+  Widget _buildLogoutButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: _isLoggingOut
+            ? null
+            : () async {
+                setState(() => _isLoggingOut = true);
+                try {
+                  await context.read<ProfileCubit>().logout();
+                  if (context.mounted) {
+                    context.go('/login');
+                  }
+                } finally {
+                  if (mounted) {
+                    setState(() => _isLoggingOut = false);
+                  }
+                }
+              },
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error, width: 1.2),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: _isLoggingOut
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: AppLoadingIndicator(
+                  color: AppColors.error,
+                  size: 20,
+                  strokeWidth: 2,
+                ),
+              )
+            : const Icon(Icons.logout_rounded, size: 18),
+        label: Text(
+          _isLoggingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج',
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDeleteButton(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        onPressed: () => _confirmDeleteAccount(context),
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          backgroundColor: AppColors.error,
+          foregroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        icon: const Icon(Icons.delete_forever_rounded, size: 18),
+        label: const Text(
+          'حذف الحساب',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -354,98 +380,5 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (cubit.state is ProfileLoaded) {
       AppSnackbar.success(context, 'تم تحديث الاسم بنجاح');
     }
-  }
-
-  Widget _buildInfoCard({
-    required String label,
-    required String value,
-    required IconData icon,
-    TextDirection? textDirection,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: AppColors.primaryDark, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  textDirection: textDirection,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Mirrors the loaded profile layout's shape: name field + edit button row,
-/// phone field, customer-service card, then the three action buttons.
-class _ProfileSkeleton extends StatelessWidget {
-  const _ProfileSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppShimmer(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Expanded(child: ShimmerBox(height: 66, borderRadius: 12)),
-                const SizedBox(width: 8),
-                const ShimmerBox(width: 40, height: 40, borderRadius: 20),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const ShimmerBox(height: 66, borderRadius: 12),
-            const SizedBox(height: 14),
-            const ShimmerBox(height: 72, borderRadius: 16),
-            const SizedBox(height: 24),
-            const ShimmerBox(width: 160, height: 16, borderRadius: 4),
-            const SizedBox(height: 16),
-            const ShimmerBox(height: 52, borderRadius: 12),
-            const SizedBox(height: 12),
-            const ShimmerBox(height: 52, borderRadius: 12),
-          ],
-        ),
-      ),
-    );
   }
 }
