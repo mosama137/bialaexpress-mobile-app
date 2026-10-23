@@ -105,7 +105,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final senderCard = find
-          .ancestor(of: find.text('عندي شحنة'), matching: find.byType(InkWell))
+          .ancestor(of: find.text('ابعت شحنة'), matching: find.byType(InkWell))
           .first;
       final receiverCard = find
           .ancestor(
@@ -170,6 +170,29 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('receiver scope uses pickup wording', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        builder: (context, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: const ShippingScopeScreen(
+          args: ShippingRequestArgs(role: ShippingPartyRole.receiver),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('استلام من مدينة بيلا'), findsOneWidget);
+    expect(find.text('استلام من خارج مدينة بيلا'), findsOneWidget);
+    expect(find.text('شحن داخل مدينة بيلا'), findsNothing);
+    expect(find.text('شحن خارج مدينة بيلا'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   group('ShippingCubit Tests', () {
     test('initial state has isOutside as false', () {

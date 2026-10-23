@@ -27,6 +27,7 @@ import '../../../customer_shop/presentation/views/shop_cart_screen.dart'
 import '../cubit/shipping_cubit.dart';
 import '../cubit/shipping_state.dart';
 import '../shipping_request_args.dart';
+import '../widgets/shipping_receiver_sheet.dart';
 import '../widgets/shipping_section_card.dart';
 import '../widgets/shipping_step_progress.dart';
 import '../widgets/shipping_wizard_footer.dart';
@@ -188,13 +189,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
               ? 'بيانات الشخص اللي هنستلم الشحنة منه.'
               : 'بياناتك كراسل الشحنة.',
         ),
-        AppTourStep(
-          targetKey: _receiverCardKey,
-          title: _isReceiver ? 'بيانات الاستلام (أنت)' : 'بيانات المستلم',
-          description: _isReceiver
-              ? 'بياناتك أنت كمستلم، والتوصيل هيتم على العنوان ده.'
-              : 'بيانات الشخص اللي هيستلم الشحنة.',
-        ),
+        if (!_isReceiver)
+          AppTourStep(
+            targetKey: _receiverCardKey,
+            title: 'بيانات المستلم',
+            description: 'بيانات الشخص اللي هيستلم الشحنة.',
+          ),
       ],
       1 => [
         AppTourStep(
@@ -442,28 +442,44 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     }
   }
 
-  void _nextStep(double? resolvedDeliveryCost) {
+  Future<void> _nextStep(double? resolvedDeliveryCost) async {
+    if (_step == 0 && _isReceiver && !await _ensureReceiverDetails()) return;
     if (!_validateStep(resolvedDeliveryCost)) return;
     if (_step < 2) setState(() => _step++);
+  }
+
+  Future<bool> _ensureReceiverDetails() async {
+    if (!_isReceiver) return true;
+    final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
+    final address = _addressController.text.trim();
+    if (AppRegex.lettersOnly.hasMatch(name) &&
+        name.length <= 100 &&
+        AppRegex.phone.hasMatch(phone) &&
+        (_isOutside || address.isNotEmpty)) {
+      return true;
+    }
+    final result = await showShippingReceiverSheet(
+      context,
+      initial: ShippingReceiverDetails(
+        name: name,
+        phone: phone,
+        address: address,
+      ),
+      requireAddress: !_isOutside,
+    );
+    if (!mounted || result == null) return false;
+    setState(() {
+      _nameController.text = result.name;
+      _phoneController.text = result.phone;
+      _addressController.text = result.address;
+    });
+    return true;
   }
 
   void _previousStep() {
     if (_step == 0) return;
     setState(() => _step--);
-  }
-
-  void _swapParties() {
-    final senderName = _senderNameController.text;
-    final senderPhone = _senderPhoneController.text;
-    final senderAddress = _senderAddressController.text;
-    setState(() {
-      _senderNameController.text = _nameController.text;
-      _senderPhoneController.text = _phoneController.text;
-      _senderAddressController.text = _addressController.text;
-      _nameController.text = senderName;
-      _phoneController.text = senderPhone;
-      _addressController.text = senderAddress;
-    });
   }
 
   void _submit(
@@ -708,7 +724,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
         ),
         actions: [AppTourHelpButton(controller: tourController)],
         title: Text(
-          _isReceiver ? 'جلب شحنة إلى عنواني' : 'الشحن الخارجي',
+          _isReceiver ? 'تفاصيل الاستلام' : 'الشحن الخارجي',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -967,7 +983,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                     ],
                   ),
                   const SizedBox(height: 16),
-                  _sectionCard(
+                  if (!_isReceiver)
+                    _sectionCard(
                     key: _receiverCardKey,
                     title: 'بيانات المستلم',
                     icon: Icons.person_pin_circle_outlined,
@@ -1079,27 +1096,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                       ),
                     ],
                   ),
-                  if (_isReceiver) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: isLoading ? null : _swapParties,
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text('تبديل بيانات الراسل والمستلم'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        foregroundColor: AppColors.primaryDark,
-                        side: const BorderSide(color: AppColors.primaryMuted),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
                   ],
                   if (_step == 1) ...[
                   const SizedBox(height: 16),

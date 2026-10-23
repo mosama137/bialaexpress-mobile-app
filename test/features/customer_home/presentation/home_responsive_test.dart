@@ -289,7 +289,7 @@ void main() {
     expect(receiverArgs.scopeHandled, isFalse);
     router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('عندي شحنة'));
+    await tester.tap(find.text('ابعت شحنة'));
     await tester.pumpAndSettle();
     expect(destination, '/customer/shipping_request/scope');
     final firstArgs = extra! as ShippingRequestArgs;

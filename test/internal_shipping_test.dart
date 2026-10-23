@@ -41,6 +41,7 @@ import 'package:tawseel/features/customer_order_details/presentation/views/order
 import 'package:tawseel/features/customer_pricing/data/models/client_pricing_model.dart';
 import 'package:tawseel/features/customer_pricing/domain/usecases/get_pricing_usecase.dart';
 import 'package:tawseel/features/customer_pricing/presentation/cubit/pricing_cubit.dart';
+import 'package:tawseel/features/customer_shipping/presentation/shipping_request_args.dart';
 import 'package:tawseel/features/customer_shipping/presentation/views/internal_shipping_screen.dart';
 import 'package:tawseel/features/customer_shipping/presentation/cubit/shipping_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/widgets/shipping_wizard_footer.dart';
@@ -246,6 +247,7 @@ void main() {
     Size size = const Size(390, 844),
     double scale = 1,
     bool settle = true,
+    ShippingPartyRole role = ShippingPartyRole.sender,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -274,7 +276,7 @@ void main() {
         ),
         home: BlocProvider.value(
           value: pricing,
-          child: const InternalShippingScreen(),
+          child: InternalShippingScreen(args: ShippingRequestArgs(role: role)),
         ),
       ),
     );
@@ -683,6 +685,39 @@ void main() {
     },
   );
 
+  testWidgets('receiver completion sheet opens for incomplete saved profile', (
+    tester,
+  ) async {
+    await storage.saveUserProfile(
+      userId: 1,
+      fullName: 'راسل',
+      phoneNumber: '123',
+      address: '',
+    );
+    await pumpForm(tester, role: ShippingPartyRole.receiver);
+    await tester.enterText(field('اسم الراسل'), 'مرسل');
+    await tester.enterText(field('رقم الراسل'), '01098765432');
+    await tester.enterText(field('عنوان الاستلام'), 'عنوان الراسل');
+    await pressNext(tester);
+    expect(find.text('استكمال بيانات الاستلام'), findsOneWidget);
+    expect(find.text('تفاصيل الشحنة'), findsNothing);
+  });
+
+  testWidgets('receiver hides own data card and advances with saved profile', (
+    tester,
+  ) async {
+    await pumpForm(tester, role: ShippingPartyRole.receiver);
+    expect(find.text('تفاصيل الاستلام'), findsOneWidget);
+    expect(find.text('بيانات الاستلام (أنت)'), findsNothing);
+    expect(find.text('بيانات الراسل (الطرف الآخر)'), findsOneWidget);
+    await tester.enterText(field('اسم الراسل'), 'مرسل');
+    await tester.enterText(field('رقم الراسل'), '01098765432');
+    await tester.enterText(field('عنوان الاستلام'), 'عنوان الراسل');
+    await pressNext(tester);
+    expect(find.text('تفاصيل الشحنة'), findsOneWidget);
+    expect(find.text('استكمال بيانات الاستلام'), findsNothing);
+  });
+
   testWidgets(
     'home shows cents for child orders while legacy shipping and shopping stay rounded',
     (tester) async {
@@ -874,7 +909,10 @@ void main() {
           find.byType(DropdownButtonFormField<String>),
         ]) {
           for (var i = 0; i < input.evaluate().length; i++) {
-            expect(tester.getSize(input.at(i)).height, inInclusiveRange(48, 60));
+            expect(
+              tester.getSize(input.at(i)).height,
+              inInclusiveRange(48, 60),
+            );
           }
         }
       }
@@ -914,10 +952,7 @@ void main() {
           TextDirection.ltr,
         );
       }
-      for (final label in [
-        'عنوان المستلم',
-        'وصف الشحنة وملاحظات التوصيل',
-      ]) {
+      for (final label in ['عنوان المستلم', 'وصف الشحنة وملاحظات التوصيل']) {
         await checkMultiline(label);
       }
 
@@ -1084,7 +1119,10 @@ void main() {
       expect(remote.creates, 0);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       if (mode == 'disabled') {
-        expect(find.text('الشحن الداخلي الجديد غير متاح حاليًا'), findsOneWidget);
+        expect(
+          find.text('الشحن الداخلي الجديد غير متاح حاليًا'),
+          findsOneWidget,
+        );
       }
       if (mode == 'empty') {
         expect(
@@ -1118,9 +1156,7 @@ void main() {
     await next();
     expect(
       tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'التالي'),
-          )
+          .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'التالي'))
           .onPressed,
       isNotNull,
     );
@@ -1311,7 +1347,10 @@ void main() {
       await enter(tester, 'كود الخصم', 'save');
       await tapText(tester, 'تطبيق');
       await goToReview(tester);
-      expect(summaryRow('إجمالي التوصيل بعد الخصم', '27.14 ج.م'), findsOneWidget);
+      expect(
+        summaryRow('إجمالي التوصيل بعد الخصم', '27.14 ج.م'),
+        findsOneWidget,
+      );
       expect(summaryRow('إجمالي التحصيل', '36.90 ج.م'), findsWidgets);
       await tapText(tester, 'تأكيد الشحن');
       expect(remote.creates, 1);
@@ -1365,21 +1404,20 @@ void main() {
     },
   );
 
-  testWidgets(
-    'footer omits delivery and collection summaries while editing',
-    (tester) async {
-      await pumpForm(tester);
-      await tapText(tester, 'إضافة شحنة');
-      await enter(tester, 'مبلغ التحصيل', '12.30');
-      await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
-      expect(footerSummaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
-      expect(footerSummaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
-      expect(footerSummaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
-      expect(footerSummaryRow('عدد الشحنات', '2'), findsNothing);
-      expect(find.text('نوع الشحنة'), findsNothing);
-      expect(remote.creates, 0);
-    },
-  );
+  testWidgets('footer omits delivery and collection summaries while editing', (
+    tester,
+  ) async {
+    await pumpForm(tester);
+    await tapText(tester, 'إضافة شحنة');
+    await enter(tester, 'مبلغ التحصيل', '12.30');
+    await enter(tester, 'مبلغ التحصيل', '5.55', index: 1);
+    expect(footerSummaryRow('إجمالي التحصيل', '17.85 ج.م'), findsNothing);
+    expect(footerSummaryRow('إجمالي التوصيل', '20.10 ج.م'), findsNothing);
+    expect(footerSummaryRow('سعر الشحنة', '10.05 ج.م'), findsNothing);
+    expect(footerSummaryRow('عدد الشحنات', '2'), findsNothing);
+    expect(find.text('نوع الشحنة'), findsNothing);
+    expect(remote.creates, 0);
+  });
 
   testWidgets('failed submission does not retry or lose draft', (tester) async {
     remote.createError = const CoverageBlocked(CoverageStatus.outside);

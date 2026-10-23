@@ -26,6 +26,8 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
 
   bool? _isOutside;
 
+  bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
+
   @override
   void initState() {
     super.initState();
@@ -34,14 +36,17 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
       steps: () => [
         AppTourStep(
           targetKey: _insideCardKey,
-          title: 'شحن داخل المدينة',
-          description: 'اختار ده لو التوصيل هيكون داخل بيلا.',
+          title: _isReceiver ? 'استلام من داخل بيلا' : 'شحن داخل المدينة',
+          description: _isReceiver
+              ? 'اختار ده لو الشحنة هتتجاب من داخل بيلا.'
+              : 'اختار ده لو التوصيل هيكون داخل بيلا.',
         ),
         AppTourStep(
           targetKey: _outsideCardKey,
-          title: 'شحن خارج المدينة',
-          description:
-              'اختار ده لو التوصيل هيكون خارج بيلا أو للأماكن المجاورة.',
+          title: _isReceiver ? 'استلام من خارج بيلا' : 'شحن خارج المدينة',
+          description: _isReceiver
+              ? 'اختار ده لو الشحنة هتتجاب من خارج بيلا أو الأماكن المجاورة.'
+              : 'اختار ده لو التوصيل هيكون خارج بيلا أو للأماكن المجاورة.',
         ),
       ],
     );
@@ -75,8 +80,8 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
           onPressed: () => context.pop(),
         ),
         actions: [AppTourHelpButton(controller: tourController)],
-        title: const Text(
-          'مكان الشحنة',
+        title: Text(
+          _isReceiver ? 'مكان الاستلام' : 'مكان الشحنة',
           style: TextStyle(
             fontFamily: 'Cairo',
             fontSize: 17,
@@ -91,14 +96,14 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const ShippingStepProgress(
+              ShippingStepProgress(
                 current: 1,
                 total: 4,
-                title: 'المكان فين',
+                title: _isReceiver ? 'مكان الاستلام' : 'المكان فين',
               ),
               const SizedBox(height: 14),
-              const Text(
-                'اختار نوع الشحن',
+              Text(
+                _isReceiver ? 'اختار مكان الاستلام' : 'اختار نوع الشحن',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 14,
@@ -115,16 +120,24 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                   final cards = [
                     _ScopeCard(
                       cardKey: _insideCardKey,
-                      title: 'شحن داخل مدينة بيلا',
-                      subtitle: 'توصيل داخل بيلا',
+                      title: _isReceiver
+                          ? 'استلام من مدينة بيلا'
+                          : 'شحن داخل مدينة بيلا',
+                      subtitle: _isReceiver
+                          ? 'هنستلم الشحنة من داخل بيلا'
+                          : 'توصيل داخل بيلا',
                       image: 'assets/images/shipping-local.webp',
                       selected: _isOutside == false,
                       onTap: () => setState(() => _isOutside = false),
                     ),
                     _ScopeCard(
                       cardKey: _outsideCardKey,
-                      title: 'شحن خارج مدينة بيلا',
-                      subtitle: 'توصيل للأماكن المجاورة',
+                      title: _isReceiver
+                          ? 'استلام من خارج مدينة بيلا'
+                          : 'شحن خارج مدينة بيلا',
+                      subtitle: _isReceiver
+                          ? 'هنستلم من خارج بيلا أو الأماكن المجاورة'
+                          : 'توصيل للأماكن المجاورة',
                       image: 'assets/images/shipping-outside.webp',
                       selected: _isOutside == true,
                       onTap: () => setState(() => _isOutside = true),

@@ -29,6 +29,7 @@ import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
 import '../shipping_request_args.dart';
+import '../widgets/shipping_receiver_sheet.dart';
 import '../widgets/shipping_section_card.dart';
 import '../widgets/shipping_step_progress.dart';
 import '../widgets/shipping_wizard_footer.dart';
@@ -75,7 +76,6 @@ class InternalShippingScreen extends StatefulWidget {
 class _InternalShippingScreenState extends State<InternalShippingScreen>
     with AppTourMixin {
   final _senderKey = GlobalKey();
-  final _receiverKey = GlobalKey();
   final _firstShipmentKey = GlobalKey();
   final _addShipmentKey = GlobalKey();
   final _vehicleKey = GlobalKey();
@@ -127,12 +127,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
               ? 'بيانات الشخص اللي هنستلم منه الشحنة.'
               : 'بياناتك كراسل.',
         ),
-        if (_isReceiver)
-          AppTourStep(
-            targetKey: _receiverKey,
-            title: 'بيانات الاستلام',
-            description: 'بياناتك أنت كمستلم، والتوصيل هيتم على العنوان ده.',
-          ),
       ],
       1 => [
         AppTourStep(
@@ -289,10 +283,44 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     return true;
   }
 
-  void _nextStep() {
+  Future<void> _nextStep() async {
     if (_busy || _confirmed != null) return;
+    if (_step == 0 && _isReceiver && !await _ensureReceiverDetails()) {
+      return;
+    }
     if (!_validateStep()) return;
     if (_step < 2) setState(() => _step++);
+  }
+
+  Future<bool> _ensureReceiverDetails() async {
+    if (!_isReceiver) return true;
+    final draft = _drafts.first;
+    final name = draft.name.text.trim();
+    final phone = draft.phone.text.trim();
+    final address = draft.address.text.trim();
+    if (AppRegex.lettersOnly.hasMatch(name) &&
+        name.length <= 100 &&
+        AppRegex.phone.hasMatch(phone) &&
+        address.isNotEmpty &&
+        address.length <= 255) {
+      return true;
+    }
+    final result = await showShippingReceiverSheet(
+      context,
+      initial: ShippingReceiverDetails(
+        name: name,
+        phone: phone,
+        address: address,
+      ),
+      requireAddress: true,
+    );
+    if (!mounted || result == null) return false;
+    setState(() {
+      draft.name.text = result.name;
+      draft.phone.text = result.phone;
+      draft.address.text = result.address;
+    });
+    return true;
   }
 
   void _previousStep() {
@@ -618,7 +646,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           scrolledUnderElevation: 0,
           title: Text(
             confirmed == null
-                ? (_isReceiver ? 'جلب شحنة إلى عنواني' : 'الشحن الداخلي')
+                ? (_isReceiver ? 'تفاصيل الاستلام' : 'الشحن الداخلي')
                 : 'تم تأكيد الطلب',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -684,7 +712,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   }
 
   List<Widget> _partyStep() {
-    final draft = _drafts.first;
     return [
       ShippingSectionCard(
         key: _senderKey,
@@ -698,44 +725,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           _field('عنوان الاستلام', _senderAddress, limit: 255, lines: 2),
         ],
       ),
-      if (_isReceiver) ...[
-        const SizedBox(height: 10),
-        ShippingSectionCard(
-          key: _receiverKey,
-          title: 'بيانات الاستلام (أنت)',
-          icon: Icons.person_pin_circle_outlined,
-          children: [
-            _field('اسمك', draft.name, limit: 100),
-            _field(
-              'رقمك',
-              draft.phone,
-              limit: 11,
-              phone: true,
-              inputFormatters: AppRegex.phoneFormatters(),
-            ),
-            _field('عنوان التوصيل', draft.address, limit: 255, lines: 2),
-          ],
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _swapParties,
-          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-          label: const Text('تبديل بيانات الراسل والمستلم'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            foregroundColor: AppColors.primaryDark,
-            side: const BorderSide(color: AppColors.primaryMuted),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            textStyle: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ],
     ];
   }
 
@@ -1051,22 +1040,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     ];
   }
 
-  void _swapParties() {
-    final draft = _drafts.first;
-    if (_drafts.length != 1) return;
-    final senderName = _senderName.text;
-    final senderPhone = _senderPhone.text;
-    final senderAddress = _senderAddress.text;
-    setState(() {
-      _senderName.text = draft.name.text;
-      _senderPhone.text = draft.phone.text;
-      _senderAddress.text = draft.address.text;
-      draft.name.text = senderName;
-      draft.phone.text = senderPhone;
-      draft.address.text = senderAddress;
-    });
-  }
-
   Widget _confirmation(HistoryOrder order) {
     final details = order.details as ShippingOrderDetails;
     return SingleChildScrollView(
@@ -1164,5 +1137,4 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       ),
     );
   }
-
 }

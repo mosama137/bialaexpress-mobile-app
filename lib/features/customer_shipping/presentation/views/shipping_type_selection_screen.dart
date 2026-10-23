@@ -102,7 +102,7 @@ class _ShippingTypeSelectionScreenState
                             Expanded(
                               child: _RoleCard(
                                 image: 'assets/images/shipping-send.webp',
-                                title: 'عندي شحنة',
+                                title: 'ابعت شحنة',
                                 subtitle: 'ابعت شحنة لعميل أو لشخص تاني',
                                 onTap: () =>
                                     _selectRole(ShippingPartyRole.sender),
