@@ -141,6 +141,7 @@ class OrdersHistoryStore {
         items: items,
         status: remotePlace.status,
         category: remotePlace.category ?? localPlace.category,
+        paidAmount: remotePlace.paidAmount ?? localPlace.paidAmount,
       );
     }).toList();
 

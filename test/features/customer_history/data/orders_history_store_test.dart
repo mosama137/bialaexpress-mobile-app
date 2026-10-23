@@ -93,6 +93,7 @@ void main() {
           places: [
             ShopPlace(
               name: 'كارفور',
+              paidAmount: '120.00',
               items: [ShopItem(name: 'أرز', quantity: 3)],
             ),
           ],
@@ -103,6 +104,8 @@ void main() {
     final details = store.detailFor(7)!.details as ShoppingOrderDetails;
     final place = details.places.single;
     expect(place.category, 'سوبرماركت');
+    expect(place.paidAmount, '120.00');
+    expect(details.paidTotalCents, 12000);
     expect(place.items.single.quantity, 3);
     expect(place.items.single.imgUrl, 'https://example.test/rice.webp');
   });
