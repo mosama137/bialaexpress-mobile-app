@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -225,6 +226,39 @@ void main() {
     expect(find.text('سياسة الخصوصية'), findsOneWidget);
     expect(find.text('إعادة الجولة التعريفية'), findsNothing);
     expect(find.byTooltip('تعديل الاسم'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile opens the Facebook page', (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launches = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          launches.add(call);
+          return true;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await showProfile(tester);
+
+    expect(find.text('تابعنا على صفحتنا'), findsOneWidget);
+    expect(find.text('تابعنا لتلقي أحدث العروض والخصومات'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('تابعنا على صفحتنا'));
+    await tester.tap(find.text('تابعنا على صفحتنا'));
+    await tester.pumpAndSettle();
+
+    expect(launches, hasLength(1));
+    expect(launches.single.method, 'launch');
+    expect(
+      launches.single.arguments['url'],
+      'https://www.facebook.com/bialaexpress',
+    );
+    expect(launches.single.arguments['useWebView'], isFalse);
+    expect(find.byType(SnackBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

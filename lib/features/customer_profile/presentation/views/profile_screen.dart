@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/result.dart';
@@ -194,6 +195,26 @@ class _ProfileScreenState extends State<ProfileScreen>
                                         if (mounted) setState(() {});
                                       },
                                     ),
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.facebook,
+                                    title: 'تابعنا على صفحتنا',
+                                    subtitle:
+                                        'تابعنا لتلقي أحدث العروض والخصومات',
+                                    onTap: () async {
+                                      final opened = await launchUrl(
+                                        Uri.parse(
+                                          'https://www.facebook.com/bialaexpress',
+                                        ),
+                                        mode: LaunchMode.externalApplication,
+                                      );
+                                      if (!opened && context.mounted) {
+                                        AppSnackbar.error(
+                                          context,
+                                          'تعذر فتح صفحة فيسبوك',
+                                        );
+                                      }
+                                    },
                                   ),
                                   AccountTile(
                                     icon: Icons.privacy_tip_outlined,
