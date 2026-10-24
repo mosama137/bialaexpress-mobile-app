@@ -170,3 +170,43 @@ build, app publication or device E2E ran.
 - Rule: any change to the app's UI (شكل) must review and update the app's guidance in the same task — keep the affected screen's AppTour steps, target keys and Arabic copy in sync, and update the detailed guide/README UI notes. A UI change is incomplete while its tour or guide notes are stale.
 - For future edit tasks, the user gives standing approval to commit and push the task's changes after implementation and required verification are complete, unless the user explicitly says otherwise. Do not commit after every individual file edit; commit the completed task. Inspect `git status`, `git diff` and `git log --oneline -10` before committing; stage only intended task changes and preserve unrelated work. Use a concise commit message matching the repository's style; check the current branch, remote and upstream before pushing; never force-push, amend commits or skip hooks. Dispatching workflows, signing, publishing or releasing still require separate explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.
 - This is an independent repository at `/home/ubuntu/apps/api/.related_apps/client-captain-app`. The live API is `/home/ubuntu/apps/api`, relative path `../..`; its guide is [../../AGENTS.md](../../AGENTS.md). The admin app is `../admin-app`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
+
+## Location / GPS Issue: Pending Review
+
+October 24, 2026, source-only note; no app build or publication. This mirrors the
+API guide's [Location / GPS section](../../AGENTS.md#location--gps-issue-pending-review).
+Treat the context below as already verified; do not re-investigate it when the
+customer location issue is raised. Still present concrete options and wait for
+explicit selection before editing (including tests/docs), and never describe any
+item as implemented.
+
+Already verified:
+
+- "موقعك مش واضح" is this app's local `locationRequired` copy
+  (`lib/core/widgets/coverage_check_screen.dart`), not an API string. Other
+  messages map to distinct statuses, so this text does not prove an API refusal.
+- The pre-`c9405a6` API returned three coverage outcomes: `AVAILABLE`,
+  `OUTSIDE_COVERAGE`, and `LOCATION_UNCERTAIN` (422 when the fix accuracy reached
+  a boundary). `LOCATION_REQUIRED` (400) was payload validation only.
+- Most occurrences are local, before the API call: the 20-second GPS stream
+  timeout with no cached fix, a cached fix older than five minutes, accuracy
+  worse than 2000 m, or location service/permission disabled
+  (`lib/core/services/coverage_controller.dart`).
+- API commit `c9405a6` (source only, not deployed) makes coverage tolerant:
+  boundary-adjacent fixes are `AVAILABLE` for the nearest area and
+  `LOCATION_UNCERTAIN` was removed, leaving inside/outside. The app still maps
+  the old `LOCATION_UNCERTAIN` code harmlessly, and its own accuracy >2000 m
+  check still shows "نحتاج موقع أدق".
+
+Proposed solutions saved for later review (unimplemented; the user chose
+"API only now"). Present as options first; each needs explicit selection plus a
+manually distributed rebuild:
+
+1. Two-stage fix (fast medium accuracy, then refine) instead of one 20 s wait.
+2. Accept the OS last-known fix with an "approximate location" warning instead of
+   blocking; today `lastKnown` is used only after a stream timeout.
+3. Short automatic retries before showing "موقعك مش واضح".
+4. Extend the five-minute fix-freshness window.
+5. Customer guidance for precise location, battery saver, Wi-Fi scanning and
+   open-sky retry.
+6. Optional manual area/address fallback when GPS is unavailable.
