@@ -153,7 +153,7 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                     );
                   }
                   return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: cards[0]),
                       const SizedBox(width: 10),

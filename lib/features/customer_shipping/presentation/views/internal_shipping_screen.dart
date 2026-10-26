@@ -721,7 +721,16 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         icon: Icons.person_outline,
         children: [
           _field('اسم الراسل', _senderName, limit: 100),
-          _field('رقم الراسل', _senderPhone, limit: 20, phone: true),
+          _field(
+            'رقم الراسل',
+            _senderPhone,
+            limit: 11,
+            phone: true,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(11),
+            ],
+          ),
           _field('عنوان الاستلام', _senderAddress, limit: 255, lines: 2),
         ],
       ),
@@ -970,8 +979,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     int? collectionTotal,
   ) {
     return [
-      const ShipmentNumberingReminder(),
-      const SizedBox(height: 10),
       ShippingSectionCard(
         title: 'ملخص الطلب',
         icon: Icons.receipt_long_outlined,
@@ -1027,16 +1034,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         ],
       ),
       const SizedBox(height: 8),
-      Text(
-        _isReceiver
-            ? 'هنستلم الشحنة من الراسل ونوصلها لعنوانك. السعر النهائي عند التأكيد.'
-            : 'مبالغ التحصيل منفصلة عن سعر التوصيل. السعر النهائي عند التأكيد.',
-        style: const TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 10,
-          color: AppColors.textSecondary,
-        ),
-      ),
     ];
   }
 

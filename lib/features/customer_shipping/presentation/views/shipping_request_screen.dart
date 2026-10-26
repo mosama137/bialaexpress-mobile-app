@@ -661,16 +661,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
         ],
       ),
       const SizedBox(height: 8),
-      Text(
-        _isReceiver
-            ? 'هنستلم الشحنة من الراسل ونوصلها لعنوانك. السعر النهائي عند التأكيد.'
-            : 'السعر النهائي بيتأكد عند إنشاء الطلب.',
-        style: const TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 10,
-          color: AppColors.textSecondary,
-        ),
-      ),
     ];
   }
 
@@ -678,6 +668,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     required PricingState pricingState,
     required double? resolvedDeliveryCost,
   }) {
+    if (_isOutside && _step == 0) return const [];
     if (resolvedDeliveryCost != null) return const [];
     if (pricingState is PricingLoading || pricingState is PricingInitial) {
       return const [
