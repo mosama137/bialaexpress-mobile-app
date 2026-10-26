@@ -6,7 +6,7 @@ class ShopStore extends Equatable {
   final int id;
 
   /// Backend category key: 'SUPERMARKET' | 'RESTAURANT' | 'PHARMACY' |
-  /// 'VEGETABLES' | 'NUTS'.
+  /// 'VEGETABLES' | 'NUTS' | 'BAKERY' | 'DAIRY'.
   final String category;
   final String name;
 

@@ -23,8 +23,8 @@ Both landing tabs share one ads Cubit and the same header/carousel placement;
 item entry, cart and shipment forms remain full-screen routes. `/customer/shop`
 redirects to `/customer/home`, preserving existing item-entry return paths.
 
-The eleven original [WebP illustrations](assets/images/README.md) total 61,416
-bytes. The roastery category depicts peanuts and sunflower seeds, not frying; the bakery card shows breads rather than cakes.
+The twelve original [WebP illustrations](assets/images/README.md) total 63,812
+bytes. The roastery category depicts peanuts and sunflower seeds, not frying; the bakery card shows breads rather than cakes; the dairy card shows a milk bottle, cheese and yogurt.
 No API contract, pricing, captain flow or dependency change is required. Source
 changes and mocked widget checks do not establish an installed mobile release.
 

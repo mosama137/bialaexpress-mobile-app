@@ -92,6 +92,17 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
+    title: 'ألبان',
+    apiCategory: 'DAIRY',
+    storePickerLabel: 'اختر محل الألبان',
+    subtitle: 'حليب وأجبان طازجة',
+    itemLabel: 'اسم المنتج',
+    itemHint: 'أدخل اسم المنتج',
+    imageAsset: 'assets/images/dairy.webp',
+    icon: Icons.local_drink_outlined,
+    svg: null,
+  ),
+  (
     title: 'اخرى',
     apiCategory: null,
     storePickerLabel: null,
