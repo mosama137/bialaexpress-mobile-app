@@ -826,11 +826,11 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           key: _addShipmentKey,
           onPressed: _busy ? null : _addShipment,
           icon: const Icon(Icons.add, size: 18),
-          label: const Text('إضافة شحنة'),
+          label: const Text('ابعت شحنة لعميل آخر'),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             foregroundColor: AppColors.primaryDark,
-            side: const BorderSide(color: AppColors.primaryMuted),
+            side: const BorderSide(color: AppColors.primaryDark),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
