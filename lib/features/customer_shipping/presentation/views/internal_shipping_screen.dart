@@ -369,8 +369,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       AppSnackbar.error(context, 'راجع بيانات الراسل');
       return;
     }
-    final senderValid =
-        RegExp(r'^\+?[0-9]{7,15}$').hasMatch(_senderPhone.text.trim());
+    final senderValid = RegExp(
+      r'^\+?[0-9]{7,15}$',
+    ).hasMatch(_senderPhone.text.trim());
     if (!senderValid) {
       setState(() => _step = 0);
       AppSnackbar.error(context, 'راجع بيانات الراسل');
@@ -628,7 +629,8 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         unitCents != null &&
         _vehicle != null;
     final confirmed = _confirmed;
-    final tourReady = !_busy && !_catalogLoading && confirmed == null && _current;
+    final tourReady =
+        !_busy && !_catalogLoading && confirmed == null && _current;
     setTourAvailable(tourReady);
     if (tourReady && _tourStep != _step) {
       _tourStep = _step;
@@ -636,7 +638,11 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     }
     final collectionTotal = _isReceiver ? 0 : _collectionTotal;
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && (_step == 0 || confirmed != null),
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || _busy || confirmed != null) return;
+        _previousStep();
+      },
       child: GradientScaffold(
         appBar: AppBar(
           toolbarHeight:
@@ -656,7 +662,16 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
               fontWeight: FontWeight.bold,
             ),
           ),
-          automaticallyImplyLeading: !_busy,
+          automaticallyImplyLeading: false,
+          leading: _busy
+              ? null
+              : IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  onPressed: () => confirmed != null || _step == 0
+                      ? context.pop()
+                      : _previousStep(),
+                ),
           actions: [
             if (confirmed == null)
               AppTourHelpButton(controller: tourController),
@@ -715,9 +730,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     return [
       ShippingSectionCard(
         key: _senderKey,
-        title: _isReceiver
-            ? 'بيانات الراسل (الطرف الآخر)'
-            : 'بياناتك كراسل',
+        title: _isReceiver ? 'بيانات الراسل (الطرف الآخر)' : 'بياناتك كراسل',
         icon: Icons.person_outline,
         children: [
           _field('اسم الراسل', _senderName, limit: 100),
@@ -973,11 +986,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     ];
   }
 
-  List<Widget> _reviewStep(
-    int? unitCents,
-    int? total,
-    int? collectionTotal,
-  ) {
+  List<Widget> _reviewStep(int? unitCents, int? total, int? collectionTotal) {
     return [
       ShippingSectionCard(
         title: 'ملخص الطلب',
@@ -985,7 +994,10 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         highlighted: false,
         children: [
           ShippingSummaryRow(label: 'الراسل', value: _senderName.text.trim()),
-          ShippingSummaryRow(label: 'رقم الراسل', value: _senderPhone.text.trim()),
+          ShippingSummaryRow(
+            label: 'رقم الراسل',
+            value: _senderPhone.text.trim(),
+          ),
           ShippingSummaryRow(
             label: _isReceiver ? 'المستلم (أنت)' : 'المستلمون',
             value: _isReceiver
