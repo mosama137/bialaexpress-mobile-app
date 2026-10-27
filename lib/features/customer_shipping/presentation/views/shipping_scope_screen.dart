@@ -152,13 +152,15 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                       ],
                     );
                   }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: cards[0]),
-                      const SizedBox(width: 10),
-                      Expanded(child: cards[1]),
-                    ],
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: cards[0]),
+                        const SizedBox(width: 10),
+                        Expanded(child: cards[1]),
+                      ],
+                    ),
                   );
                 },
               ),
