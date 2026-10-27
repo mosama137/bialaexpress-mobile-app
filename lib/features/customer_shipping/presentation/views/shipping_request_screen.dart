@@ -135,8 +135,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
 
   bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
   bool get _isOutside => widget.args.isOutside ?? false;
-  List<String> get _stepTitles => const [
-    'الطرفان',
+  List<String> get _stepTitles => [
+    _isReceiver ? 'بيانات الراسل' : 'بيانات المستلم',
     'الشحنة والمسار',
     'المراجعة',
   ];
@@ -730,40 +730,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     ];
   }
 
-  List<Widget> _footerSummary({
-    required PricingState pricingState,
-    required double? resolvedDeliveryCost,
-  }) {
-    if (_isOutside && _step == 0) return const [];
-    if (resolvedDeliveryCost != null) return const [];
-    if (pricingState is PricingLoading || pricingState is PricingInitial) {
-      return const [
-        Text(
-          'جاري تحميل الأسعار...',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-        ),
-      ];
-    }
-    return [
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton(
-          onPressed: () => context.read<PricingCubit>().load(force: true),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 40),
-            padding: EdgeInsets.zero,
-            foregroundColor: AppColors.error,
-            textStyle: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11,
-            ),
-          ),
-          child: const Text('تعذر تحميل الأسعار، إعادة المحاولة'),
-        ),
-      ),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     return GradientScaffold(
@@ -870,7 +836,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                     const SizedBox(height: 16),
                   ],
                   if (_step == 0) ...[
-                  _sectionCard(
+                  if (_isReceiver)
+                    _sectionCard(
                     key: _senderCardKey,
                     title: 'بيانات الراسل',
                     icon: Icons.person_outline_rounded,
@@ -960,7 +927,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
                   if (!_isReceiver)
                     _sectionCard(
                     key: _receiverCardKey,
@@ -1323,10 +1289,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                 ],
               ),
               footer: ShippingWizardFooter(
-                summary: _footerSummary(
-                  pricingState: pricingState,
-                  resolvedDeliveryCost: resolvedDeliveryCost,
-                ),
+                summary: const [],
                 actionLabel: _step == 2 ? 'تأكيد الشحن' : 'التالي',
                 actionKey: _step == 2 ? _submitButtonKey : null,
                 onAction: _step == 2

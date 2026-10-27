@@ -5,6 +5,15 @@ first. It is the authoritative detailed guide for this customer/captain Flutter
 repository; [README.md](README.md) covers setup and contracts. The guide's focused
 September 30, 2026 handoff is separate from its older full source review.
 
+October 27 external shipping UI source: sender mode titles the parties step
+`بيانات المستلم` and shows only the receiver card; sender name/phone/address
+remain auto-filled from the profile and are still submitted. Receiver mode
+titles it `بيانات الراسل` and shows only the sender card. The external footer
+now receives no summary, so it contains only the previous/next/confirm buttons;
+the pricing loading/retry text was removed. AppTour step 0 already targets the
+visible counterparty card. README and the detailed guide were updated; focused
+analysis was clean. No app build, publication or device E2E ran.
+
 The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) records
 the full route/widget checklist, local fixes and 604 passing mocked tests.
 Native iPad support is now declared in source; iPhone remains portrait-only.
