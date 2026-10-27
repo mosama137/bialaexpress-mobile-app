@@ -36,6 +36,34 @@ import 'shipping_scope_screen.dart';
 
 enum _PromoStatus { none, checking, valid, invalid }
 
+class _ExternalPlace {
+  final String name;
+  final ShippingRoute route;
+  const _ExternalPlace({required this.name, required this.route});
+}
+
+const _shippingHub = 'بيلا';
+
+List<_ExternalPlace> _externalPlaces(List<ShippingRoute> routes) {
+  final places = <String, ShippingRoute>{};
+  for (final route in routes) {
+    final from = route.from.trim();
+    final to = route.to.trim();
+    String? name;
+    if (from == _shippingHub && to.isNotEmpty && to != _shippingHub) {
+      name = to;
+    } else if (to == _shippingHub && from.isNotEmpty && from != _shippingHub) {
+      name = from;
+    }
+    if (name != null) places.putIfAbsent(name, () => route);
+  }
+  final names = places.keys.toList()..sort();
+  return [
+    for (final name in names)
+      _ExternalPlace(name: name, route: places[name]!),
+  ];
+}
+
 class ShippingRequestScreen extends StatelessWidget {
   final ShippingRequestArgs args;
   const ShippingRequestScreen({super.key, required this.args});
@@ -67,8 +95,7 @@ class _LegacyShippingRequestScreen extends StatefulWidget {
 class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     with AppTourMixin {
   final _routeCardKey = GlobalKey();
-  final _pickupLocationKey = GlobalKey();
-  final _dropoffLocationKey = GlobalKey();
+  final _placeKey = GlobalKey();
   final _senderCardKey = GlobalKey();
   final _receiverCardKey = GlobalKey();
   final _shippingDataCardKey = GlobalKey();
@@ -87,11 +114,16 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
   final _storageService = getIt<StorageService>();
   String? _selectedShipmentType;
   ShippingRoute? _selectedRoute;
-  bool _routeReversed = false;
-  String? get _pickupLocation =>
-      _routeReversed ? _selectedRoute?.to : _selectedRoute?.from;
-  String? get _dropoffLocation =>
-      _routeReversed ? _selectedRoute?.from : _selectedRoute?.to;
+  String? _selectedPlace;
+  String? get _pickupLocation {
+    if (!_isOutside || _selectedPlace == null) return null;
+    return _isReceiver ? _selectedPlace : _shippingHub;
+  }
+
+  String? get _dropoffLocation {
+    if (!_isOutside || _selectedPlace == null) return null;
+    return _isReceiver ? _shippingHub : _selectedPlace;
+  }
   _PromoStatus _promoStatus = _PromoStatus.none;
   int? _promoDiscount;
   String? _appliedPromoCode;
@@ -182,13 +214,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     tourId: 'external_shipping_step_${_step}_tour',
     steps: () => switch (_step) {
       0 => [
-        AppTourStep(
-          targetKey: _senderCardKey,
-          title: _isReceiver ? 'بيانات الراسل' : 'بياناتك كراسل',
-          description: _isReceiver
-              ? 'بيانات الشخص اللي هنستلم الشحنة منه.'
-              : 'بياناتك كراسل الشحنة.',
-        ),
+        if (_isReceiver)
+          AppTourStep(
+            targetKey: _senderCardKey,
+            title: 'بيانات الراسل',
+            description: 'بيانات الشخص اللي هنستلم الشحنة منه.',
+          ),
         if (!_isReceiver)
           AppTourStep(
             targetKey: _receiverCardKey,
@@ -202,23 +233,18 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
           title: 'بيانات الشحنة',
           description: 'نوع الشحنة ووصفها، وأي كود خصم.',
         ),
-        if (_isOutside)
+        if (_isOutside) ...[
           AppTourStep(
             targetKey: _routeCardKey,
             title: 'بيانات المسار',
-            description:
-                'اختار المسار ومكان الراسل والمستلم. الاتجاه بيتحدد حسب دورك.',
-          ),
-        if (_isOutside) ...[
-          AppTourStep(
-            targetKey: _pickupLocationKey,
-            title: 'مكان الراسل',
-            description: 'حدد نقطة استلام الشحنة.',
+            description: _isReceiver
+                ? 'اختار مكان استلام الشحنة، والتسليم هيتم في بيلا.'
+                : 'اختار مكان تسليم الشحنة، والاستلام هيتم من بيلا.',
           ),
           AppTourStep(
-            targetKey: _dropoffLocationKey,
-            title: 'مكان المستلم',
-            description: 'حدد نقطة تسليم الشحنة.',
+            targetKey: _placeKey,
+            title: _isReceiver ? 'مكان الراسل' : 'مكان المستلم',
+            description: 'ابحث واختار المكان من القائمة.',
           ),
         ],
       ],
@@ -350,8 +376,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     final nameError = name.isEmpty || !AppRegex.lettersOnly.hasMatch(name);
     final phoneError = !AppRegex.phone.hasMatch(phone);
     final senderNameError =
-        senderName.isEmpty || !AppRegex.lettersOnly.hasMatch(senderName);
-    final senderPhoneError = !AppRegex.phone.hasMatch(senderPhone);
+        _isReceiver &&
+        (senderName.isEmpty || !AppRegex.lettersOnly.hasMatch(senderName));
+    final senderPhoneError =
+        _isReceiver && !AppRegex.phone.hasMatch(senderPhone);
     final addressError = !_isOutside && address.isEmpty;
     final samePersonError =
         !senderNameError &&
@@ -528,53 +556,91 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     ),
   );
 
-  Widget _locationDropdown({
+  Widget _placeDropdown({
     required GlobalKey targetKey,
-    required String label,
-    required String? value,
+    required List<_ExternalPlace> places,
     required bool isLoading,
-    required ValueChanged<String?> onChanged,
   }) {
-    final route = _selectedRoute;
+    final label = _isReceiver ? 'مكان الراسل' : 'مكان المستلم';
     return Column(
       key: targetKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _fieldLabel(label),
         const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          // Recreate the form field when the other dropdown changes its value.
-          key: ValueKey((label, value)),
-          initialValue: value,
-          isExpanded: true,
-          isDense: false,
-          itemHeight: null,
-          hint: const Text(
-            'اختر المسار أولًا',
-            style: TextStyle(
+        DropdownMenu<String>(
+          key: ValueKey(('external-place', _selectedPlace, places.length)),
+          initialSelection: _selectedPlace,
+          enabled: !isLoading && places.isNotEmpty,
+          enableFilter: true,
+          requestFocusOnTap: true,
+          expandedInsets: EdgeInsets.zero,
+          menuHeight: 320,
+          hintText: 'ابحث عن المكان',
+          textStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: AppColors.white,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            hintStyle: const TextStyle(
               fontFamily: 'Cairo',
               color: AppColors.textSecondary,
               fontSize: 12,
             ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(
+                color: AppColors.primaryDark,
+                width: 1.5,
+              ),
+            ),
+            disabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
           ),
-          icon: const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: AppColors.textSecondary,
-          ),
-          decoration: _buildInputDecoration(hintText: ''),
-          items: (route == null ? <String>{} : {route.from, route.to})
-              .map(
-                (location) => DropdownMenuItem(
-                  value: location,
-                  child: Text(
-                    location,
-                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                  ),
-                ),
-              )
-              .toList(),
-          onChanged: isLoading || route == null ? null : onChanged,
+          dropdownMenuEntries: [
+            for (final place in places)
+              DropdownMenuEntry<String>(value: place.name, label: place.name),
+          ],
+          onSelected: (name) {
+            if (name == null) return;
+            final place = places.firstWhere((item) => item.name == name);
+            setState(() {
+              if (_selectedPlace != null && _selectedPlace != name) {
+                _nameController.clear();
+                _phoneController.clear();
+                _addressController.clear();
+                _nameError = false;
+                _phoneError = false;
+                _addressError = false;
+              }
+              _selectedPlace = place.name;
+              _selectedRoute = place.route;
+            });
+          },
         ),
+        if (_selectedPlace != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _isReceiver
+                ? 'من $_selectedPlace إلى $_shippingHub'
+                : 'من $_shippingHub إلى $_selectedPlace',
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -745,6 +811,9 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
           builder: (context, state) {
             final isOutside = state.isOutside;
             final pricingState = context.watch<PricingCubit>().state;
+            final externalPlaces = pricingState is PricingLoaded
+                ? _externalPlaces(pricingState.pricing.external)
+                : const <_ExternalPlace>[];
             final resolvedDeliveryCost = isOutside
                 ? _selectedRoute?.deliveryCost
                 : (pricingState is PricingLoaded
@@ -791,92 +860,10 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                       title: 'بيانات المسار',
                       icon: Icons.route_outlined,
                       children: [
-                        _fieldLabel('المسار'),
-                        const SizedBox(height: 6),
-                        DropdownButtonFormField<ShippingRoute>(
-                          initialValue: _selectedRoute,
-                          isExpanded: true,
-                          isDense: false,
-                          itemHeight: null,
-                          hint: const Text(
-                            'اختر المسار',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: AppColors.textSecondary,
-                          ),
-                          decoration: _buildInputDecoration(hintText: ''),
-                          items:
-                              (pricingState is PricingLoaded
-                                      ? pricingState.pricing.external
-                                      : const <ShippingRoute>[])
-                                  .toSet()
-                                  .map(
-                                    (route) => DropdownMenuItem(
-                                      value: route,
-                                      child: Text(
-                                        '${route.from} - ${route.to}',
-                                        style: const TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                          onChanged: isLoading
-                              ? null
-                              : (route) {
-                                  if (route == null ||
-                                      route == _selectedRoute) {
-                                    return;
-                                  }
-                                  setState(() {
-                                    if (_selectedRoute != null) {
-                                      _nameController.clear();
-                                      _phoneController.clear();
-                                      _addressController.clear();
-                                      _nameError = false;
-                                      _phoneError = false;
-                                      _addressError = false;
-                                    }
-                                    _selectedRoute = route;
-                                    _routeReversed = false;
-                                  });
-                                },
-                        ),
-                        const SizedBox(height: 16),
-                        _locationDropdown(
-                          targetKey: _pickupLocationKey,
-                          label: 'مكان الراسل',
-                          value: _pickupLocation,
+                        _placeDropdown(
+                          targetKey: _placeKey,
+                          places: externalPlaces,
                           isLoading: isLoading,
-                          onChanged: (location) {
-                            if (location == null) return;
-                            setState(
-                              () => _routeReversed =
-                                  location != _selectedRoute!.from,
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        _locationDropdown(
-                          targetKey: _dropoffLocationKey,
-                          label: 'مكان المستلم',
-                          value: _dropoffLocation,
-                          isLoading: isLoading,
-                          onChanged: (location) {
-                            if (location == null) return;
-                            setState(
-                              () => _routeReversed =
-                                  location != _selectedRoute!.to,
-                            );
-                          },
                         ),
                       ],
                     ),
