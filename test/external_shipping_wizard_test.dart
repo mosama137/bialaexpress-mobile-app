@@ -146,42 +146,50 @@ void main() {
     await next(tester);
   }
 
-  testWidgets('shipment type and place menus share the five-row search style', (
-    tester,
-  ) async {
-    await goToExternalShipmentStep(tester);
-    final typeMenu = find.byWidgetPredicate(
-      (widget) =>
-          widget is DropdownMenu<String> &&
-          widget.hintText == 'اختر نوع الشحنة',
-    );
-    final placeMenu = find.byWidgetPredicate(
-      (widget) =>
-          widget is DropdownMenu<String> && widget.hintText == 'ابحث عن المكان',
-    );
-    expect(typeMenu, findsOneWidget);
-    expect(placeMenu, findsOneWidget);
+  testWidgets(
+    'shipment type is selection-only while the place menu stays searchable',
+    (tester) async {
+      await goToExternalShipmentStep(tester);
+      final typeMenu = find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownMenu<String> &&
+            widget.hintText == 'اختر نوع الشحنة',
+      );
+      final placeMenu = find.byWidgetPredicate(
+        (widget) =>
+            widget is DropdownMenu<String> &&
+            widget.hintText == 'ابحث عن المكان',
+      );
+      expect(typeMenu, findsOneWidget);
+      expect(placeMenu, findsOneWidget);
 
-    for (final finder in [typeMenu, placeMenu]) {
-      final menu = tester.widget<DropdownMenu<String>>(finder);
-      expect(menu.menuHeight, 240);
-      expect(menu.enableFilter, isTrue);
-      final theme = menu.inputDecorationTheme!;
-      expect(theme.fillColor, AppColors.white);
-      final border = theme.enabledBorder! as OutlineInputBorder;
-      expect(border.borderRadius, BorderRadius.circular(12));
-    }
+      for (final finder in [typeMenu, placeMenu]) {
+        final menu = tester.widget<DropdownMenu<String>>(finder);
+        expect(menu.menuHeight, 240);
+        final theme = menu.inputDecorationTheme!;
+        expect(theme.fillColor, AppColors.white);
+        final border = theme.enabledBorder! as OutlineInputBorder;
+        expect(border.borderRadius, BorderRadius.circular(12));
+      }
 
-    await tester.tap(typeMenu);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('طرد').last);
-    await tester.pumpAndSettle();
-    final typeField = tester.widget<TextField>(
-      find.descendant(of: typeMenu, matching: find.byType(TextField)),
-    );
-    expect(typeField.controller!.text, 'طرد');
-    expect(tester.takeException(), isNull);
-  });
+      final typeMenuWidget = tester.widget<DropdownMenu<String>>(typeMenu);
+      expect(typeMenuWidget.selectOnly, isTrue);
+      expect(typeMenuWidget.enableFilter, isFalse);
+      final placeMenuWidget = tester.widget<DropdownMenu<String>>(placeMenu);
+      expect(placeMenuWidget.selectOnly, isFalse);
+      expect(placeMenuWidget.enableFilter, isTrue);
+
+      await tester.tap(typeMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('طرد').last);
+      await tester.pumpAndSettle();
+      final typeField = tester.widget<TextField>(
+        find.descendant(of: typeMenu, matching: find.byType(TextField)),
+      );
+      expect(typeField.controller!.text, 'طرد');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('external phone back moves from shipment step to parties step', (
     tester,
