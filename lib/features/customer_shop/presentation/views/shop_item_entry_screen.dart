@@ -129,7 +129,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         widget.productCatalogFactory?.call() ?? ProductCatalogCubit.empty();
     final apiCategory = _categoryMeta?.apiCategory;
     if (apiCategory != null) {
-      unawaited(_productCatalog.load(apiCategory));
+      final initialStoreId = apiCategory == 'RESTAURANT'
+          ? context.read<ShopStoresCubit>().state.storeIdFor(apiCategory, widget.existingPlaceName)
+          : null;
+      unawaited(_productCatalog.load(apiCategory, storeId: initialStoreId));
     }
     // No-op when the shell already loaded the store names.
     context.read<ShopStoresCubit>().load();
@@ -852,13 +855,24 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               ),
             );
           }).toList(),
-          onChanged: (name) => setState(() {
-            _selectedStoreName = name;
-            _storeErrorText = null;
-          }),
+          onChanged: (name) {
+            setState(() {
+              _selectedStoreName = name;
+              _storeErrorText = null;
+            });
+            _onStoreChanged(name);
+          },
         ),
       ],
     );
+  }
+
+  void _onStoreChanged(String? name) {
+    final apiCategory = _categoryMeta?.apiCategory;
+    if (apiCategory == 'RESTAURANT') {
+      final storeId = context.read<ShopStoresCubit>().state.storeIdFor(apiCategory, name);
+      unawaited(_productCatalog.load(apiCategory, storeId: storeId));
+    }
   }
 
   Widget _buildProductCard() {

@@ -10,9 +10,9 @@ class ProductsRepositoryImpl implements ProductsRepository {
   ProductsRepositoryImpl(this._remote);
 
   @override
-  Future<Result<List<CatalogProduct>>> getProducts(String category) async {
+  Future<Result<List<CatalogProduct>>> getProducts(String category, {int? storeId}) async {
     try {
-      final products = await _remote.getProducts(category);
+      final products = await _remote.getProducts(category, storeId: storeId);
       return Success(products.map((product) => product.toEntity()).toList());
     } catch (error) {
       return Failure(_mapError(error));

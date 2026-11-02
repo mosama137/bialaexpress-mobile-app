@@ -16,6 +16,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
   final StorageService? _storageService;
   Future<void>? _inFlight;
   String? _inFlightCategory;
+  int? _inFlightStoreId;
   int _requestGeneration = 0;
 
   ProductCatalogCubit(this._getProductsUseCase, this._storageService)
@@ -23,7 +24,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
 
   ProductCatalogCubit.empty() : this(null, null);
 
-  Future<void> load(String? category, {bool forceRefresh = false}) {
+  Future<void> load(String? category, {int? storeId, bool forceRefresh = false}) {
     final useCase = _getProductsUseCase;
     final storage = _storageService;
     if (useCase == null || storage == null) return Future.value();
@@ -34,19 +35,22 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
       return Future.value();
     }
 
-    if (state.category != category) {
+    final isDifferentCategory = state.category != category;
+    final isDifferentStore = state.storeId != storeId;
+    if (isDifferentCategory || isDifferentStore) {
       _requestGeneration++;
     }
 
-    final cached = _readCache(category);
+    final cached = _readCache(category, storeId);
     final currentIsFresh = state.category == category &&
+        state.storeId == storeId &&
         state.status == ProductCatalogStatus.loaded &&
         state.fetchedAt != null &&
         _isFresh(state.fetchedAt!);
 
     if (!forceRefresh && currentIsFresh) return Future.value();
 
-    if (_inFlight != null && _inFlightCategory == category) {
+    if (_inFlight != null && _inFlightCategory == category && _inFlightStoreId == storeId) {
       return _inFlight!;
     }
 
@@ -56,6 +60,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
         ProductCatalogState(
           status: ProductCatalogStatus.loaded,
           category: category,
+          storeId: storeId,
           products: cached.products,
           fetchedAt: cached.fetchedAt,
           isRefreshing: !isFresh || forceRefresh,
@@ -67,28 +72,32 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
         ProductCatalogState(
           status: ProductCatalogStatus.loading,
           category: category,
+          storeId: storeId,
         ),
       );
     }
 
-    final future = _fetch(category, cached, useCase);
+    final future = _fetch(category, storeId, cached, useCase);
     _inFlight = future;
     _inFlightCategory = category;
+    _inFlightStoreId = storeId;
     return future.whenComplete(() {
       if (identical(_inFlight, future)) {
         _inFlight = null;
         _inFlightCategory = null;
+        _inFlightStoreId = null;
       }
     });
   }
 
   Future<void> _fetch(
     String category,
+    int? storeId,
     _CachedCatalog? cached,
     GetProductsUseCase useCase,
   ) async {
     final generation = ++_requestGeneration;
-    final result = await useCase(category);
+    final result = await useCase(category, storeId: storeId);
     if (isClosed || generation != _requestGeneration) return;
 
     switch (result) {
@@ -100,6 +109,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             jsonEncode({
               'version': 1,
               'fetchedAt': now.toIso8601String(),
+              'storeId': storeId,
               'items': products
                   .map(
                     (product) => {
@@ -111,6 +121,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
                   )
                   .toList(),
             }),
+            storeId,
           );
         } catch (_) {
           // A cache write failure must not hide a fresh server response.
@@ -120,6 +131,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
           ProductCatalogState(
             status: ProductCatalogStatus.loaded,
             category: category,
+            storeId: storeId,
             products: products,
             fetchedAt: now,
           ),
@@ -130,6 +142,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             ProductCatalogState(
               status: ProductCatalogStatus.loaded,
               category: category,
+              storeId: storeId,
               products: cached.products,
               fetchedAt: cached.fetchedAt,
               errorMessage: message,
@@ -140,6 +153,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             ProductCatalogState(
               status: ProductCatalogStatus.failed,
               category: category,
+              storeId: storeId,
               errorMessage: message,
             ),
           );
@@ -147,8 +161,8 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
     }
   }
 
-  _CachedCatalog? _readCache(String category) {
-    final raw = _storageService?.getProductCatalogJson(category);
+  _CachedCatalog? _readCache(String category, int? storeId) {
+    final raw = _storageService?.getProductCatalogJson(category, storeId);
     if (raw == null) return null;
 
     try {
@@ -157,6 +171,9 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
       final fetchedAt = DateTime.tryParse(decoded['fetchedAt'] as String? ?? '');
       final rawItems = decoded['items'];
       if (fetchedAt == null || rawItems is! List) return null;
+
+      final cachedStoreId = decoded['storeId'] as int?;
+      if (cachedStoreId != storeId) return null; // store mismatch
 
       final products = rawItems
           .whereType<Map>()

@@ -7,6 +7,7 @@ enum ProductCatalogStatus { idle, loading, loaded, failed }
 class ProductCatalogState extends Equatable {
   final ProductCatalogStatus status;
   final String? category;
+  final int? storeId;
   final List<CatalogProduct> products;
   final DateTime? fetchedAt;
   final bool isRefreshing;
@@ -15,6 +16,7 @@ class ProductCatalogState extends Equatable {
   const ProductCatalogState({
     this.status = ProductCatalogStatus.idle,
     this.category,
+    this.storeId,
     this.products = const [],
     this.fetchedAt,
     this.isRefreshing = false,
@@ -25,6 +27,7 @@ class ProductCatalogState extends Equatable {
   List<Object?> get props => [
         status,
         category,
+        storeId,
         products,
         fetchedAt,
         isRefreshing,

@@ -29,6 +29,19 @@ class ShopStoresState extends Equatable {
         .toList();
   }
 
+  /// Returns the ID of a store matching the given category and name.
+  int? storeIdFor(String? apiCategory, String? storeName) {
+    if (status != ShopStoresStatus.loaded || apiCategory == null || storeName == null) {
+      return null;
+    }
+    for (final store in stores) {
+      if (store.category == apiCategory && store.name == storeName) {
+        return store.id;
+      }
+    }
+    return null;
+  }
+
   @override
   List<Object?> get props => [status, stores];
 }

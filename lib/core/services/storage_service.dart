@@ -173,15 +173,18 @@ class StorageService extends ChangeNotifier {
     await _prefs.remove(_cartKey);
   }
 
-  String? getProductCatalogJson(String category) =>
-      _prefs.getString('$_productCatalogPrefix$category');
+  static String _catalogKey(String category, [int? storeId]) =>
+      storeId != null ? '$_productCatalogPrefix${category}_$storeId' : '$_productCatalogPrefix$category';
 
-  Future<void> saveProductCatalogJson(String category, String json) async {
-    await _prefs.setString('$_productCatalogPrefix$category', json);
+  String? getProductCatalogJson(String category, [int? storeId]) =>
+      _prefs.getString(_catalogKey(category, storeId));
+
+  Future<void> saveProductCatalogJson(String category, String json, [int? storeId]) async {
+    await _prefs.setString(_catalogKey(category, storeId), json);
   }
 
-  Future<void> clearProductCatalog(String category) async {
-    await _prefs.remove('$_productCatalogPrefix$category');
+  Future<void> clearProductCatalog(String category, [int? storeId]) async {
+    await _prefs.remove(_catalogKey(category, storeId));
   }
 
   /// Persists the shop cart's recipient form fields (name/phone/address/notes)

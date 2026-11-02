@@ -7,6 +7,6 @@ class GetProductsUseCase {
 
   GetProductsUseCase(this._repository);
 
-  Future<Result<List<CatalogProduct>>> call(String category) =>
-      _repository.getProducts(category);
+  Future<Result<List<CatalogProduct>>> call(String category, {int? storeId}) =>
+      _repository.getProducts(category, storeId: storeId);
 }

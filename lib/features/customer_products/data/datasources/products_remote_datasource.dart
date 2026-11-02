@@ -3,7 +3,7 @@ import '../../../../core/network/api_endpoints.dart';
 import '../models/catalog_product_model.dart';
 
 abstract class ProductsRemoteDataSource {
-  Future<List<CatalogProductModel>> getProducts(String category);
+  Future<List<CatalogProductModel>> getProducts(String category, {int? storeId});
 }
 
 class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
@@ -12,10 +12,12 @@ class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
   ProductsRemoteDataSourceImpl(this._apiClient);
 
   @override
-  Future<List<CatalogProductModel>> getProducts(String category) async {
+  Future<List<CatalogProductModel>> getProducts(String category, {int? storeId}) async {
+    final query = <String, dynamic>{'category': category};
+    if (storeId != null) query['storeId'] = storeId;
     final response = await _apiClient.dio.get(
       ApiEndpoints.clientProducts,
-      queryParameters: {'category': category},
+      queryParameters: query,
     );
     final list = response.data['data'] as List;
     return list
