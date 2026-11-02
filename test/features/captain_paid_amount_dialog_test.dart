@@ -3,10 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tawseel/core/widgets/app_dialog.dart';
 
 void main() {
-  testWidgets('amount dialog rejects zero and normalizes valid amounts', (
+  testWidgets('amount dialog accepts zero/empty and normalizes valid amounts', (
     tester,
   ) async {
     String? result;
+
+    Future<void> openDialog() async {
+      result = null;
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -25,13 +32,18 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('open'));
+    await openDialog();
+    await tester.tap(find.text('تأكيد'));
     await tester.pumpAndSettle();
+    expect(result, '0.00');
+
+    await openDialog();
     await tester.enterText(find.byKey(const Key('amount-dialog-field')), '0');
     await tester.tap(find.text('تأكيد'));
-    await tester.pump();
-    expect(find.text('أدخل مبلغاً صحيحاً أكبر من صفر'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(result, '0.00');
 
+    await openDialog();
     await tester.enterText(
       find.byKey(const Key('amount-dialog-field')),
       '125.5',
@@ -39,5 +51,14 @@ void main() {
     await tester.tap(find.text('تأكيد'));
     await tester.pumpAndSettle();
     expect(result, '125.50');
+
+    await openDialog();
+    await tester.enterText(
+      find.byKey(const Key('amount-dialog-field')),
+      'abc',
+    );
+    await tester.tap(find.text('تأكيد'));
+    await tester.pump();
+    expect(find.text('أدخل مبلغاً صحيحاً'), findsOneWidget);
   });
 }

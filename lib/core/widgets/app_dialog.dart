@@ -179,12 +179,13 @@ class _AmountDialogState extends State<_AmountDialog> {
 
   String? _normalizedAmount() {
     final raw = _controller.text.trim();
+    if (raw.isEmpty) return '0.00';
     if (!RegExp(r'^(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$').hasMatch(raw)) {
       return null;
     }
     try {
       final cents = moneyCents(raw);
-      return cents <= 0 ? null : centsMoney(cents);
+      return cents < 0 ? null : centsMoney(cents);
     } on FormatException {
       return null;
     }
@@ -193,7 +194,7 @@ class _AmountDialogState extends State<_AmountDialog> {
   void _submit() {
     final amount = _normalizedAmount();
     if (amount == null) {
-      setState(() => _error = 'أدخل مبلغاً صحيحاً أكبر من صفر');
+      setState(() => _error = 'أدخل مبلغاً صحيحاً');
       return;
     }
     Navigator.of(context).pop(amount);

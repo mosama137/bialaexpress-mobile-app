@@ -42,14 +42,16 @@ class _ShipmentDraft {
   final phone = TextEditingController();
   final address = TextEditingController();
   final notes = TextEditingController();
-  final collection = TextEditingController(text: '0.00');
+  final collection = TextEditingController();
 
   Map<String, dynamic> toJson() => {
     'receiverName': name.text.trim(),
     'receiverPhone': phone.text.trim(),
     'receiverAddress': address.text.trim(),
     'notes': notes.text.trim(),
-    'collectedPrice': centsMoney(moneyCents(collection.text.trim())),
+    'collectedPrice': centsMoney(
+      moneyCents(collection.text.trim().isEmpty ? '0.00' : collection.text.trim()),
+    ),
   };
 
   void dispose() {
