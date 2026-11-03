@@ -96,7 +96,7 @@ class _StreamingLocation extends ForegroundLocation {
     onCancel: () => cancellations++,
   );
   @override
-  Stream<Position> positions() => stream.stream;
+  Stream<Position> positions([LocationAccuracy accuracy = LocationAccuracy.high]) => stream.stream;
   @override
   Future<bool> isEnabled() async => true;
   @override

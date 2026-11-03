@@ -91,14 +91,27 @@ class ForegroundLocation {
   Future<LocationPermission> permission() => Geolocator.checkPermission();
   Future<LocationPermission> requestPermission() =>
       Geolocator.requestPermission();
-  Stream<Position> positions() => Geolocator.getPositionStream(
-    locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-  );
+  Stream<Position> positions([LocationAccuracy accuracy = LocationAccuracy.high]) =>
+      Geolocator.getPositionStream(
+        locationSettings: LocationSettings(accuracy: accuracy),
+      );
 
   Future<Position> current({Duration timeout = const Duration(seconds: 20)}) =>
-      _acquisition ??= _acquire(timeout).whenComplete(() {
+      _acquisition ??= _acquireTwoStage(timeout).whenComplete(() {
         _acquisition = null;
       });
+
+  Future<Position> _acquireTwoStage(Duration totalTimeout) async {
+    const stageTimeout = Duration(seconds: 10);
+    try {
+      return await _acquire(stageTimeout, LocationAccuracy.high);
+    } catch (e) {
+      if (e is CoverageBlocked) {
+        rethrow;
+      }
+      return await _acquire(stageTimeout, LocationAccuracy.medium);
+    }
+  }
 
   /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
   /// null when the platform holds nothing usable; never throws.
@@ -110,7 +123,7 @@ class ForegroundLocation {
     }
   }
 
-  Future<Position> _acquire(Duration timeout) async {
+  Future<Position> _acquire(Duration timeout, LocationAccuracy accuracy) async {
     final result = Completer<Position>();
     StreamSubscription<Position>? subscription;
     Timer? deadline;
@@ -121,7 +134,7 @@ class ForegroundLocation {
     _cancel = () =>
         fail(const CoverageBlocked(CoverageStatus.locationRequired));
     try {
-      subscription = positions().listen(
+      subscription = positions(accuracy).listen(
         (position) {
           if (!result.isCompleted) result.complete(position);
         },
