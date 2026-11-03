@@ -42,6 +42,21 @@ class ShopStoresState extends Equatable {
     return null;
   }
 
+  /// Returns the WhatsApp number for a store matching the given store name
+  /// (optionally matching category if provided).
+  String? whatsappFor(String storeName, {String? apiCategory}) {
+    if (status != ShopStoresStatus.loaded) return null;
+    final trimmed = storeName.trim();
+    for (final store in stores) {
+      if (apiCategory != null && store.category != apiCategory) continue;
+      if (store.name.trim() == trimmed) {
+        final phone = store.whatsappNumber?.trim();
+        if (phone != null && phone.isNotEmpty) return phone;
+      }
+    }
+    return null;
+  }
+
   @override
   List<Object?> get props => [status, stores];
 }

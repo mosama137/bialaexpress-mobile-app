@@ -17,7 +17,10 @@ class StoresRemoteDataSourceImpl implements StoresRemoteDataSource {
     // Errors propagate to StoresRepositoryImpl as a Failure; ShopStoresCubit
     // treats that as "no store names" and every screen falls back to the
     // legacy category-as-place behavior instead of blocking the shop.
-    final response = await _apiClient.dio.get(ApiEndpoints.clientStores);
+    final endpoint = _apiClient.userRole == 'driver'
+        ? ApiEndpoints.captainStores
+        : ApiEndpoints.clientStores;
+    final response = await _apiClient.dio.get(endpoint);
     final list = response.data['data'] as List;
     return list
         .map((e) => ShopStoreModel.fromJson(e as Map<String, dynamic>))

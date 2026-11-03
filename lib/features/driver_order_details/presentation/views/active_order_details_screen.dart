@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_content.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../../driver_home/data/collected_shops_store.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/domain/usecases/confirm_shop_collected_usecase.dart';
@@ -18,6 +19,35 @@ import '../../../driver_home/domain/usecases/mark_order_on_the_way_usecase.dart'
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
 import '../widgets/captain_shipments_card.dart';
+
+CaptainStoreLookup? _captainStoreLookupOverride;
+
+CaptainStoreLookup _captainStoreLookup() {
+  return _captainStoreLookupOverride ?? const CaptainStoreLookupImpl();
+}
+
+@visibleForTesting
+void setCaptainStoreLookupForTesting(CaptainStoreLookup? lookup) {
+  _captainStoreLookupOverride = lookup;
+}
+
+abstract class CaptainStoreLookup {
+  String? whatsappForStore(String name, {String? apiCategory});
+}
+
+class CaptainStoreLookupImpl implements CaptainStoreLookup {
+  const CaptainStoreLookupImpl();
+
+  @override
+  String? whatsappForStore(String name, {String? apiCategory}) {
+    try {
+      final cubit = getIt<ShopStoresCubit>();
+      return cubit.state.whatsappFor(name, apiCategory: apiCategory);
+    } catch (_) {
+      return null;
+    }
+  }
+}
 
 class ActiveOrderDetailsScreen extends StatefulWidget {
   final String orderId;
@@ -38,6 +68,14 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   );
   final Set<int> _confirmingShops = {};
   bool _markingOnTheWay = false;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      getIt<ShopStoresCubit>().load();
+    } catch (_) {}
+  }
 
   Future<void> _confirmOnTheWay(BuildContext context, int orderId) async {
     setState(() => _markingOnTheWay = true);
@@ -257,12 +295,12 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                         const SizedBox(height: 16),
                       ],
 
-                      // Shopping: receiver/sender contact surfaces immediately
-                      // after accept (not deferred to the completion page) so
-                      // the captain can call them while still collecting.
+                      // Shopping: receiver info surfaces as Card 1 immediately
+                      // after accept so the captain can see the name, call the phone,
+                      // and see the delivery address while collecting.
                       if (isActive &&
                           order.type == CaptainOrderType.shopping) ...[
-                        _buildContactCard(order),
+                        _buildReceiverInfoCard(order),
                         const SizedBox(height: 16),
                       ],
 
@@ -746,6 +784,38 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                   ],
                 ),
               ),
+              Builder(
+                builder: (context) {
+                  final storesState = context.watch<ShopStoresCubit?>()?.state;
+                  final storePhone = storesState != null
+                      ? storesState.whatsappFor(shop.shopName)
+                      : _captainStoreLookup().whatsappForStore(shop.shopName);
+                  if (storePhone == null || storePhone.trim().isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Semantics(
+                      button: true,
+                      label: 'مشاركة القائمة عبر واتساب',
+                      child: IconButton(
+                        tooltip: 'مشاركة عبر واتساب',
+                        onPressed: () => _openWhatsAppForStore(storePhone, order, shop),
+                        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                        padding: const EdgeInsets.all(6),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.primaryGlow,
+                        ),
+                        icon: const Icon(
+                          Icons.share_rounded,
+                          color: AppColors.primaryDark,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
               if (showConfirmButtons) ...[
                 const SizedBox(width: 8),
                 _buildShopConfirmButton(order, shop),
@@ -884,7 +954,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   static bool _hasValue(String? value) =>
       value != null && value.trim().isNotEmpty && value.trim() != '-';
 
-  String _formatQuantity(double quantity) =>
+  static String _formatQuantity(double quantity) =>
       quantity == quantity.roundToDouble()
       ? quantity.toInt().toString()
       : quantity.toString();
@@ -979,6 +1049,43 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     );
   }
 
+  Widget _buildReceiverInfoCard(CaptainOrderEntity order) {
+    return _cardContainer(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'بيانات المستلم',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildInfoRow(
+            'اسم المستلم',
+            _hasValue(order.receiverName) ? order.receiverName : 'غير محدد',
+          ),
+          const Divider(height: 24, color: AppColors.inactive),
+          _buildInfoRow(
+            'رقم المستلم',
+            _hasValue(order.receiverPhone) ? order.receiverPhone : 'غير محدد',
+            isLtr: true,
+            callPhoneNumber: _hasValue(order.receiverPhone) ? order.receiverPhone : null,
+          ),
+          const Divider(height: 24, color: AppColors.inactive),
+          _buildInfoRow(
+            'العنوان',
+            _hasValue(order.address) ? order.address! : 'غير محدد',
+            fullWidth: true,
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Card 3 — اسم/رقم المستلم (قابل للاتصال) + اسم/رقم الراسل (قابل للاتصال).
   Widget _buildContactCard(CaptainOrderEntity order) {
     return _cardContainer(
@@ -1027,6 +1134,20 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
   static Future<void> _call(String phoneNumber) =>
       launchUrl(Uri(scheme: 'tel', path: phoneNumber));
+
+  static Future<void> _openWhatsAppForStore(String phoneNumber, CaptainOrderEntity order, CaptainShopDetail shop) async {
+    final digits = phoneNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    final international = digits.startsWith('0') ? '2$digits' : digits;
+
+    final buffer = StringBuffer();
+    buffer.writeln('ع السريع بيلا ${order.formattedOrderId}');
+    for (final item in shop.items) {
+      buffer.writeln('${item.itemName} ${_formatQuantity(item.quantity)} ${item.unit}');
+    }
+    final text = buffer.toString().trim();
+    final url = Uri.parse('https://wa.me/$international?text=${Uri.encodeComponent(text)}');
+    await launchUrl(url, mode: LaunchMode.externalApplication);
+  }
 
   Widget _buildRouteRow({required String title, required String value}) {
     return Row(

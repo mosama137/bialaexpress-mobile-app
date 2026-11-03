@@ -254,10 +254,11 @@ final GoRouter appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) {
         final id = state.pathParameters['id'] ?? '';
-        // Since it's outside the Shell, we must provide DriverSessionCubit here as well if we want to access it
-        // Or we can just use the globally available singleton instance.
-        return BlocProvider.value(
-          value: getIt<DriverSessionCubit>(),
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: getIt<DriverSessionCubit>()),
+            BlocProvider.value(value: getIt<ShopStoresCubit>()),
+          ],
           child: ActiveOrderDetailsScreen(orderId: id),
         );
       },

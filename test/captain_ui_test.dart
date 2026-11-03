@@ -290,13 +290,19 @@ void main() {
           );
           await reachable(tester, find.text('01000000000'));
           final calls = find.byTooltip('اتصال');
-          expect(calls, findsNWidgets(2));
+          final expectedCalls = value.type == CaptainOrderType.shopping ? 1 : 2;
+          expect(calls, findsNWidgets(expectedCalls));
           for (final element in calls.evaluate()) {
             final target = tester.getSize(find.byWidget(element.widget));
             expect(target.width, greaterThanOrEqualTo(48));
             expect(target.height, greaterThanOrEqualTo(48));
           }
           if (value.type == CaptainOrderType.shopping) {
+            await reachable(tester, find.text('بيانات المستلم'));
+            expect(find.text('اسم المستلم'), findsOneWidget);
+            expect(find.text('رقم المستلم'), findsOneWidget);
+            expect(find.text('العنوان'), findsOneWidget);
+
             await reachable(tester, find.text('تم'));
             final button = find.ancestor(
               of: find.text('تم'),
@@ -507,6 +513,50 @@ void main() {
         await tester.tap(find.text('إلغاء'));
         await tester.pumpAndSettle();
       }
+  testWidgets(
+    'shopping store whatsapp share button displays only when store phone exists',
+    (tester) async {
+      final shoppingOrder = _order(shopping: true);
+      order = shoppingOrder;
+      sessionState = DriverSessionReady(
+        completedOrders: const [],
+        isAvailable: false,
+        activeOrder: order,
+      );
+
+      // 1. Without registered whatsapp number -> share button hidden
+      setCaptainStoreLookupForTesting(
+        _FakeStoreLookup({}),
+      );
+      await pump(
+        tester,
+        const ActiveOrderDetailsScreen(orderId: '41'),
+        const Size(360, 640),
+      );
+      expect(find.byTooltip('مشاركة عبر واتساب'), findsNothing);
+
+      // 2. With registered whatsapp number -> share button visible
+      final shopName = shoppingOrder.shoppingDetails!.shops.first.shopName;
+      setCaptainStoreLookupForTesting(
+        _FakeStoreLookup({shopName: '01012345678'}),
+      );
+      await pump(
+        tester,
+        const ActiveOrderDetailsScreen(orderId: '41'),
+        const Size(360, 640),
+      );
+      await reachable(tester, find.byTooltip('مشاركة عبر واتساب'));
+      expect(find.byTooltip('مشاركة عبر واتساب'), findsOneWidget);
+
+      setCaptainStoreLookupForTesting(null);
     },
   );
+}
+
+class _FakeStoreLookup implements CaptainStoreLookup {
+  final Map<String, String> phoneMap;
+  _FakeStoreLookup(this.phoneMap);
+
+  @override
+  String? whatsappForStore(String name, {String? apiCategory}) => phoneMap[name];
 }

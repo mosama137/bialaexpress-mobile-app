@@ -9,13 +9,15 @@ class ShopStore extends Equatable {
   /// 'VEGETABLES' | 'NUTS' | 'BAKERY' | 'DAIRY'.
   final String category;
   final String name;
+  final String? whatsappNumber;
 
   const ShopStore({
     required this.id,
     required this.category,
     required this.name,
+    this.whatsappNumber,
   });
 
   @override
-  List<Object?> get props => [id, category, name];
+  List<Object?> get props => [id, category, name, whatsappNumber];
 }

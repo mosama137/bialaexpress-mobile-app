@@ -39,6 +39,8 @@ class ApiClient {
   @visibleForTesting
   Dio get sessionDio => _refreshDio;
 
+  String? get userRole => _storageService.getUserRole();
+
   ApiClient(TokenStorage tokenStorage, StorageService storageService)
     : _tokenStorage = tokenStorage,
       _storageService = storageService,

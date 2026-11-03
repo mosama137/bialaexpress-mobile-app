@@ -17,7 +17,12 @@ class StoresRepositoryImpl implements StoresRepository {
       return Success(
         models
             .map(
-              (m) => ShopStore(id: m.id, category: m.category, name: m.name),
+              (m) => ShopStore(
+                id: m.id,
+                category: m.category,
+                name: m.name,
+                whatsappNumber: m.whatsappNumber,
+              ),
             )
             .toList(),
       );

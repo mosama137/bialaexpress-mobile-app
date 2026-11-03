@@ -40,6 +40,7 @@ class ApiEndpoints {
   // Captain
   static const String captainStats = '/captain/stats';
   static const String captainStatus = '/captain/status';
+  static const String captainStores = '/captain/stores';
 
   // Orders — captain
   static const String orderCaptain = '/order/captain';
