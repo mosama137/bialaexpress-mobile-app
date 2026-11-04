@@ -102,28 +102,49 @@ class ForegroundLocation {
       });
 
   Future<Position> _acquireTwoStage(Duration totalTimeout) async {
-    const stageTimeout = Duration(seconds: 10);
     try {
-      return await _acquire(stageTimeout, LocationAccuracy.high);
+      return await _acquire(
+        const Duration(seconds: 8),
+        LocationAccuracy.medium,
+      );
     } catch (e) {
-      if (e is CoverageBlocked) {
-        rethrow;
-      }
-      return await _acquire(stageTimeout, LocationAccuracy.medium);
+      if (e is CoverageBlocked) rethrow;
+      return await _acquire(
+        const Duration(seconds: 12),
+        LocationAccuracy.high,
+      );
     }
   }
 
   /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
-  /// null when the platform holds nothing usable; never throws.
+  /// null when the platform holds nothing usable, or when the cached fix is
+  /// stale (>5 min) or inaccurate (>2000 m); never throws.
   Future<Position?> lastKnown() async {
     try {
-      return await Geolocator.getLastKnownPosition();
+      final position = await Geolocator.getLastKnownPosition();
+      if (position == null) return null;
+      if (!position.accuracy.isFinite ||
+          position.accuracy <= 0 ||
+          position.accuracy > 2000) {
+        return null;
+      }
+      final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
+      if (age > const Duration(minutes: 5) ||
+          age < const Duration(seconds: -30) ||
+          !position.latitude.isFinite ||
+          position.latitude.abs() > 90 ||
+          !position.longitude.isFinite ||
+          position.longitude.abs() > 180) {
+        return null;
+      }
+      return position;
     } catch (_) {
       return null;
     }
   }
 
   Future<Position> _acquire(Duration timeout, LocationAccuracy accuracy) async {
+    final stopwatch = Stopwatch()..start();
     final result = Completer<Position>();
     StreamSubscription<Position>? subscription;
     Timer? deadline;
@@ -136,7 +157,16 @@ class ForegroundLocation {
     try {
       subscription = positions(accuracy).listen(
         (position) {
-          if (!result.isCompleted) result.complete(position);
+          if (!result.isCompleted) {
+            stopwatch.stop();
+            if (kDebugMode) {
+              final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
+              debugPrint(
+                '[CoverageLocation] Acquired via stream (accuracy: ${position.accuracy}m, requested: $accuracy, age: ${age.inSeconds}s, duration: ${stopwatch.elapsedMilliseconds}ms)',
+              );
+            }
+            result.complete(position);
+          }
         },
         onError: (Object error) => fail(error),
         onDone: () =>
@@ -184,6 +214,7 @@ class CoverageController extends ChangeNotifier {
   bool get confirmingOrder =>
       _orderConfirmation != null && !_orderConfirmation!.isCompleted;
   int? _generation;
+  int? _disabledGeneration;
   bool _foreground = true;
   bool _settingsPending = false;
   bool _openingSettings = false;
@@ -223,6 +254,7 @@ class CoverageController extends ChangeNotifier {
     _location.cancel();
     cancelOrder();
     _generation = generation;
+    _disabledGeneration = null;
     _prompted = false;
     _settingsPending = false;
     _set(CoverageStatus.idle);
@@ -420,6 +452,9 @@ class CoverageController extends ChangeNotifier {
       extra: {ApiClient.sessionGenerationKey: generation},
     );
     try {
+      if (_disabledGeneration == generation) {
+        return finish(CoverageStatus.disabled);
+      }
       try {
         final probe = await _api.dio.post(
           ApiEndpoints.clientCoverageCheck,
@@ -428,6 +463,7 @@ class CoverageController extends ChangeNotifier {
         );
         guard();
         if (_parse(probe.data) == CoverageStatus.disabled) {
+          _disabledGeneration = generation;
           return finish(CoverageStatus.disabled);
         }
         return finish(CoverageStatus.unavailable);
@@ -466,7 +502,14 @@ class CoverageController extends ChangeNotifier {
           // only upgrade a timeout, never accept a bad location.
           final cached = await _location.lastKnown();
           if (cached == null) {
+            if (kDebugMode) {
+              debugPrint('[CoverageLocation] Stream timeout and no valid cached lastKnown position');
+            }
             throw const CoverageBlocked(CoverageStatus.locationRequired);
+          }
+          if (kDebugMode) {
+            final age = DateTime.now().toUtc().difference(cached.timestamp.toUtc());
+            debugPrint('[CoverageLocation] Fallback to lastKnown position (accuracy: ${cached.accuracy}m, age: ${age.inSeconds}s)');
           }
           return cached;
         }
@@ -475,6 +518,9 @@ class CoverageController extends ChangeNotifier {
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
           position.accuracy > 2000) {
+        if (kDebugMode) {
+          debugPrint('[CoverageLocation] Position accuracy insufficient: ${position.accuracy}m');
+        }
         return finish(CoverageStatus.uncertain);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
@@ -484,6 +530,9 @@ class CoverageController extends ChangeNotifier {
           position.latitude.abs() > 90 ||
           !position.longitude.isFinite ||
           position.longitude.abs() > 180) {
+        if (kDebugMode) {
+          debugPrint('[CoverageLocation] Position timestamp/coordinates invalid or stale (age: ${age.inSeconds}s)');
+        }
         return finish(CoverageStatus.locationRequired);
       }
       final location = <String, dynamic>{
@@ -499,6 +548,9 @@ class CoverageController extends ChangeNotifier {
       );
       guard();
       final status = _parse(response.data);
+      if (kDebugMode) {
+        debugPrint('[CoverageLocation] Final coverage response status: $status');
+      }
       return finish(
         status,
         status == CoverageStatus.available ? location : null,
