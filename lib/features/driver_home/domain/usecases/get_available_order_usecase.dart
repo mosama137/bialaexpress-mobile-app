@@ -9,4 +9,18 @@ class GetAvailableOrderUseCase {
   GetAvailableOrderUseCase(this._repository);
 
   Future<Result<CaptainOrderEntity?>> call() => _repository.getAvailableOrder();
+
+  Future<Result<List<CaptainOrderEntity>>> getAll() async {
+    try {
+      final dynamic future = _repository.getAvailableOrders();
+      if (future is Future<Result<List<CaptainOrderEntity>>>) {
+        return await future;
+      }
+    } catch (_) {}
+    final single = await call();
+    return switch (single) {
+      Success(data: final order) => Success(order != null ? [order] : const []),
+      Failure(message: final message) => Failure(message),
+    };
+  }
 }

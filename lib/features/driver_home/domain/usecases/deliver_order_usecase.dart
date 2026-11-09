@@ -8,7 +8,15 @@ class DeliverOrderUseCase {
   final CaptainOrderRepository _repository;
   DeliverOrderUseCase(this._repository);
 
-  Future<Result<void>> call() => _repository.deliverOrder();
+  Future<Result<void>> call({int? orderId}) async {
+    if (orderId != null) {
+      try {
+        final dynamic future = _repository.deliverOrder(orderId: orderId);
+        if (future is Future<Result<void>>) return await future;
+      } catch (_) {}
+    }
+    return _repository.deliverOrder();
+  }
 
   Future<Result<CaptainWorkflowUpdate>> updateShipmentWorkflow(
     int orderId,

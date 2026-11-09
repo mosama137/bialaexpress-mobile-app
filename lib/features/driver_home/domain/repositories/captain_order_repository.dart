@@ -5,14 +5,17 @@ abstract class CaptainOrderRepository {
   /// Returns the single order currently offered to this captain, or null when there is none.
   Future<Result<CaptainOrderEntity?>> getAvailableOrder();
 
+  /// Returns all active and pending orders currently assigned to this captain.
+  Future<Result<List<CaptainOrderEntity>>> getAvailableOrders();
+
   /// Accepts the currently offered order; returns its new status ('IN_PROGRESS').
-  Future<Result<String>> acceptOrder();
+  Future<Result<String>> acceptOrder({int? orderId});
 
   /// Rejects the currently offered order; the backend reassigns it.
-  Future<Result<void>> rejectOrder();
+  Future<Result<void>> rejectOrder({int? orderId});
 
   /// Marks the captain's in-progress order delivered.
-  Future<Result<void>> deliverOrder();
+  Future<Result<void>> deliverOrder({int? orderId});
   Future<Result<CaptainWorkflowUpdate>> updateShipmentWorkflow(
     int orderId,
     ShipmentAction action, {
@@ -41,5 +44,5 @@ abstract class CaptainOrderRepository {
   );
 
   /// Marks a fully-collected shopping order as on the way to the customer.
-  Future<Result<void>> markOnTheWay();
+  Future<Result<void>> markOnTheWay({int? orderId});
 }

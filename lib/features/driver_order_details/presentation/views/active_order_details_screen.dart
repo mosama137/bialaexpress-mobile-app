@@ -79,7 +79,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
   Future<void> _confirmOnTheWay(BuildContext context, int orderId) async {
     setState(() => _markingOnTheWay = true);
-    final result = await _markOnTheWay();
+    final result = await _markOnTheWay(orderId: orderId);
     if (!mounted) return;
     switch (result) {
       case Success():
@@ -152,7 +152,9 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
       secondaryLabel: 'تراجع',
     );
     if (confirmed != true || !context.mounted) return;
-    context.read<DriverSessionCubit>().completeActiveOrder();
+    context.read<DriverSessionCubit>().completeActiveOrder(
+      orderId: int.tryParse(widget.orderId),
+    );
     context.pop();
   }
 
@@ -188,15 +190,18 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
           textDirection: TextDirection.rtl,
           child: BlocConsumer<DriverSessionCubit, DriverSessionState>(
             // Only a saved terminal snapshot proves custody has been released.
-            listenWhen: (previous, current) =>
-                previous.activeOrder?.id == int.tryParse(orderId) &&
-                current.activeOrder?.id != int.tryParse(orderId) &&
-                current.completedOrders.any(
-                  (order) =>
-                      order.id == int.tryParse(orderId) &&
-                      order.hasShipments &&
-                      order.isConfirmedTerminal,
-                ),
+            listenWhen: (previous, current) {
+              final targetId = int.tryParse(orderId);
+              if (targetId == null) return false;
+              return previous.isOrderActive(targetId) &&
+                  !current.isOrderActive(targetId) &&
+                  current.completedOrders.any(
+                    (order) =>
+                        order.id == targetId &&
+                        order.hasShipments &&
+                        order.isConfirmedTerminal,
+                  );
+            },
             listener: (context, state) {
               if (ModalRoute.of(context)?.isCurrent == true) {
                 final completed = state.completedOrders.firstWhere(
@@ -233,7 +238,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                 );
               }
 
-              final isActive = state.activeOrder?.id == order.id;
+              final isActive = state.isOrderActive(order.id);
               // `availableOffer` and `activeOrder` are meant to be mutually
               // exclusive, but a re-offered order (reassigned back to this
               // captain under the same id) can briefly leave both set to the
@@ -241,7 +246,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               // real active order, not an offer to accept/reject again —
               // showing Accept/Decline on an order the captain already holds
               // is the confusing, wrong screen.
-              final isOffer = state.availableOffer?.id == order.id && !isActive;
+              final isOffer = state.isOrderOffer(order.id);
               final isAccepting =
                   state is DriverSessionReady && state.isAccepting;
               // Full route/receiver/shop details only reveal once the captain has
@@ -509,12 +514,14 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                                         child: OutlinedButton(
                                           onPressed: isAccepting
                                               ? null
-                                              : () {
+                                                : () {
                                                   context
                                                       .read<
                                                         DriverSessionCubit
                                                       >()
-                                                      .declineCurrentOffer();
+                                                      .declineCurrentOffer(
+                                                        orderId: order.id,
+                                                      );
                                                   context.pop();
                                                 },
                                           style: OutlinedButton.styleFrom(
@@ -564,7 +571,9 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                                                       .read<
                                                         DriverSessionCubit
                                                       >()
-                                                      .acceptCurrentOffer();
+                                                      .acceptCurrentOffer(
+                                                        orderId: order.id,
+                                                      );
                                                 },
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: AppColors.primary,

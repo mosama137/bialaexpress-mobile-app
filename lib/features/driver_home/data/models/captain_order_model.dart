@@ -1,27 +1,46 @@
 import '../../domain/entities/captain_order_entity.dart';
 import '../../../../core/models/shipment_workflow.dart';
 
-/// Wraps `GET /captain/order` → `data: {captainId, order}`.
+/// Wraps `GET /captain/order` → `data: {captainId, order, orders}`.
 /// `order` is null when nothing is available for this captain.
 class AvailableOrderResponseModel {
   final int captainId;
   final CaptainOrderModel? order;
+  final List<CaptainOrderModel> orders;
 
-  const AvailableOrderResponseModel({required this.captainId, this.order});
+  const AvailableOrderResponseModel({
+    required this.captainId,
+    this.order,
+    this.orders = const [],
+  });
 
   factory AvailableOrderResponseModel.fromJson(Map<String, dynamic> json) {
     final rawOrder = json['order'];
-    if (!json.containsKey('order') ||
+    final rawOrders = json['orders'];
+    if ((!json.containsKey('order') && rawOrders is! List) ||
         (rawOrder != null && rawOrder is! Map<String, dynamic>) ||
         (rawOrder is Map<String, dynamic> &&
             (rawOrder['orderStatus'] ?? rawOrder['status']) is! String)) {
       throw const FormatException('Invalid captain assignment');
     }
+    final parsedOrder = rawOrder is Map<String, dynamic>
+        ? CaptainOrderModel.fromJson(rawOrder)
+        : null;
+    final parsedOrders = rawOrders is List
+        ? rawOrders
+              .whereType<Map<String, dynamic>>()
+              .where(
+                (item) => (item['orderStatus'] ?? item['status']) is String,
+              )
+              .map(CaptainOrderModel.fromJson)
+              .toList()
+        : (parsedOrder != null
+              ? <CaptainOrderModel>[parsedOrder]
+              : const <CaptainOrderModel>[]);
     return AvailableOrderResponseModel(
       captainId: json['captainId'] as int? ?? 0,
-      order: rawOrder is Map<String, dynamic>
-          ? CaptainOrderModel.fromJson(rawOrder)
-          : null,
+      order: parsedOrder ?? parsedOrders.firstOrNull,
+      orders: parsedOrders,
     );
   }
 }

@@ -26,10 +26,32 @@ class ActiveOrderStore {
   }
 
   static const _activeOrderKey = 'captain_active_order';
+  static const _activeOrdersKey = 'captain_active_orders';
   static const _completedOrdersKey = 'captain_completed_orders';
   static const _isAvailableKey = 'captain_is_available';
 
-  CaptainOrderEntity? read() => _decodeOne(_prefs.getString(_activeOrderKey));
+  CaptainOrderEntity? read() =>
+      readAll().firstOrNull ?? _decodeOne(_prefs.getString(_activeOrderKey));
+
+  List<CaptainOrderEntity> readAll() {
+    final raw = _prefs.getString(_activeOrdersKey);
+    if (raw != null) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final parsed = <CaptainOrderEntity>[];
+          for (final item in decoded.whereType<Map<String, dynamic>>()) {
+            try {
+              parsed.add(CaptainOrderModel.fromJson(item).toEntity());
+            } catch (_) {}
+          }
+          return parsed;
+        }
+      } catch (_) {}
+    }
+    final legacy = _decodeOne(_prefs.getString(_activeOrderKey));
+    return legacy != null ? [legacy] : const [];
+  }
 
   /// Last confirmed value only. Startup must reconcile via GET /captain/status.
   bool readIsAvailable() => _prefs.getBool(_isAvailableKey) ?? false;
@@ -42,10 +64,59 @@ class ActiveOrderStore {
     bool Function()? isCurrentSession,
   }) => _write(() async {
     if (isCurrentSession != null && !isCurrentSession()) return;
-    if (!await _prefs.setString(_activeOrderKey, jsonEncode(_encode(order)))) {
+    final current = readAll();
+    final updated = <CaptainOrderEntity>[];
+    var replaced = false;
+    for (final existing in current) {
+      if (existing.id == order.id) {
+        updated.add(order);
+        replaced = true;
+      } else {
+        updated.add(existing);
+      }
+    }
+    if (!replaced) updated.add(order);
+    await _persistActiveList(updated);
+  });
+
+  Future<void> saveAll(
+    List<CaptainOrderEntity> orders, {
+    bool Function()? isCurrentSession,
+  }) => _write(() async {
+    if (isCurrentSession != null && !isCurrentSession()) return;
+    await _persistActiveList(orders);
+  });
+
+  Future<void> removeActive(
+    int orderId, {
+    bool Function()? isCurrentSession,
+  }) => _write(() async {
+    if (isCurrentSession != null && !isCurrentSession()) return;
+    final remaining = readAll().where((o) => o.id != orderId).toList();
+    await _persistActiveList(remaining);
+  });
+
+  Future<void> _persistActiveList(List<CaptainOrderEntity> orders) async {
+    if (orders.isEmpty) {
+      await _prefs.remove(_activeOrdersKey);
+      if (!await _prefs.remove(_activeOrderKey)) {
+        throw StateError('Unable to clear active order');
+      }
+      return;
+    }
+    if (!await _prefs.setString(
+      _activeOrdersKey,
+      jsonEncode(orders.map(_encode).toList()),
+    )) {
+      throw StateError('Unable to persist active orders');
+    }
+    if (!await _prefs.setString(
+      _activeOrderKey,
+      jsonEncode(_encode(orders.first)),
+    )) {
       throw StateError('Unable to persist active order');
     }
-  });
+  }
 
   /// Moves the active snapshot into local history after server confirmation.
   Future<void> complete({
@@ -67,9 +138,8 @@ class ActiveOrderStore {
     }
     // A new session may have saved its own active order during the write.
     if (!isCurrentSession()) return;
-    if (!await _prefs.remove(_activeOrderKey)) {
-      throw StateError('Unable to clear archived order');
-    }
+    final remaining = readAll().where((o) => o.id != active.id).toList();
+    await _persistActiveList(remaining);
   });
 
   List<CaptainOrderEntity> readCompleted() {
@@ -91,12 +161,14 @@ class ActiveOrderStore {
   /// out from under the captain. Unlike [clear], keeps completed history and
   /// lets the caller decide the new availability toggle explicitly.
   Future<void> clearActive() => _write(() async {
+    await _prefs.remove(_activeOrdersKey);
     await _prefs.remove(_activeOrderKey);
   });
 
   /// Also drops the persisted availability toggle — logging out must not
   /// carry a previous "available" state into the next login.
   Future<void> clear() => _write(() async {
+    await _prefs.remove(_activeOrdersKey);
     await _prefs.remove(_activeOrderKey);
     await _prefs.remove(_completedOrdersKey);
     await _prefs.remove(_isAvailableKey);

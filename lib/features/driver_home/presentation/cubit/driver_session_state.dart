@@ -11,25 +11,69 @@ enum AvailabilitySync {
 }
 
 abstract class DriverSessionState extends Equatable {
-  /// The single order currently offered to this captain (`GET /captain/order`), if any.
-  final CaptainOrderEntity? availableOffer;
-  final CaptainOrderEntity? activeOrder;
+  final CaptainOrderEntity? _availableOffer;
+  final List<CaptainOrderEntity>? _availableOffers;
+  final CaptainOrderEntity? _activeOrder;
+  final List<CaptainOrderEntity>? _activeOrders;
   final List<CaptainOrderEntity> completedOrders;
   final bool isAvailable;
   final AvailabilitySync availabilitySync;
 
   const DriverSessionState({
-    this.availableOffer,
-    this.activeOrder,
+    CaptainOrderEntity? availableOffer,
+    List<CaptainOrderEntity>? availableOffers,
+    CaptainOrderEntity? activeOrder,
+    List<CaptainOrderEntity>? activeOrders,
     required this.completedOrders,
     required this.isAvailable,
     this.availabilitySync = AvailabilitySync.confirmed,
-  });
+  }) : _availableOffer = availableOffer,
+       _availableOffers = availableOffers,
+       _activeOrder = activeOrder,
+       _activeOrders = activeOrders;
+
+  /// The primary order currently offered to this captain (`GET /captain/order`), if any.
+  CaptainOrderEntity? get availableOffer =>
+      _availableOffer ??
+      (_availableOffers != null && _availableOffers.isNotEmpty
+          ? _availableOffers.first
+          : null);
+
+  List<CaptainOrderEntity> get availableOffers =>
+      _availableOffers ??
+      (_availableOffer != null ? [_availableOffer] : const []);
+
+  CaptainOrderEntity? get activeOrder =>
+      _activeOrder ??
+      (_activeOrders != null && _activeOrders.isNotEmpty
+          ? _activeOrders.first
+          : null);
+
+  List<CaptainOrderEntity> get activeOrders =>
+      _activeOrders ?? (_activeOrder != null ? [_activeOrder] : const []);
+
+  bool isOrderActive(int orderId) =>
+      activeOrders.any((o) => o.id == orderId) || activeOrder?.id == orderId;
+
+  bool isOrderOffer(int orderId) =>
+      !isOrderActive(orderId) &&
+      (availableOffers.any((o) => o.id == orderId) ||
+          availableOffer?.id == orderId);
+
+  CaptainOrderEntity? findActiveOrder(int orderId) {
+    for (final order in activeOrders) {
+      if (order.id == orderId) return order;
+    }
+    if (activeOrder?.id == orderId) return activeOrder;
+    return null;
+  }
 
   @override
   List<Object?> get props => [
     availableOffer,
+    availableOffers,
     activeOrder,
+    activeOrders,
     completedOrders,
     isAvailable,
     availabilitySync,
@@ -44,7 +88,9 @@ class DriverSessionInitial extends DriverSessionState {
 class DriverSessionLoading extends DriverSessionState {
   const DriverSessionLoading({
     super.availableOffer,
+    super.availableOffers,
     super.activeOrder,
+    super.activeOrders,
     required super.completedOrders,
     required super.isAvailable,
     super.availabilitySync,
@@ -66,7 +112,9 @@ class DriverSessionReady extends DriverSessionState {
 
   const DriverSessionReady({
     super.availableOffer,
+    super.availableOffers,
     super.activeOrder,
+    super.activeOrders,
     required super.completedOrders,
     required super.isAvailable,
     super.availabilitySync,
@@ -79,8 +127,10 @@ class DriverSessionReady extends DriverSessionState {
 
   DriverSessionReady copyWith({
     CaptainOrderEntity? availableOffer,
+    List<CaptainOrderEntity>? availableOffers,
     bool clearAvailableOffer = false,
     CaptainOrderEntity? activeOrder,
+    List<CaptainOrderEntity>? activeOrders,
     bool clearActiveOrder = false,
     List<CaptainOrderEntity>? completedOrders,
     bool? isAvailable,
@@ -90,11 +140,29 @@ class DriverSessionReady extends DriverSessionState {
     int? deliveringShipmentId,
     String? snackbarMessage,
   }) {
+    final nextOffers = clearAvailableOffer
+        ? const <CaptainOrderEntity>[]
+        : (availableOffers ??
+              (availableOffer != null
+                  ? <CaptainOrderEntity>[availableOffer]
+                  : this.availableOffers));
+    final nextOffer = clearAvailableOffer
+        ? null
+        : (availableOffer ?? nextOffers.firstOrNull);
+    final nextActives = clearActiveOrder
+        ? const <CaptainOrderEntity>[]
+        : (activeOrders ??
+              (activeOrder != null
+                  ? <CaptainOrderEntity>[activeOrder]
+                  : this.activeOrders));
+    final nextActive = clearActiveOrder
+        ? null
+        : (activeOrder ?? nextActives.firstOrNull);
     return DriverSessionReady(
-      availableOffer: clearAvailableOffer
-          ? null
-          : (availableOffer ?? this.availableOffer),
-      activeOrder: clearActiveOrder ? null : (activeOrder ?? this.activeOrder),
+      availableOffer: nextOffer,
+      availableOffers: nextOffers,
+      activeOrder: nextActive,
+      activeOrders: nextActives,
       completedOrders: completedOrders ?? this.completedOrders,
       isAvailable: isAvailable ?? this.isAvailable,
       availabilitySync: availabilitySync ?? this.availabilitySync,
@@ -126,7 +194,9 @@ class DriverSessionError extends DriverSessionState {
   const DriverSessionError(
     this.message, {
     super.availableOffer,
+    super.availableOffers,
     super.activeOrder,
+    super.activeOrders,
     required super.completedOrders,
     required super.isAvailable,
     super.availabilitySync,

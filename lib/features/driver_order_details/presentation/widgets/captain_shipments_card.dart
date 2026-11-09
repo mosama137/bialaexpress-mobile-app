@@ -43,7 +43,10 @@ class CaptainShipmentsCard extends StatelessWidget {
   Future<void> _finishPickup(BuildContext context) async {
     final cubit = context.read<DriverSessionCubit>();
     final identity = cubit.deliveryIdentity;
-    final pickupRevision = cubit.state.activeOrder?.workflow.pickupRevision;
+    final pickupRevision = cubit.state
+        .findActiveOrder(order.id)
+        ?.workflow
+        .pickupRevision;
     final confirmed = await AppDialog.confirm(
       context,
       title: 'تأكيد إنهاء الاستلام',
@@ -57,7 +60,8 @@ class CaptainShipmentsCard extends StatelessWidget {
         cubit.deliveryIdentity != identity) {
       return;
     }
-    if (cubit.state.activeOrder?.workflow.pickupRevision != pickupRevision) {
+    if (cubit.state.findActiveOrder(order.id)?.workflow.pickupRevision !=
+        pickupRevision) {
       AppSnackbar.error(
         context,
         'تغيرت قرارات الاستلام. راجع الشحنات وأكد من جديد.',
@@ -252,7 +256,7 @@ class CaptainShipmentsCard extends StatelessWidget {
       );
     }
     final state = context.watch<DriverSessionCubit>().state;
-    final isActive = state.activeOrder?.id == order.id && order.isInProgress;
+    final isActive = state.isOrderActive(order.id) && order.isInProgress;
     final busy = state is DriverSessionReady && state.isDelivering;
     final isPickup = order.workflow.isV2 && order.workflow.phase == 'PICKUP';
     return BlocListener<DriverSessionCubit, DriverSessionState>(

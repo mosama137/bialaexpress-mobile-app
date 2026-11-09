@@ -28,7 +28,9 @@ class OrderCompletionScreen extends StatelessWidget {
       isDestructive: false,
     );
     if (confirmed != true || !context.mounted) return;
-    await context.read<DriverSessionCubit>().completeActiveOrder();
+    await context.read<DriverSessionCubit>().completeActiveOrder(
+      orderId: int.tryParse(orderId),
+    );
     if (context.mounted) context.go('/driver/home');
   }
 
@@ -62,23 +64,27 @@ class OrderCompletionScreen extends StatelessWidget {
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: BlocConsumer<DriverSessionCubit, DriverSessionState>(
-            listenWhen: (previous, current) =>
-                (previous.activeOrder?.id == int.tryParse(orderId) &&
-                    current.activeOrder?.id != int.tryParse(orderId) &&
-                    current.completedOrders.any(
-                      (order) =>
-                          order.id == int.tryParse(orderId) &&
-                          order.hasShipments &&
-                          order.isConfirmedTerminal,
-                    )) ||
-                (current is DriverSessionReady &&
-                    current.activeOrder?.id == int.tryParse(orderId) &&
-                    current.snackbarMessage != null &&
-                    (previous is! DriverSessionReady ||
-                        previous.snackbarToken != current.snackbarToken)),
+            listenWhen: (previous, current) {
+              final targetId = int.tryParse(orderId);
+              if (targetId == null) return false;
+              return (previous.isOrderActive(targetId) &&
+                      !current.isOrderActive(targetId) &&
+                      current.completedOrders.any(
+                        (order) =>
+                            order.id == targetId &&
+                            order.hasShipments &&
+                            order.isConfirmedTerminal,
+                      )) ||
+                  (current is DriverSessionReady &&
+                      current.isOrderActive(targetId) &&
+                      current.snackbarMessage != null &&
+                      (previous is! DriverSessionReady ||
+                          previous.snackbarToken != current.snackbarToken));
+            },
             listener: (context, state) {
               if (ModalRoute.of(context)?.isCurrent != true) return;
-              if (state.activeOrder?.id != int.tryParse(orderId)) {
+              final targetId = int.tryParse(orderId);
+              if (targetId == null || !state.isOrderActive(targetId)) {
                 context.go('/driver/home');
               } else if (state is DriverSessionReady &&
                   state.snackbarMessage != null) {
@@ -101,7 +107,7 @@ class OrderCompletionScreen extends StatelessWidget {
               }
 
               if (order.hasShipments) {
-                final isActive = state.activeOrder?.id == order.id;
+                final isActive = state.isOrderActive(order.id);
                 final needsReturns =
                     isActive &&
                     order.isInProgress &&

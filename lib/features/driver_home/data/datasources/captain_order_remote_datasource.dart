@@ -7,9 +7,9 @@ import '../../domain/entities/captain_order_entity.dart';
 
 abstract class CaptainOrderRemoteDataSource {
   Future<AvailableOrderResponseModel> getAvailableOrder();
-  Future<AcceptOrderResponseModel> acceptOrder();
-  Future<void> rejectOrder();
-  Future<void> deliverOrder();
+  Future<AcceptOrderResponseModel> acceptOrder({int? orderId});
+  Future<void> rejectOrder({int? orderId});
+  Future<void> deliverOrder({int? orderId});
   Future<CaptainShipmentDelivery> deliverShipment(int orderId, int shipmentId);
   Future<CaptainWorkflowUpdate> updateShipmentWorkflow(
     int orderId,
@@ -23,7 +23,7 @@ abstract class CaptainOrderRemoteDataSource {
   Future<void> updateStatus(bool isAvailable);
   Future<bool> getStatus();
   Future<String> confirmShopCollected(int shopOrderId, String paidAmount);
-  Future<void> markOnTheWay();
+  Future<void> markOnTheWay({int? orderId});
 }
 
 @LazySingleton(as: CaptainOrderRemoteDataSource)
@@ -41,29 +41,35 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
     return AvailableOrderResponseModel.fromJson(data);
   }
 
-  /// Takes no body — the backend accepts whichever order is currently offered to this captain.
+  /// Accepts the specified offered order (or the oldest offer when omitted).
   @override
-  Future<AcceptOrderResponseModel> acceptOrder() async {
-    final response = await _apiClient.dio.post(ApiEndpoints.captainOrderAccept);
+  Future<AcceptOrderResponseModel> acceptOrder({int? orderId}) async {
+    final response = await _apiClient.dio.post(
+      ApiEndpoints.captainOrderAccept,
+      data: orderId != null ? {'orderId': orderId} : null,
+    );
     return AcceptOrderResponseModel.fromJson(
       response.data['data'] as Map<String, dynamic>,
     );
   }
 
-  /// Takes no body — frees whichever order is currently offered to this
-  /// captain back into the unassigned pool. It does NOT itself hand the order
-  /// to another captain: a new captain only gets it once `/admin/workers/1`
-  /// sweeps and reassigns it (run on the admin panel's 30s timer while a
-  /// panel is open, or manually). See CAPTAIN_ORDER_FLOW_ISSUES.md.
+  /// Frees the specified offered order (or the oldest offer when omitted)
+  /// back into the unassigned pool.
   @override
-  Future<void> rejectOrder() async {
-    await _apiClient.dio.post(ApiEndpoints.captainOrderReject);
+  Future<void> rejectOrder({int? orderId}) async {
+    await _apiClient.dio.post(
+      ApiEndpoints.captainOrderReject,
+      data: orderId != null ? {'orderId': orderId} : null,
+    );
   }
 
-  /// Takes no body — closes out whichever order this captain is delivering.
+  /// Closes out the specified in-progress order (or the oldest one when omitted).
   @override
-  Future<void> deliverOrder() async {
-    await _apiClient.dio.post(ApiEndpoints.captainOrderDelivered);
+  Future<void> deliverOrder({int? orderId}) async {
+    await _apiClient.dio.post(
+      ApiEndpoints.captainOrderDelivered,
+      data: orderId != null ? {'orderId': orderId} : null,
+    );
   }
 
   @override
@@ -178,10 +184,13 @@ class CaptainOrderRemoteDataSourceImpl implements CaptainOrderRemoteDataSource {
         : 'COMPLETED';
   }
 
-  /// Takes no body — marks whichever shopping order this captain has fully
-  /// collected as on the way to the customer.
+  /// Marks the specified shopping order (or the oldest active one when omitted)
+  /// as on the way to the customer.
   @override
-  Future<void> markOnTheWay() async {
-    await _apiClient.dio.post(ApiEndpoints.captainOrderOnTheWay);
+  Future<void> markOnTheWay({int? orderId}) async {
+    await _apiClient.dio.post(
+      ApiEndpoints.captainOrderOnTheWay,
+      data: orderId != null ? {'orderId': orderId} : null,
+    );
   }
 }

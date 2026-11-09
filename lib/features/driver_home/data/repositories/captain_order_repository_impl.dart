@@ -21,9 +21,23 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
-  Future<Result<String>> acceptOrder() async {
+  Future<Result<List<CaptainOrderEntity>>> getAvailableOrders() async {
     try {
-      final response = await _remote.acceptOrder();
+      final response = await _remote.getAvailableOrder();
+      if (response.orders.isNotEmpty) {
+        return Success(response.orders.map((o) => o.toEntity()).toList());
+      }
+      final single = response.order?.toEntity();
+      return Success(single != null ? [single] : const []);
+    } catch (e) {
+      return Failure(_mapError(e));
+    }
+  }
+
+  @override
+  Future<Result<String>> acceptOrder({int? orderId}) async {
+    try {
+      final response = await _remote.acceptOrder(orderId: orderId);
       return Success(response.status);
     } catch (e) {
       return Failure(_mapError(e));
@@ -31,9 +45,9 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
-  Future<Result<void>> rejectOrder() async {
+  Future<Result<void>> rejectOrder({int? orderId}) async {
     try {
-      await _remote.rejectOrder();
+      await _remote.rejectOrder(orderId: orderId);
       return const Success(null);
     } catch (e) {
       return Failure(_mapError(e));
@@ -41,9 +55,9 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
-  Future<Result<void>> deliverOrder() async {
+  Future<Result<void>> deliverOrder({int? orderId}) async {
     try {
-      await _remote.deliverOrder();
+      await _remote.deliverOrder(orderId: orderId);
       return const Success(null);
     } catch (e) {
       return Failure(_mapError(e));
@@ -126,9 +140,9 @@ class CaptainOrderRepositoryImpl implements CaptainOrderRepository {
   }
 
   @override
-  Future<Result<void>> markOnTheWay() async {
+  Future<Result<void>> markOnTheWay({int? orderId}) async {
     try {
-      await _remote.markOnTheWay();
+      await _remote.markOnTheWay(orderId: orderId);
       return const Success(null);
     } catch (e) {
       return Failure(_mapError(e));

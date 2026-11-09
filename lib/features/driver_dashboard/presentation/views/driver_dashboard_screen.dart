@@ -61,7 +61,7 @@ class DriverDashboardScreen extends StatelessWidget {
                 _buildBody(context, state),
               ];
 
-              if (state.activeOrder != null) {
+              if (state.activeOrders.isNotEmpty) {
                 return CustomScrollView(slivers: slivers);
               }
               return AppRefreshIndicator(
@@ -77,12 +77,26 @@ class DriverDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context, DriverSessionState state) {
-    final activeOrder = state.activeOrder;
-    if (activeOrder != null) {
+    final activeOrders = state.activeOrders;
+    final offers = state.availableOffers;
+    if (activeOrders.isNotEmpty) {
       return SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-        sliver: SliverToBoxAdapter(
-          child: _buildActiveOrderCard(context, activeOrder),
+        sliver: SliverList.list(
+          children: [
+            for (var i = 0; i < activeOrders.length; i++) ...[
+              if (i > 0) const SizedBox(height: 16),
+              _buildActiveOrderCard(context, activeOrders[i]),
+            ],
+            for (final offer in offers) ...[
+              const SizedBox(height: 16),
+              _buildOfferCard(
+                context,
+                offer,
+                isAccepting: state is DriverSessionReady && state.isAccepting,
+              ),
+            ],
+          ],
         ),
       );
     }
@@ -130,11 +144,14 @@ class DriverDashboardScreen extends StatelessWidget {
               subtitle: 'يتم التحديث تلقائياً كل 30 ثانية',
             ),
           ] else
-            _buildOfferCard(
-              context,
-              offer,
-              isAccepting: state is DriverSessionReady && state.isAccepting,
-            ),
+            for (var i = 0; i < offers.length; i++) ...[
+              if (i > 0) const SizedBox(height: 16),
+              _buildOfferCard(
+                context,
+                offers[i],
+                isAccepting: state is DriverSessionReady && state.isAccepting,
+              ),
+            ],
         ],
       ),
     );
@@ -180,10 +197,12 @@ class DriverDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildStatusCard(BuildContext context, DriverSessionState state) {
-    final bool isBusy = state.activeOrder != null;
+    final bool isBusy = state.activeOrders.isNotEmpty;
     final confirmed = state.availabilitySync == AvailabilitySync.confirmed;
     final String statusText = isBusy
-        ? 'في اوردر'
+        ? (state.activeOrders.length > 1
+              ? 'في اوردر (${state.activeOrders.length})'
+              : 'في اوردر')
         : switch (state.availabilitySync) {
             AvailabilitySync.checking => 'جارٍ التحقق',
             AvailabilitySync.checkingAssignment => 'جارٍ التحقق',
@@ -640,7 +659,7 @@ class DriverDashboardScreen extends StatelessWidget {
                         ? null
                         : () => context
                               .read<DriverSessionCubit>()
-                              .declineCurrentOffer(),
+                              .declineCurrentOffer(orderId: order.id),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       side: const BorderSide(color: AppColors.olive, width: 1),
@@ -665,9 +684,9 @@ class DriverDashboardScreen extends StatelessWidget {
                         ? null
                         : () async {
                             final cubit = context.read<DriverSessionCubit>();
-                            await cubit.acceptCurrentOffer();
+                            await cubit.acceptCurrentOffer(orderId: order.id);
                             if (context.mounted &&
-                                cubit.state.activeOrder?.id == order.id) {
+                                cubit.state.isOrderActive(order.id)) {
                               context.push('/driver/order_details/${order.id}');
                             }
                           },

@@ -58,6 +58,50 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     init();
   }
 
+  Future<Result<List<CaptainOrderEntity>>> _readRemoteOrders() async {
+    try {
+      final dynamic allFuture = _getAvailableOrder.getAll();
+      if (allFuture is Future<Result<List<CaptainOrderEntity>>>) {
+        return await allFuture;
+      }
+    } catch (_) {}
+    final single = await _getAvailableOrder();
+    return switch (single) {
+      Success(data: final order) => Success(order != null ? [order] : const []),
+      Failure(message: final message) => Failure(message),
+    };
+  }
+
+  Future<Result<String>> _callAccept(int? orderId) async {
+    if (orderId != null) {
+      try {
+        final dynamic future = _acceptOrder(orderId: orderId);
+        if (future is Future<Result<String>>) return await future;
+      } catch (_) {}
+    }
+    return _acceptOrder();
+  }
+
+  Future<Result<void>> _callReject(int? orderId) async {
+    if (orderId != null) {
+      try {
+        final dynamic future = _rejectOrder(orderId: orderId);
+        if (future is Future<Result<void>>) return await future;
+      } catch (_) {}
+    }
+    return _rejectOrder();
+  }
+
+  Future<Result<void>> _callDeliver(int? orderId) async {
+    if (orderId != null) {
+      try {
+        final dynamic future = _deliverOrder(orderId: orderId);
+        if (future is Future<Result<void>>) return await future;
+      } catch (_) {}
+    }
+    return _deliverOrder();
+  }
+
   void _onConnectivityChanged(ConnectivityState connectivityState) {
     if (!_isCurrentSession(_sessionEpoch)) return;
     if (connectivityState is ConnectivityOffline) {
@@ -95,15 +139,17 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     }
     _sessionEpoch++;
     _sessionGeneration = _storage.sessionGeneration;
-    final cachedActive = _activeOrderStore.read();
+    final cachedAll = _activeOrderStore.readAll();
+    final cachedActives = cachedAll
+        .where((o) => o.isInProgress || o.isConfirmedTerminal)
+        .toList();
+    final cachedOffers = cachedAll.where((o) => o.isPending).toList();
     emit(
       DriverSessionReady(
-        activeOrder:
-            cachedActive?.isInProgress == true ||
-                cachedActive?.isConfirmedTerminal == true
-            ? cachedActive
-            : null,
-        availableOffer: cachedActive?.isPending == true ? cachedActive : null,
+        activeOrder: cachedActives.firstOrNull,
+        activeOrders: cachedActives,
+        availableOffer: cachedOffers.firstOrNull,
+        availableOffers: cachedOffers,
         completedOrders: _activeOrderStore.readCompleted(),
         isAvailable: false,
         availabilitySync: AvailabilitySync.checking,
@@ -138,11 +184,16 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
             (state as DriverSessionReady).isAccepting)) {
       return;
     }
-    final terminal = state.activeOrder;
-    if (terminal?.isConfirmedTerminal == true) {
+    final terminals = state.activeOrders
+        .where((o) => o.isConfirmedTerminal)
+        .toList();
+    if (terminals.isNotEmpty) {
       _isUpdatingStatus = true;
       try {
-        await _finishDeliveredOrder(epoch, _activeOrderEpoch, terminal!.id);
+        for (final terminal in terminals) {
+          await _finishDeliveredOrder(epoch, _activeOrderEpoch, terminal.id);
+          if (!_isCurrentSession(epoch)) return;
+        }
       } catch (_) {
         if (_isCurrentSession(epoch)) {
           emit(
@@ -167,7 +218,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         revision != _availabilityRevision) {
       return;
     }
-    if (state.activeOrder != null) {
+    if (state.activeOrders.isNotEmpty) {
       await _checkStillAssigned();
     } else {
       await refreshAvailableOrder();
@@ -187,7 +238,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
     switch (result) {
       case Success(data: final available):
-        final isAvailable = available && state.activeOrder == null;
+        final isAvailable = available && state.activeOrders.isEmpty;
         await _activeOrderStore.saveIsAvailable(isAvailable);
         if (!_isCurrentSession(epoch) || revision != _availabilityRevision) {
           return;
@@ -207,38 +258,39 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   Future<void> _checkStillAssigned() async {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
-    final activeOrder = state.activeOrder;
-    if (activeOrder == null) return;
+    final activeOrders = state.activeOrders;
+    if (activeOrders.isEmpty) return;
     final revision = _availabilityRevision;
 
-    final result = await _getAvailableOrder();
+    final result = await _readRemoteOrders();
     if (!_isCurrentSession(epoch) ||
         revision != _availabilityRevision ||
-        state.activeOrder?.id != activeOrder.id) {
+        state.activeOrders.isEmpty) {
       return;
     }
 
     switch (result) {
-      case Success(data: final order):
-        // Same id AND still IN_PROGRESS means genuinely ours. Same id but
-        // back to PENDING means an admin pulled it and it looped straight
-        // back to this captain (single-captain pool) — fall through and
-        // release so it goes through a fresh Accept instead of staying
-        // silently "active" on an order that's actually up for grabs again.
-        if (order != null && order.id == activeOrder.id && order.isInProgress) {
-          await _activeOrderStore.save(
-            order,
+      case Success(data: final remoteOrders):
+        final remoteInProgress = remoteOrders
+            .where((o) => o.isInProgress)
+            .toList();
+        final remoteOffers = remoteOrders.where((o) => o.isPending).toList();
+        if (remoteInProgress.isNotEmpty) {
+          await _activeOrderStore.saveAll(
+            remoteInProgress,
             isCurrentSession: () =>
                 _isCurrentSession(epoch) && revision == _availabilityRevision,
           );
-          if (!_isCurrentSession(epoch) ||
-              revision != _availabilityRevision ||
-              state.activeOrder?.id != order.id) {
+          if (!_isCurrentSession(epoch) || revision != _availabilityRevision) {
             return;
           }
           emit(
             _ready().copyWith(
-              activeOrder: order,
+              activeOrder: remoteInProgress.first,
+              activeOrders: remoteInProgress,
+              availableOffer: remoteOffers.firstOrNull,
+              availableOffers: remoteOffers,
+              clearAvailableOffer: remoteOffers.isEmpty,
               availabilitySync:
                   state.availabilitySync == AvailabilitySync.checkingAssignment
                   ? AvailabilitySync.confirmed
@@ -258,20 +310,17 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     // reconciliation reads the new assignment instead of invalidating delivery.
     // Failed reads also keep the snapshot: only a positive GET (Success with
     // null/different/non-IN_PROGRESS) proves the assignment is gone.
-    if (_deliveryRequest != null && activeOrder.hasShipments) {
+    if (_deliveryRequest != null &&
+        activeOrders.any((o) => o.hasShipments)) {
       emit(_ready().copyWith(availabilitySync: AvailabilitySync.failed));
       return;
     }
-    // V1 internal (workflow v2) mirrors shopping here: a positive assignment
-    // loss after admin handover clears the stale card via poll/resume/pull,
-    // without logout/login. Failure and in-flight delivery above still keep
-    // custody so a lost terminal reply can be retried.
     await _releaseStaleOrder(epoch);
   }
 
   /// A failed mutation is ambiguous; only a fresh read can release the order.
   Future<void> reconcileActiveOrder(int orderId) async {
-    if (!_isCurrentSession(_sessionEpoch) || state.activeOrder?.id != orderId) {
+    if (!_isCurrentSession(_sessionEpoch) || !state.isOrderActive(orderId)) {
       return;
     }
     // Restart both reads so invalidating a poll cannot strand its checking state.
@@ -316,7 +365,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   Future<void> refreshAvailableOrder() async {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
-    if (state.activeOrder != null ||
+    if (state.activeOrders.isNotEmpty ||
         _ready().isAccepting ||
         _connectivity.isOffline ||
         _isUpdatingStatus ||
@@ -325,31 +374,30 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     }
     final revision = _availabilityRevision;
 
-    final result = await _getAvailableOrder();
+    final result = await _readRemoteOrders();
     if (!_isCurrentSession(epoch) ||
         revision != _availabilityRevision ||
-        state.activeOrder != null) {
+        state.activeOrders.isNotEmpty) {
       return;
     }
 
     switch (result) {
-      case Success(data: final order):
-        if (order != null && order.isInProgress) {
-          // GET /captain/order doubles as "your resumed order" whenever the
-          // local cache of it was lost (app reinstalled, storage cleared,
-          // new device) — the backend still has it assigned IN_PROGRESS to
-          // this captain. Treating it as a fresh offer would let the captain
-          // "accept" an order already theirs, which the backend then rejects
-          // as assigned to another captain (itself, pre-reinstall). Resume it
-          // directly instead, and re-cache it so this doesn't repeat.
-          await _resumeAsActiveOrder(order, epoch);
+      case Success(data: final remoteOrders):
+        final inProgress = remoteOrders.where((o) => o.isInProgress).toList();
+        final offers = remoteOrders.where((o) => o.isPending).toList();
+        if (inProgress.isNotEmpty) {
+          await _resumeAsActiveOrders(
+            inProgress,
+            epoch,
+            availableOffers: offers,
+          );
           return;
         }
-        final offer = order?.isPending == true ? order : null;
         emit(
           _ready().copyWith(
-            availableOffer: offer,
-            clearAvailableOffer: offer == null,
+            availableOffer: offers.firstOrNull,
+            availableOffers: offers,
+            clearAvailableOffer: offers.isEmpty,
             availabilitySync:
                 state.availabilitySync == AvailabilitySync.checkingAssignment
                 ? AvailabilitySync.confirmed
@@ -362,12 +410,17 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     }
   }
 
-  Future<void> _resumeAsActiveOrder(CaptainOrderEntity order, int epoch) async {
-    if (!_isCurrentSession(epoch) || !order.isInProgress) return;
+  Future<void> _resumeAsActiveOrders(
+    List<CaptainOrderEntity> orders,
+    int epoch, {
+    List<CaptainOrderEntity> availableOffers = const [],
+  }) async {
+    final inProgress = orders.where((o) => o.isInProgress).toList();
+    if (!_isCurrentSession(epoch) || inProgress.isEmpty) return;
     _activeOrderEpoch++;
     final revision = ++_availabilityRevision;
-    await _activeOrderStore.save(
-      order,
+    await _activeOrderStore.saveAll(
+      inProgress,
       isCurrentSession: () =>
           _isCurrentSession(epoch) && revision == _availabilityRevision,
     );
@@ -376,8 +429,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (!_isCurrentSession(epoch) || revision != _availabilityRevision) return;
     emit(
       _ready().copyWith(
-        activeOrder: order,
-        clearAvailableOffer: true,
+        activeOrder: inProgress.first,
+        activeOrders: inProgress,
+        availableOffer: availableOffers.firstOrNull,
+        availableOffers: availableOffers,
+        clearAvailableOffer: availableOffers.isEmpty,
         isAvailable: false,
         availabilitySync: _connectivity.isOffline
             ? AvailabilitySync.offline
@@ -386,13 +442,17 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     );
   }
 
-  Future<void> acceptCurrentOffer() async {
+  Future<void> acceptCurrentOffer({int? orderId}) async {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
-    final offer = state.availableOffer;
+    final offer = orderId != null
+        ? state.availableOffers.where((o) => o.id == orderId).firstOrNull ??
+              (state.availableOffer?.id == orderId
+                  ? state.availableOffer
+                  : null)
+        : state.availableOffer;
     if (offer == null ||
         !offer.supportsOffer ||
-        state.activeOrder != null ||
         _isUpdatingStatus ||
         _connectivity.isOffline ||
         state.availabilitySync != AvailabilitySync.confirmed ||
@@ -403,21 +463,20 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     _availabilityRevision++;
 
     emit(_ready().copyWith(isAccepting: true));
-    final result = await _acceptOrder();
+    final result = await _callAccept(offer.id);
     if (!_isCurrentSession(epoch)) return;
 
-    // Accept has no order-id body. Neither HTTP success nor a repeated PENDING
-    // offer proves which assignment was accepted. Always read after the POST.
-    final recheck = await _getAvailableOrder();
+    final recheck = await _readRemoteOrders();
     if (!_isCurrentSession(epoch)) return;
-    if (recheck case Success(data: final assigned)
-        when assigned != null &&
-            assigned.id == offer.id &&
-            assigned.isInProgress) {
-      await _resumeAsActiveOrder(assigned, epoch);
-      if (!_isCurrentSession(epoch)) return;
-      emit(_ready().copyWith(isAccepting: false));
-      return;
+    if (recheck case Success(data: final remoteOrders)) {
+      final inProgress = remoteOrders.where((o) => o.isInProgress).toList();
+      final offers = remoteOrders.where((o) => o.isPending).toList();
+      if (inProgress.any((o) => o.id == offer.id)) {
+        await _resumeAsActiveOrders(inProgress, epoch, availableOffers: offers);
+        if (!_isCurrentSession(epoch)) return;
+        emit(_ready().copyWith(isAccepting: false));
+        return;
+      }
     }
 
     final message = result is Failure<String>
@@ -427,34 +486,31 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
       case Failure():
         // Keep the offer retryable; a timeout may follow a committed accept.
         emit(_ready().copyWith(isAccepting: false, snackbarMessage: message));
-      case Success(data: final assigned):
+      case Success(data: final remoteOrders):
+        final offers = remoteOrders.where((o) => o.isPending).toList();
+        final inProgress = remoteOrders.where((o) => o.isInProgress).toList();
         emit(
           _ready().copyWith(
-            availableOffer: assigned?.isPending == true ? assigned : null,
-            clearAvailableOffer: assigned?.isPending != true,
+            availableOffer: offers.firstOrNull,
+            availableOffers: offers,
+            clearAvailableOffer: offers.isEmpty,
             isAccepting: false,
             snackbarMessage: message,
           ),
         );
-        // A different active assignment is recovered by the normal read path,
-        // never by stamping the original offer as accepted.
-        if (assigned != null && assigned.isInProgress) await refreshNow();
+        if (inProgress.isNotEmpty) await refreshNow();
     }
   }
 
-  /// Rejects the current offer on the backend, freeing it back into the
-  /// unassigned pool (this captain will not get it offered again), then
-  /// immediately polls instead of waiting out the interval. Getting a *new*
-  /// offer still depends on the admin worker/1 reassignment sweep having run.
-  ///
-  /// A failed reject call is not restored as an error banner — the backend
-  /// reuses a client-facing "no captains available" message on this endpoint
-  /// too (see refreshAvailableOrder), so a stale local offer plus that raw
-  /// message is worse than just re-polling for whatever is actually true now.
-  Future<void> declineCurrentOffer() async {
+  Future<void> declineCurrentOffer({int? orderId}) async {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
-    final offer = state.availableOffer;
+    final offer = orderId != null
+        ? state.availableOffers.where((o) => o.id == orderId).firstOrNull ??
+              (state.availableOffer?.id == orderId
+                  ? state.availableOffer
+                  : null)
+        : state.availableOffer;
     if (offer == null ||
         !offer.supportsOffer ||
         _isUpdatingStatus ||
@@ -465,22 +521,29 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     }
     _availabilityRevision++;
     _isUpdatingStatus = true;
+    final remainingOffers = state.availableOffers
+        .where((o) => o.id != offer.id)
+        .toList();
     emit(
       _ready().copyWith(
-        clearAvailableOffer: true,
+        availableOffer: remainingOffers.firstOrNull,
+        availableOffers: remainingOffers,
+        clearAvailableOffer: remainingOffers.isEmpty,
         availabilitySync: AvailabilitySync.updating,
       ),
     );
-    await _rejectOrder();
+    await _callReject(offer.id);
     if (!_isCurrentSession(epoch)) return;
     _isUpdatingStatus = false;
     await refreshNow();
   }
 
   /// Closes the order out on the backend.
-  Future<void> completeActiveOrder() async {
+  Future<void> completeActiveOrder({int? orderId}) async {
     final epoch = _sessionEpoch;
-    final order = state.activeOrder;
+    final order = orderId != null
+        ? state.findActiveOrder(orderId)
+        : state.activeOrder;
     if (!_isCurrentSession(epoch) ||
         order == null ||
         order.hasShipments ||
@@ -494,7 +557,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     emit(_ready().copyWith(isDelivering: true));
     var committing = false;
     try {
-      final result = await _deliverOrder();
+      final result = await _callDeliver(order.id);
       if (!_isCurrentOrder(epoch, assignment, order.id)) return;
       if (result case Failure(message: final message)) {
         emit(_ready().copyWith(snackbarMessage: message));
@@ -511,7 +574,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         }
       }
     }
-    if (_isCurrentSession(epoch) && state.activeOrder == null) {
+    if (_isCurrentSession(epoch)) {
       await refreshNow();
     }
   }
@@ -519,10 +582,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   bool _isCurrentOrder(int epoch, int assignment, int orderId) =>
       _isCurrentSession(epoch) &&
       assignment == _activeOrderEpoch &&
-      state.activeOrder?.id == orderId;
+      state.isOrderActive(orderId);
 
   Future<void> completeShipment(int orderId, int shipmentId) async {
-    if (state.activeOrder?.workflow.isLegacy == false) {
+    final targetOrder = state.findActiveOrder(orderId);
+    if (targetOrder?.workflow.isLegacy == false) {
       await updateShipmentWorkflow(
         orderId,
         ShipmentAction.deliver,
@@ -531,7 +595,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
       return;
     }
     final epoch = _sessionEpoch;
-    final order = state.activeOrder;
+    final order = targetOrder;
     if (!_isCurrentSession(epoch) ||
         order?.id != orderId ||
         order == null ||
@@ -573,7 +637,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
           _availabilityRevision++;
           committing = true;
           _isUpdatingStatus = true;
-          final current = state.activeOrder!;
+          final current = state.findActiveOrder(orderId)!;
           final updated =
               delivery.workflowUpdate?.merge(current) ??
               current.copyWith(
@@ -593,9 +657,13 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
             isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
           );
           if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+          final nextActives = state.activeOrders
+              .map((o) => o.id == orderId ? updated : o)
+              .toList();
           emit(
             _ready().copyWith(
-              activeOrder: updated,
+              activeOrder: nextActives.firstOrNull ?? updated,
+              activeOrders: nextActives,
               availabilitySync: _connectivity.isOffline
                   ? AvailabilitySync.offline
                   : AvailabilitySync.confirmed,
@@ -614,7 +682,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
         }
       }
     }
-    if (_isCurrentSession(epoch) && state.activeOrder == null) {
+    if (_isCurrentSession(epoch) && state.activeOrders.isEmpty) {
       await refreshNow();
     }
   }
@@ -628,7 +696,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     String? note,
   }) async {
     final epoch = _sessionEpoch;
-    final order = state.activeOrder;
+    final order = state.findActiveOrder(orderId);
     if (!_isCurrentSession(epoch) ||
         order == null ||
         order.id != orderId ||
@@ -699,11 +767,15 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
           if (update.shipmentId != shipmentId) {
             throw const FormatException('Mismatched action');
           }
-          final updated = update.merge(state.activeOrder!);
+          final updated = update.merge(state.findActiveOrder(orderId)!);
           _availabilityRevision++;
+          final nextActives = state.activeOrders
+              .map((o) => o.id == orderId ? updated : o)
+              .toList();
           emit(
             _ready().copyWith(
-              activeOrder: updated,
+              activeOrder: nextActives.firstOrNull ?? updated,
+              activeOrders: nextActives,
               availabilitySync: _connectivity.isOffline
                   ? AvailabilitySync.offline
                   : AvailabilitySync.confirmed,
@@ -748,7 +820,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   ) async {
     _availabilityRevision++;
     _isUpdatingStatus = true;
-    final order = state.activeOrder;
+    final order = state.findActiveOrder(orderId);
     if (!_isCurrentOrder(epoch, assignment, orderId) || order == null) return;
     if (order.isConfirmedTerminal) {
       await _activeOrderStore.save(
@@ -761,11 +833,16 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
       isCurrentSession: () => _isCurrentOrder(epoch, assignment, orderId),
     );
     if (!_isCurrentOrder(epoch, assignment, orderId)) return;
+    final remainingActives = state.activeOrders
+        .where((o) => o.id != orderId)
+        .toList();
     _activeOrderEpoch++;
     _availabilityRevision++;
     emit(
       _ready().copyWith(
-        clearActiveOrder: true,
+        activeOrder: remainingActives.firstOrNull,
+        activeOrders: remainingActives,
+        clearActiveOrder: remainingActives.isEmpty,
         completedOrders: _activeOrderStore.readCompleted(),
         isAvailable: false,
         availabilitySync: AvailabilitySync.checking,
@@ -776,7 +853,7 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   Future<void> toggleAvailability() async {
     final epoch = _sessionEpoch;
     if (!_isCurrentSession(epoch)) return;
-    if (state.activeOrder != null ||
+    if (state.activeOrders.isNotEmpty ||
         _isUpdatingStatus ||
         _connectivity.isOffline ||
         state.availabilitySync != AvailabilitySync.confirmed ||
@@ -802,7 +879,11 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   CaptainOrderEntity? getOrderById(String id) {
     final orderId = int.tryParse(id);
     if (orderId == null) return null;
-    if (state.activeOrder?.id == orderId) return state.activeOrder;
+    final active = state.findActiveOrder(orderId);
+    if (active != null) return active;
+    for (final offer in state.availableOffers) {
+      if (offer.id == orderId) return offer;
+    }
     if (state.availableOffer?.id == orderId) return state.availableOffer;
     for (final order in state.completedOrders) {
       if (order.id == orderId) return order;
@@ -817,7 +898,9 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     if (current is DriverSessionReady) return current;
     return DriverSessionReady(
       availableOffer: current.availableOffer,
+      availableOffers: current.availableOffers,
       activeOrder: current.activeOrder,
+      activeOrders: current.activeOrders,
       completedOrders: current.completedOrders,
       isAvailable: current.isAvailable,
       availabilitySync: current.availabilitySync,
