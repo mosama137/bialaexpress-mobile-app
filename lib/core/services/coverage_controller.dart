@@ -118,18 +118,18 @@ class ForegroundLocation {
 
   /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
   /// null when the platform holds nothing usable, or when the cached fix is
-  /// stale (>5 min) or inaccurate (>2000 m); never throws.
+  /// stale (>15 min) or inaccurate (>5000 m); never throws.
   Future<Position?> lastKnown() async {
     try {
       final position = await Geolocator.getLastKnownPosition();
       if (position == null) return null;
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 2000) {
+          position.accuracy > 5000) {
         return null;
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 5) ||
+      if (age > const Duration(minutes: 15) ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
@@ -517,14 +517,14 @@ class CoverageController extends ChangeNotifier {
       guard();
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 2000) {
+          position.accuracy > 5000) {
         if (kDebugMode) {
           debugPrint('[CoverageLocation] Position accuracy insufficient: ${position.accuracy}m');
         }
         return finish(CoverageStatus.uncertain);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 5) ||
+      if (age > const Duration(minutes: 15) ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
