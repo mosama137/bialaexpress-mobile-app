@@ -78,7 +78,7 @@ class ShopCategoryGrid extends StatelessWidget {
     );
   }
 
-  // "اخرى" can match several distinct custom places, so there's no single
+  // "محلات اخرى" can match several distinct custom places, so there's no single
   // one to reopen — always starts fresh there. Categories that have
   // admin-managed store names also always start fresh: the user must pick
   // the store first, so there is no single place to reopen either. Every
@@ -91,7 +91,7 @@ class ShopCategoryGrid extends StatelessWidget {
     final storeNames = storesCubit.state.namesFor(
       shopCategoryMetaFor(category)?.apiCategory,
     );
-    if (category == 'اخرى' || storeNames.isNotEmpty) {
+    if (category == 'محلات اخرى' || storeNames.isNotEmpty) {
       context.push('/customer/shop/items', extra: category);
       return;
     }

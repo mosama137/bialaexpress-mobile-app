@@ -35,7 +35,7 @@ void openShopPlace(BuildContext context, ShopPlace place) {
   context.push(
     '/customer/shop/items',
     extra: ShopItemEntryArgs(
-      category: isKnownCategory ? meta!.title : 'اخرى',
+      category: isKnownCategory ? meta!.title : 'محلات اخرى',
       existingItems: place.items,
       existingPlaceName: place.name,
       existingPlaceCategory: place.category,
@@ -68,11 +68,11 @@ class ShopItemEntryScreen extends StatefulWidget {
 
   /// The name of the place to reopen when this isn't a fresh entry — keeps
   /// `addOrMergePlace` matching the same place instead of creating a second
-  /// one. Passed for store-name places and custom "اخرى" places alike.
+  /// one. Passed for store-name places and custom "محلات اخرى" places alike.
   final String? existingPlaceName;
 
   /// The category of the place being reopened — null for legacy places
-  /// saved before store names existed and for custom "اخرى" places.
+  /// saved before store names existed and for custom "محلات اخرى" places.
   final String? existingPlaceCategory;
 
   final ProductCatalogCubit Function()? productCatalogFactory;
@@ -116,11 +116,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   final _addToListButtonKey = GlobalKey();
   final _addToCartButtonKey = GlobalKey();
 
-  bool get _isOther => widget.category == 'اخرى';
+  bool get _isOther => widget.category == 'محلات اخرى';
   bool get _isEditingExistingPlace => widget.existingItems != null;
 
   List<String> get _units =>
-      kCategoryUnits[widget.category] ?? kCategoryUnits['اخرى']!;
+      kCategoryUnits[widget.category] ?? kCategoryUnits['محلات اخرى']!;
 
   @override
   void initState() {

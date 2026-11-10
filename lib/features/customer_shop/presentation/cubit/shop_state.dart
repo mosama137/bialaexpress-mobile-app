@@ -29,7 +29,7 @@ const kCategoryUnits = <String, List<String>>{
     'كرتونة',
   ],
   'خضروات': ['كيلو', 'جرام', 'قطعة', 'حزمة/ربطة', 'قفص'],
-  'خضار وفاكهة بلال': ['كيلو', 'جرام', 'قطعة', 'حزمة/ربطة', 'قفص'],
+  'خضار وفاكهة': ['كيلو', 'جرام', 'قطعة', 'حزمة/ربطة', 'قفص'],
   'صيدلية': ['علبة', 'شريط', 'زجاجة', 'أمبول', 'أنبوب', 'كيس', 'بخاخة', 'قطعة'],
   'مطعم': ['وجبة', 'سندوتش', 'طلب', 'طبق', 'قطعة', 'طاجن', 'علبة', 'زجاجة'],
   'مطاعم': ['وجبة', 'سندوتش', 'طلب', 'طبق', 'قطعة', 'طاجن', 'علبة', 'زجاجة'],
@@ -37,7 +37,7 @@ const kCategoryUnits = <String, List<String>>{
   'مخبوزات': ['رغيف', 'قطعة', 'كيس', 'علبة', 'كيلو', 'جرام', 'حزمة/ربطة'],
   'ألبان ومنتجاتها': ['لتر', 'كيلو', 'جرام', 'قطعة', 'علبة', 'زجاجة', 'كيس'],
   'عناية شخصية': ['قطعة', 'علبة', 'زجاجة', 'أنبوب', 'كيس', 'بخاخة'],
-  'اخرى': ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كيس', 'طلب'],
+  'محلات اخرى': ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كيس', 'طلب'],
 };
 
 class ShopItem extends Equatable {
@@ -87,7 +87,7 @@ class ShopPlace extends Equatable {
 
   /// Title of the category this place was created under ('سوبرماركت',
   /// 'صيدلية', ...). Null for legacy places saved before store names existed
-  /// and for custom `اخرى` places — callers then fall back to matching
+  /// and for custom `محلات اخرى` places — callers then fall back to matching
   /// [name] against the category titles. Never sent to the backend.
   final String? category;
 

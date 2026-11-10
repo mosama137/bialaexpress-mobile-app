@@ -5,8 +5,8 @@ import 'cubit/shop_state.dart';
 typedef ShopCategoryMeta = ({
   String title,
 
-  /// Backend category key used by the store-names API — null for `اخرى`,
-  /// which has no admin-managed store names.
+  /// Backend category key used by the store-names API — null for
+  /// `محلات اخرى`, which has no admin-managed store names.
   String? apiCategory,
 
   /// Hint shown on the store picker for this category.
@@ -48,10 +48,10 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'خضار وفاكهة بلال',
+    title: 'خضار وفاكهة',
     apiCategory: 'VEGETABLES',
     storePickerLabel: 'اختر محل الخضروات والفاكهة',
-    subtitle: 'خضار وفاكهة بلال طازجة',
+    subtitle: 'خضار وفاكهة طازجة',
     itemLabel: 'اسم الصنف',
     itemHint: 'أدخل اسم الصنف',
     imageAsset: 'assets/images/vegetables.webp',
@@ -114,7 +114,7 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
-    title: 'اخرى',
+    title: 'محلات اخرى',
     apiCategory: null,
     storePickerLabel: null,
     subtitle: 'اكتب اسم المكان بنفسك',
@@ -128,12 +128,13 @@ const List<ShopCategoryMeta> kShopCategories = [
 
 const _legacyShopCategoryKeys = {
   'خضروات': 'VEGETABLES',
+  'خضار وفاكهة بلال': 'VEGETABLES',
   'مطعم': 'RESTAURANT',
   'تسالي': 'NUTS',
 };
 
 /// Looks up the category matching a cart place's name — null for a custom
-/// "اخرى" place the user typed themselves, which has no fixed icon. Legacy
+/// "محلات اخرى" place the user typed themselves, which has no fixed icon. Legacy
 /// titles remain readable for carts saved before the category rename.
 ShopCategoryMeta? shopCategoryMetaFor(String placeName) {
   for (final category in kShopCategories) {
@@ -149,7 +150,7 @@ ShopCategoryMeta? shopCategoryMetaFor(String placeName) {
 }
 
 /// Number of cart rows per home category, used for the category-card badge.
-/// Custom `اخرى` places have no fixed category key, so they are not counted.
+/// Custom `محلات اخرى` places have no fixed category key, so they are not counted.
 Map<String, int> shopCartItemCounts(Iterable<ShopPlace> cart) {
   final counts = <String, int>{};
   for (final place in cart) {

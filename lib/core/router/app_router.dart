@@ -193,7 +193,7 @@ final GoRouter appRouter = GoRouter(
         final extra = state.extra;
         final category = extra is ShopItemEntryArgs
             ? extra.category
-            : extra as String? ?? 'اخرى';
+            : extra as String? ?? 'محلات اخرى';
         final existingItems = extra is ShopItemEntryArgs
             ? extra.existingItems
             : null;

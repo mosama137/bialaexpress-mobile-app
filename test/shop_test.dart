@@ -152,7 +152,7 @@ void main() {
       final originalWidth = tester.getSize(units).width;
       await tester.tap(units);
       await tester.pumpAndSettle();
-      final options = kCategoryUnits[category.title] ?? kCategoryUnits['اخرى']!;
+      final options = kCategoryUnits[category.title] ?? kCategoryUnits['محلات اخرى']!;
       await tester.ensureVisible(find.text(options.last).last);
       await tester.tap(find.text(options.last).last);
       await tester.pumpAndSettle();
@@ -557,7 +557,7 @@ void main() {
         ),
       ]);
 
-      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضار وفاكهة بلال': 1});
+      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضار وفاكهة': 1});
     });
   });
 
@@ -583,13 +583,13 @@ void main() {
     }
 
     testWidgets(
-      'اخرى category shows اسم المكان field, other categories do not',
+      'محلات اخرى category shows اسم المكان field, other categories do not',
       (tester) async {
         await tester.pumpWidget(createWidgetUnderTest('سوبرماركت'));
         await tester.pumpAndSettle();
         expect(find.text('اسم المكان'), findsNothing);
 
-        await tester.pumpWidget(createWidgetUnderTest('اخرى'));
+        await tester.pumpWidget(createWidgetUnderTest('محلات اخرى'));
         await tester.pumpAndSettle();
         expect(find.text('اسم المكان'), findsOneWidget);
       },
@@ -1011,7 +1011,7 @@ void main() {
     );
 
     testWidgets(
-      'اخرى never shows the picker even when other categories have stores',
+      'محلات اخرى never shows the picker even when other categories have stores',
       (tester) async {
         final shop = _buildCubit();
         addTearDown(shop.close);
@@ -1021,7 +1021,7 @@ void main() {
           pickerApp(
             shop: shop,
             stores: stores,
-            screen: const ShopItemEntryScreen(category: 'اخرى'),
+            screen: const ShopItemEntryScreen(category: 'محلات اخرى'),
           ),
         );
         await tester.pumpAndSettle();
@@ -1044,7 +1044,7 @@ void main() {
       shop.addOrMergePlace('سوبرماركت', const [
         ShopItem(name: 'أرز', quantity: 1),
       ]);
-      shop.addOrMergePlace('خضار وفاكهة بلال', const [
+      shop.addOrMergePlace('خضار وفاكهة', const [
         ShopItem(name: 'جزر', quantity: 1),
       ]);
       final router = GoRouter(
@@ -1097,10 +1097,10 @@ void main() {
       (tester) async {
         // The picker fixture only has SUPERMARKET stores, so vegetables fall
         // back to the legacy reopen path.
-        final extra = await tapCategory(tester, 'خضار وفاكهة بلال');
+        final extra = await tapCategory(tester, 'خضار وفاكهة');
         expect(extra, isA<ShopItemEntryArgs>());
         final args = extra! as ShopItemEntryArgs;
-        expect(args.category, 'خضار وفاكهة بلال');
+        expect(args.category, 'خضار وفاكهة');
         expect(args.existingItems, isNotNull);
         expect(args.existingItems!.single.name, 'جزر');
       },

@@ -203,7 +203,7 @@ void main() {
     const items = [ShopItem(name: 'fixture rice', quantity: 2)];
     const cart = [
       ShopPlace(name: 'سوبرماركت', items: items),
-      ShopPlace(name: 'اخرى', items: items),
+      ShopPlace(name: 'محلات اخرى', items: items),
       ShopPlace(name: 'custom place', items: items),
     ];
     whenListen(
@@ -272,7 +272,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final category in ['سوبرماركت', 'صيدلية', 'اخرى']) {
+    for (final category in ['سوبرماركت', 'صيدلية', 'محلات اخرى']) {
       final card = find.descendant(
         of: find.ancestor(
           of: find.text(category),
