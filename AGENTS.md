@@ -28,6 +28,16 @@ receiver mode as swapping pickup/dropoff. Known current gap: changing the
 selected external place clears the recipient controllers; in receiver mode those
 are the hidden own-profile details, so the receiver sheet may be needed again.
 
+November 10 shop-category source: the home grid uses nine 512 x 512 WebP images
+in green-ringed circles with centered names, three columns on narrow content and
+four when 80dp cells fit; subtitles are not rendered there, full title heights
+still adapt to accessibility scales, and the existing first-card tour key and
+cart badges remain. `العناية` uses `CARE`, `care.webp`, store/product metadata and
+units. The user-supplied ZIP is preserved untracked at the repository root,
+outside the asset bundle. CARE is source-only across mobile/admin/API and needs
+a separately approved enum migration and API deployment before production use.
+No app build or publication is implied.
+
 The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) records
 the full route/widget checklist, local fixes and 604 passing mocked tests.
 Native iPad support is now declared in source; iPhone remains portrait-only.

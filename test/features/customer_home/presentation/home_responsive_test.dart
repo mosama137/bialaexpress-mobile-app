@@ -97,77 +97,96 @@ void main() {
   });
   tearDown(() => getIt.reset());
 
-  testWidgets('phone categories use two image columns above recent orders', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 667);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    final home = _HomeCubit();
-    final ads = _AdsCubit();
-    whenListen(
-      home,
-      const Stream<HomeState>.empty(),
-      initialState: const HomeLoaded([]),
-    );
-    whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
-    when(() => home.loadRecentActivities()).thenAnswer((_) async {});
-    addTearDown(home.close);
-    addTearDown(ads.close);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MultiBlocProvider(
-            providers: [
-              BlocProvider<HomeCubit>.value(value: home),
-              BlocProvider<AdsCubit>.value(value: ads),
-            ],
-            child: const HomeScreen(),
+  testWidgets(
+    'phone categories use three circular columns above recent orders',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 667);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final home = _HomeCubit();
+      final ads = _AdsCubit();
+      whenListen(
+        home,
+        const Stream<HomeState>.empty(),
+        initialState: const HomeLoaded([]),
+      );
+      whenListen(ads, const Stream<List<Ad>>.empty(), initialState: <Ad>[]);
+      when(() => home.loadRecentActivities()).thenAnswer((_) async {});
+      addTearDown(home.close);
+      addTearDown(ads.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MultiBlocProvider(
+              providers: [
+                BlocProvider<HomeCubit>.value(value: home),
+                BlocProvider<AdsCubit>.value(value: ads),
+              ],
+              child: const HomeScreen(),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump(const Duration(seconds: 2));
-    final images = find.descendant(
-      of: find.byType(ShopCategoryGrid),
-      matching: find.byType(Image),
-    );
-    expect(images, findsNWidgets(kShopCategories.length));
-    for (var i = 0; i < kShopCategories.length; i++) {
-      final image = tester.widget<Image>(images.at(i));
-      expect(
-        (image.image as AssetImage).assetName,
-        kShopCategories[i].imageAsset,
       );
-      expect(image.fit, BoxFit.cover);
-      final size = tester.getSize(images.at(i));
-      expect(size.width / size.height, closeTo(1.5, 0.01));
-    }
-    for (var i = 0; i + 1 < kShopCategories.length; i += 2) {
-      final right = tester.getRect(images.at(i));
-      final left = tester.getRect(images.at(i + 1));
-      expect(right.top, closeTo(left.top, 0.01));
-      expect(right.left, greaterThan(left.right));
-      if (i > 0) {
-        expect(right.top, greaterThan(tester.getRect(images.at(i - 2)).bottom));
+      await tester.pump(const Duration(seconds: 2));
+      final images = find.descendant(
+        of: find.byType(ShopCategoryGrid),
+        matching: find.byType(Image),
+      );
+      expect(images, findsNWidgets(kShopCategories.length));
+      for (var i = 0; i < kShopCategories.length; i++) {
+        final image = tester.widget<Image>(images.at(i));
+        final provider = image.image is ResizeImage
+            ? (image.image as ResizeImage).imageProvider
+            : image.image;
+        expect(
+          (provider as AssetImage).assetName,
+          kShopCategories[i].imageAsset,
+        );
+        expect(image.fit, BoxFit.cover);
+        expect(
+          find.ancestor(of: images.at(i), matching: find.byType(ClipOval)),
+          findsOneWidget,
+        );
+        final size = tester.getSize(images.at(i));
+        expect(size.width / size.height, closeTo(1, 0.01));
       }
-    }
-    final recent = find.text('طلباتك الأخيرة');
-    expect(find.text('تسالي ومشروبات'), findsOneWidget);
-    expect(find.text('لب ومكسرات ومشروبات'), findsOneWidget);
-    expect(find.text('مقلة'), findsNothing);
-    expect(find.text('مأكولات مقلية'), findsNothing);
-    expect(
-      tester.getTopLeft(recent).dy,
-      greaterThan(tester.getBottomLeft(find.byType(ShopCategoryGrid)).dy),
-    );
-    await tester.ensureVisible(recent);
-    await tester.pumpAndSettle();
-    expect(recent.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      for (var i = 0; i + 1 < kShopCategories.length; i += 3) {
+        final right = tester.getRect(images.at(i));
+        if (i + 1 < kShopCategories.length) {
+          final middle = tester.getRect(images.at(i + 1));
+          expect(right.top, closeTo(middle.top, 0.01));
+          expect(right.left, greaterThan(middle.right));
+        }
+        if (i + 2 < kShopCategories.length) {
+          final left = tester.getRect(images.at(i + 2));
+          expect(right.top, closeTo(left.top, 0.01));
+          expect(left.right, lessThan(right.left));
+        }
+        if (i > 0) {
+          expect(
+            right.top,
+            greaterThan(tester.getRect(images.at(i - 3)).bottom),
+          );
+        }
+      }
+      final recent = find.text('طلباتك الأخيرة');
+      expect(find.text('تسالي ومشروبات'), findsOneWidget);
+      expect(find.text('العناية'), findsOneWidget);
+      expect(find.text('لب ومكسرات ومشروبات'), findsNothing);
+      expect(find.text('مقلة'), findsNothing);
+      expect(find.text('مأكولات مقلية'), findsNothing);
+      expect(
+        tester.getTopLeft(recent).dy,
+        greaterThan(tester.getBottomLeft(find.byType(ShopCategoryGrid)).dy),
+      );
+      await tester.ensureVisible(recent);
+      await tester.pumpAndSettle();
+      expect(recent.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('category cart payloads and shipping bools reach their routes', (
     tester,

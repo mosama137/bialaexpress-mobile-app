@@ -16,17 +16,23 @@ automated tests, and explicit native-build/device-verification limits.
 ## Customer Landing Tabs
 
 The October 6 customer UI uses four retained tabs: shopping (the default home),
-shipping, history and account. Shopping categories are image cards, two columns
-on phones with additional columns on wider layouts. Recent orders remain below
-them under `طلباتك الأخيرة`. Shipping starts with illustrated send/receive service cards, then side-by-side inside/outside Biala cards.
-Both landing tabs share one ads Cubit and the same header/carousel placement;
-item entry, cart and shipment forms remain full-screen routes. `/customer/shop`
+shipping, history and account. Shopping categories use circular images with a
+centered Arabic name below: three columns on narrow phones and four when the
+content width allows 80-logical-pixel cells. Descriptions stay out of this grid,
+complete titles still resize for accessibility text scales, the first item keeps
+its home-tour target, and cart-count badges remain on their category circles.
+Recent orders stay below under `طلباتك الأخيرة`. Shipping starts with illustrated
+send/receive service cards, then side-by-side inside/outside Biala cards. Both
+landing tabs share one ads Cubit and the same header/carousel placement; item
+entry, cart and shipment forms remain full-screen routes. `/customer/shop`
 redirects to `/customer/home`, preserving existing item-entry return paths.
 
-The twelve original [WebP illustrations](assets/images/README.md) total 63,812
-bytes. The roastery category depicts peanuts and sunflower seeds, not frying; the bakery card shows breads rather than cakes; the dairy card shows a milk bottle, cheese and yogurt.
-No API contract, pricing, captain flow or dependency change is required. Source
-changes and mocked widget checks do not establish an installed mobile release.
+The thirteen bundled [WebP illustrations](assets/images/README.md) total 108,964
+bytes. The nine shopping images are 512 x 512 quality-80 WebP conversions of the
+user-supplied ZIP; the four shipping images retain their original 480 x 320
+artwork. The new `العناية` tile uses the backend key `CARE` and has store/product
+metadata and units. That category is source-only until its separately approved
+API enum migration and deployment; no app binary was built or published.
 
 ### Account And Rating Prompt (2026-10-23)
 

@@ -103,6 +103,17 @@ const List<ShopCategoryMeta> kShopCategories = [
     svg: null,
   ),
   (
+    title: 'العناية',
+    apiCategory: 'CARE',
+    storePickerLabel: 'اختر محل العناية',
+    subtitle: 'عناية شخصية ومستلزمات يومية',
+    itemLabel: 'اسم المنتج',
+    itemHint: 'أدخل اسم المنتج',
+    imageAsset: 'assets/images/care.webp',
+    icon: Icons.spa_outlined,
+    svg: null,
+  ),
+  (
     title: 'اخرى',
     apiCategory: null,
     storePickerLabel: null,

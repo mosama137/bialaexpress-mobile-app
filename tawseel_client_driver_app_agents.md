@@ -273,3 +273,20 @@ store configuration, API/backend change or new dependency.
   The three dashboard groups in that file fail identically against `HEAD`'s test
   snapshot and the unchanged dashboard source, so they are pre-existing and
   unrelated. No full suite, native build, device E2E or publication ran.
+
+## Focused Handoff: 2026-11-10
+
+- Shopping's `ShopCategoryGrid` now renders the user-supplied 512 x 512 WebP
+  artwork in white circles with a light-green ring and soft shadow, centered
+  Cairo titles and no subtitles. Its RTL `Wrap` fits three columns on narrow
+  content and four when 80dp cells fit, measures the tallest complete title at
+  every text scale, and preserves the first-category home-tour key, cart-count
+  badges and full-cell tap targets. The nine assets total 87,998 bytes; the
+  source ZIP remains untracked at the repository root, outside Flutter's asset
+  directory. `العناية` is mapped to `CARE` with a spa icon, store picker text,
+  product metadata and whole-package unit choices.
+- Admin and V1 API source expose the same `CARE` category. This is not a live
+  category: no SQL, API build/deployment, database write, native app build or
+  publication occurred. Production use requires a separately approved additive
+  enum migration for `stores`, `products` and `product_subcategories`, then an
+  API release and manually distributed app builds.

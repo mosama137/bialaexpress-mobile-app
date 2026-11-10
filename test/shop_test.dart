@@ -193,6 +193,7 @@ void main() {
           await tester.pumpAndSettle();
           final cards = find.byType(MergeSemantics);
           expect(cards, findsNWidgets(kShopCategories.length));
+          final expectedColumns = width == 320 ? 3 : 4;
           final cardSize = tester.getSize(cards.first);
           if (scale == 1) {
             normalHeight = cardSize.height;
@@ -202,19 +203,34 @@ void main() {
           for (var i = 0; i < kShopCategories.length; i++) {
             expect(tester.getSize(cards.at(i)), cardSize);
             final cardBounds = tester.getRect(cards.at(i));
-            final category = kShopCategories[i];
-            for (final text in [category.title, category.subtitle]) {
-              final textBounds = tester.getRect(find.text(text));
-              expect(textBounds.left, greaterThanOrEqualTo(cardBounds.left));
-              expect(textBounds.right, lessThanOrEqualTo(cardBounds.right));
-              expect(textBounds.bottom, lessThanOrEqualTo(cardBounds.bottom));
+            if (i % expectedColumns == 0) {
+              if (i > 0) {
+                expect(
+                  cardBounds.top,
+                  greaterThan(tester.getRect(cards.at(i - 1)).bottom),
+                );
+              }
+            } else {
+              final previousBounds = tester.getRect(cards.at(i - 1));
+              expect(cardBounds.top, closeTo(previousBounds.top, 0.01));
+              expect(cardBounds.right, lessThan(previousBounds.left));
             }
+            final category = kShopCategories[i];
+            final textBounds = tester.getRect(find.text(category.title));
+            expect(textBounds.left, greaterThanOrEqualTo(cardBounds.left));
+            expect(textBounds.right, lessThanOrEqualTo(cardBounds.right));
+            expect(textBounds.bottom, lessThanOrEqualTo(cardBounds.bottom));
+            expect(find.text(category.subtitle), findsNothing);
             final image = find.descendant(
               of: cards.at(i),
               matching: find.byType(Image),
             );
+            expect(
+              find.ancestor(of: image, matching: find.byType(ClipOval)),
+              findsOneWidget,
+            );
             final imageSize = tester.getSize(image);
-            expect(imageSize.width / imageSize.height, closeTo(1.5, 0.01));
+            expect(imageSize.width / imageSize.height, closeTo(1, 0.01));
           }
           expect(tester.takeException(), isNull);
         }

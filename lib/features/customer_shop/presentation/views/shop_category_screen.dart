@@ -23,62 +23,39 @@ class ShopCategoryGrid extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const spacing = 10.0;
-          // Keep two columns on small phones; only add columns when cards
-          // can be at least 170 logical pixels wide.
-          final columns = ((constraints.maxWidth + spacing) / (170 + spacing))
+          const spacing = 8.0;
+          // Three circles stay readable on narrow phones; wider layouts fit
+          // four without letting tablet cells grow beyond the same grid.
+          final columns = ((constraints.maxWidth + spacing) / (80 + spacing))
               .floor()
-              .clamp(2, 4);
+              .clamp(3, 4);
           final itemWidth =
               (constraints.maxWidth - spacing * (columns - 1)) / columns;
           final titleStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
             fontFamily: 'Cairo',
-            fontSize: 15,
+            fontSize: 13,
             fontWeight: FontWeight.bold,
             color: AppColors.primaryDark,
           );
-          final subtitleStyle = Theme.of(context).textTheme.bodyMedium!
-              .copyWith(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: MediaQuery.boldTextOf(context)
-                    ? FontWeight.bold
-                    : null,
-                color: AppColors.textSecondary,
-              );
           final measure = TextPainter(
             textDirection: TextDirection.rtl,
             textScaler: MediaQuery.textScalerOf(context),
             locale: Localizations.maybeLocaleOf(context),
           );
           var textHeight = 0.0;
-          // Use the tallest complete caption for every card, not just its row.
-          // Re-measure when width or accessibility text settings change.
+          // Reserve the tallest complete title for every item, including at
+          // accessibility text scales, so rows remain aligned without clipping.
           for (final category in kShopCategories) {
             measure.text = TextSpan(text: category.title, style: titleStyle);
-            measure.layout(
-              maxWidth: (itemWidth - 20).clamp(0, double.infinity),
-            );
-            var height = measure.height;
-            if (category.subtitle.isNotEmpty) {
-              measure.text = TextSpan(
-                text: category.subtitle,
-                style: subtitleStyle,
-              );
-              measure.layout(
-                maxWidth: (itemWidth - 20).clamp(0, double.infinity),
-              );
-              height += 3 + measure.height;
-            }
-            if (height > textHeight) textHeight = height;
+            measure.layout(maxWidth: itemWidth);
+            if (measure.height > textHeight) textHeight = measure.height;
           }
           measure.dispose();
-          final itemHeight =
-              itemWidth / (3 / 2) + 20 + textHeight.ceilToDouble();
+          final itemHeight = itemWidth + 8 + textHeight.ceilToDouble();
 
           return Wrap(
             spacing: spacing,
-            runSpacing: spacing,
+            runSpacing: 16,
             children: [
               for (final category in kShopCategories)
                 SizedBox(
@@ -88,7 +65,6 @@ class ShopCategoryGrid extends StatelessWidget {
                     context,
                     category,
                     titleStyle: titleStyle,
-                    subtitleStyle: subtitleStyle,
                     itemCount: cartItemCounts?[category.title] ?? 0,
                     key: category == kShopCategories.first
                         ? firstCardKey
@@ -138,7 +114,6 @@ class ShopCategoryGrid extends StatelessWidget {
     BuildContext context,
     ShopCategoryMeta category, {
     required TextStyle titleStyle,
-    required TextStyle subtitleStyle,
     required int itemCount,
     Key? key,
   }) {
@@ -147,46 +122,56 @@ class ShopCategoryGrid extends StatelessWidget {
       child: Semantics(
         button: true,
         child: Material(
-          color: AppColors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: AppColors.inactive),
-          ),
+          color: AppColors.transparent,
           child: Stack(
             fit: StackFit.expand,
+            clipBehavior: Clip.none,
             children: [
               Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AspectRatio(
-                    aspectRatio: 3 / 2,
-                    child: Image.asset(
-                      category.imageAsset,
-                      fit: BoxFit.cover,
-                      excludeFromSemantics: true,
+                    aspectRatio: 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.primaryLightTint,
+                          width: 2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.black.withValues(alpha: 0.08),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: ClipOval(
+                        child: Image.asset(
+                          category.imageAsset,
+                          fit: BoxFit.cover,
+                          cacheWidth: 512,
+                          filterQuality: FilterQuality.medium,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(category.title, style: titleStyle),
-                        if (category.subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(category.subtitle, style: subtitleStyle),
-                        ],
-                      ],
-                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    category.title,
+                    style: titleStyle,
+                    textAlign: TextAlign.center,
                   ),
                 ],
               ),
               if (itemCount > 0)
                 Positioned(
-                  top: 6,
-                  left: 6,
+                  top: 2,
+                  left: 2,
                   child: Semantics(
                     label: '$itemCount عناصر في السلة',
                     child: ExcludeSemantics(
@@ -231,12 +216,13 @@ class ShopCategoryGrid extends StatelessWidget {
                     ),
                   ),
                 ),
-              // Paint ink above the image so the entire card responds visibly.
+              // The entire circle-and-label cell stays an accessible tap target.
               Positioned.fill(
                 child: Material(
                   color: AppColors.transparent,
                   child: InkWell(
                     onTap: () => _openCategory(context, category.title),
+                    borderRadius: BorderRadius.circular(16),
                     splashColor: AppColors.primaryGlow,
                     highlightColor: AppColors.primaryShadow,
                   ),
