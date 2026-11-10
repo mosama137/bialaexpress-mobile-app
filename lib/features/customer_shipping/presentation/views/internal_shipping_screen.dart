@@ -44,14 +44,17 @@ class _ShipmentDraft {
   final notes = TextEditingController();
   final collection = TextEditingController();
 
+  String get collectionAmount {
+    final value = collection.text.trim();
+    return value.isEmpty ? '0.00' : value;
+  }
+
   Map<String, dynamic> toJson() => {
     'receiverName': name.text.trim(),
     'receiverPhone': phone.text.trim(),
     'receiverAddress': address.text.trim(),
     'notes': notes.text.trim(),
-    'collectedPrice': centsMoney(
-      moneyCents(collection.text.trim().isEmpty ? '0.00' : collection.text.trim()),
-    ),
+    'collectedPrice': centsMoney(moneyCents(collectionAmount)),
   };
 
   void dispose() {
@@ -383,7 +386,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       final phone = draft.phone.text.trim();
       var collectionValid = true;
       try {
-        moneyCents(draft.collection.text.trim());
+        moneyCents(draft.collectionAmount);
       } on FormatException {
         collectionValid = false;
       }

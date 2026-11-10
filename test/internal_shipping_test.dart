@@ -718,6 +718,28 @@ void main() {
     expect(find.text('استكمال بيانات الاستلام'), findsNothing);
   });
 
+  testWidgets('receiver submits hidden collection amount as zero', (
+    tester,
+  ) async {
+    await pumpForm(tester, role: ShippingPartyRole.receiver);
+    await enter(tester, 'اسم الراسل', 'مرسل');
+    await enter(tester, 'رقم الراسل', '01098765432');
+    await enter(tester, 'عنوان الاستلام', 'عنوان الراسل');
+    await pressNext(tester);
+    await enter(tester, 'وصف الشحنة المطلوب جلبها', 'وصف الشحنة');
+    await tapText(tester, 'اختر المركبة');
+    await tapText(tester, 'سيارة');
+    await tapText(tester, 'تأكيد الشحن');
+    expect(find.text('راجع بيانات الشحنات'), findsNothing);
+    expect(remote.creates, 1);
+    expect(remote.payload!['shipments'], hasLength(1));
+    expect(
+      (remote.payload!['shipments'] as List).single,
+      containsPair('collectedPrice', '0.00'),
+    );
+    expect(find.byType(InternalShipmentCard), findsOneWidget);
+  });
+
   testWidgets(
     'home shows cents for child orders while legacy shipping and shopping stay rounded',
     (tester) async {
