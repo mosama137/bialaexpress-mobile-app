@@ -172,7 +172,7 @@ void main() {
       }
       final recent = find.text('طلباتك الأخيرة');
       expect(find.text('تسالي ومشروبات'), findsOneWidget);
-      expect(find.text('العناية'), findsOneWidget);
+      expect(find.text('عناية شخصية'), findsOneWidget);
       expect(find.text('لب ومكسرات ومشروبات'), findsNothing);
       expect(find.text('مقلة'), findsNothing);
       expect(find.text('مأكولات مقلية'), findsNothing);

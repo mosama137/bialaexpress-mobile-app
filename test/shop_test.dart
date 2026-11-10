@@ -557,7 +557,7 @@ void main() {
         ),
       ]);
 
-      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضروات وفاكهة': 1});
+      expect(counts, {'سوبرماركت': 2, 'صيدلية': 1, 'خضار وفاكهة بلال': 1});
     });
   });
 
@@ -1044,7 +1044,7 @@ void main() {
       shop.addOrMergePlace('سوبرماركت', const [
         ShopItem(name: 'أرز', quantity: 1),
       ]);
-      shop.addOrMergePlace('خضروات وفاكهة', const [
+      shop.addOrMergePlace('خضار وفاكهة بلال', const [
         ShopItem(name: 'جزر', quantity: 1),
       ]);
       final router = GoRouter(
@@ -1097,10 +1097,10 @@ void main() {
       (tester) async {
         // The picker fixture only has SUPERMARKET stores, so vegetables fall
         // back to the legacy reopen path.
-        final extra = await tapCategory(tester, 'خضروات وفاكهة');
+        final extra = await tapCategory(tester, 'خضار وفاكهة بلال');
         expect(extra, isA<ShopItemEntryArgs>());
         final args = extra! as ShopItemEntryArgs;
-        expect(args.category, 'خضروات وفاكهة');
+        expect(args.category, 'خضار وفاكهة بلال');
         expect(args.existingItems, isNotNull);
         expect(args.existingItems!.single.name, 'جزر');
       },
