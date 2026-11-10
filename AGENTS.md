@@ -14,6 +14,20 @@ the pricing loading/retry text was removed. AppTour step 0 already targets the
 visible counterparty card. README and the detailed guide were updated; focused
 analysis was clean. No app build, publication or device E2E ran.
 
+November 10, 2026 receiver shipping contract (source-verified; no app build or
+publication): `عايز أستلم حاجة` is `ShippingPartyRole.receiver` for both scopes.
+The saved profile owns the local receiver name/phone (and internal address); the
+user enters the other party's sender details. COD/collection is hidden and the
+request must send `collectedPrice: "0.00"` (including internal validation).
+There is no external route reversal/swap: `_shippingHub` is fixed to `بيلا`, the
+place picker lists only configured outside places connected to Bila, receiver
+mode submits `from = selected place` and `to = بيلا`, and sender mode submits
+`from = بيلا` and `to = selected place`. Internal receiver mode keeps one
+shipment, requires its description, and has no route. Do not describe external
+receiver mode as swapping pickup/dropoff. Known current gap: changing the
+selected external place clears the recipient controllers; in receiver mode those
+are the hidden own-profile details, so the receiver sheet may be needed again.
+
 The October 5 [UI responsiveness audit](docs/ui-responsiveness-audit.md) records
 the full route/widget checklist, local fixes and 604 passing mocked tests.
 Native iPad support is now declared in source; iPhone remains portrait-only.
