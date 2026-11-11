@@ -47,7 +47,7 @@ class ProductThumbnail extends StatelessWidget {
         height: size,
         child: hasImage
             ? ColoredBox(
-                color: AppColors.primaryFaintTint,
+                color: AppColors.white,
                 child: CachedNetworkImage(
                   imageUrl: url,
                   width: size,
@@ -67,7 +67,7 @@ class ProductThumbnail extends StatelessWidget {
     final svg = meta?.svg;
 
     return ColoredBox(
-      color: AppColors.primaryFaintTint,
+      color: AppColors.white,
       child: Center(
         child: svg != null
             ? SvgPicture.asset(
