@@ -145,7 +145,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             targetKey: _storePickerKey,
             title: 'اختر المتجر',
             description:
-                'اختار المتجر اللي هتشتري منه الأول، وبعد كده اكتب اسم المنتج والكمية.',
+                'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره. بعد كده اكتب اسم المنتج والكمية.',
           ),
         AppTourStep(
           targetKey: _productNameFieldKey,
@@ -467,6 +467,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       if (selected == null) {
         setState(() => _storeErrorText = 'الرجاء اختيار المتجر أولاً');
         AppSnackbar.error(context, 'الرجاء اختيار المتجر أولاً');
+        return;
+      }
+      final storesState = context.read<ShopStoresCubit>().state;
+      if (!storesState.isOpenFor(_categoryMeta?.apiCategory, selected)) {
+        setState(() => _storeErrorText = 'المتجر مغلق حالياً');
+        AppSnackbar.error(context, 'المتجر مغلق حالياً');
         return;
       }
       placeName = selected;
@@ -846,12 +852,36 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             ),
           ),
           items: storeNames.map((name) {
+            final isOpen =
+                storesState.isOpenFor(_categoryMeta?.apiCategory, name);
             return DropdownMenuItem<String>(
               value: name,
-              child: Text(
-                name,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+              enabled: isOpen,
+              child: Row(
+                children: [
+                  _StoreStatusDot(isOpen: isOpen),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      name,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: isOpen ? null : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (!isOpen)
+                    const Text(
+                      'مغلق الآن',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        color: AppColors.error,
+                      ),
+                    ),
+                ],
               ),
             );
           }).toList(),
@@ -1410,6 +1440,24 @@ class _ShopSectionCard extends StatelessWidget {
           const SizedBox(height: 10),
           ...children,
         ],
+      ),
+    );
+  }
+}
+
+class _StoreStatusDot extends StatelessWidget {
+  final bool isOpen;
+
+  const _StoreStatusDot({required this.isOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        color: isOpen ? AppColors.success : AppColors.error,
+        shape: BoxShape.circle,
       ),
     );
   }

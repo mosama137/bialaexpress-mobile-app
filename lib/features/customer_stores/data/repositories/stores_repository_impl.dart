@@ -22,6 +22,7 @@ class StoresRepositoryImpl implements StoresRepository {
                 category: m.category,
                 name: m.name,
                 whatsappNumber: m.whatsappNumber,
+                isOpen: m.isOpen,
               ),
             )
             .toList(),

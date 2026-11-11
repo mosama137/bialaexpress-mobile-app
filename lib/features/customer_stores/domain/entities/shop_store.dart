@@ -11,13 +11,20 @@ class ShopStore extends Equatable {
   final String name;
   final String? whatsappNumber;
 
+  /// Whether the store is currently open for the customer. Computed by the API
+  /// (Africa/Cairo) and used to show the green/red dot and disable closed
+  /// stores in the picker. Defaults to true for the captain endpoint, which
+  /// does not return this field.
+  final bool isOpen;
+
   const ShopStore({
     required this.id,
     required this.category,
     required this.name,
     this.whatsappNumber,
+    this.isOpen = true,
   });
 
   @override
-  List<Object?> get props => [id, category, name, whatsappNumber];
+  List<Object?> get props => [id, category, name, whatsappNumber, isOpen];
 }

@@ -29,6 +29,19 @@ class ShopStoresState extends Equatable {
         .toList();
   }
 
+  /// Returns whether the store matching [storeName] (and optional [apiCategory])
+  /// is currently open. Unknown stores default to open so legacy flows and the
+  /// captain list (which has no open flag) are never blocked.
+  bool isOpenFor(String? apiCategory, String storeName) {
+    if (status != ShopStoresStatus.loaded) return true;
+    final trimmed = storeName.trim();
+    for (final store in stores) {
+      if (apiCategory != null && store.category != apiCategory) continue;
+      if (store.name.trim() == trimmed) return store.isOpen;
+    }
+    return true;
+  }
+
   /// Returns the ID of a store matching the given category and name.
   int? storeIdFor(String? apiCategory, String? storeName) {
     if (status != ShopStoresStatus.loaded || apiCategory == null || storeName == null) {
