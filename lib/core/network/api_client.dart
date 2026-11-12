@@ -296,6 +296,25 @@ class ApiClient {
     }
   }
 
+  /// Rotates the token pair when the app opens or resumes.
+  ///
+  /// The 401 interceptor already recovers an expired access token, but the
+  /// refresh token only rolls when such a recovery happens. Without this,
+  /// a customer who does not trigger an authenticated 401 for the refresh
+  /// lifetime is logged out on their next visit. Network failures, gates and
+  /// malformed responses keep the local session; only a definitive auth
+  /// rejection (expired/missing refresh token) ends it, matching the
+  /// interceptor path.
+  Future<void> ensureFreshSession() async {
+    if (_storageService.isLoggingOut ||
+        _storageService.getUserRole() == null) {
+      return;
+    }
+    final result = await _tryRefreshToken();
+    if (result.error != null || result.token != null) return;
+    await _forceLogoutDisabledAccount(showDisabledMessage: false);
+  }
+
   /// True when the API answers with anything other than 503 — i.e. the
   /// maintenance gate is open again.
   ///

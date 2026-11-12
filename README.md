@@ -183,10 +183,12 @@ session/profile/recipient metadata but preserves onboarding and does **not**
 clear every cache or cart item.
 
 `ApiClient` attaches Bearer access tokens and attempts refresh after authenticated
-401 responses; there is no periodic session-refresh timer. A protected request
-returning 403 `ACCOUNT_DISABLED` triggers local logout without refreshing.
-Idle users discover account restrictions on their next request, while the API
-continues checking account status on protected requests.
+401 responses; it also calls `ensureFreshSession()` on app open and resume when a
+local session exists, so the refresh token rolls without waiting for a 401. There
+is no periodic timer. A protected request returning 403 `ACCOUNT_DISABLED`
+triggers local logout without refreshing. Idle users discover account
+restrictions on their next request, while the API continues checking account
+status on protected requests.
 Refresh only clears credentials for an absent refresh token or definitive auth
 rejection (401 / disabled account). Network failures, malformed refresh responses,
 policy lookup 503s and update/maintenance gates retain the session and propagate

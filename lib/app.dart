@@ -36,6 +36,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // user's first visit to a home tab.
     getIt<AppRatingService>();
     if (getIt<StorageService>().getUserRole() != null) {
+      getIt<ApiClient>().ensureFreshSession();
       getIt<UserProfileService>().refresh();
       getIt<FcmService>().syncTokenWithBackend();
     }
@@ -55,6 +56,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // Catch up here instead of leaving the UI stale until a manual pull.
     if (state == AppLifecycleState.resumed) {
       getIt<ApiClient>().checkAppCompatibility();
+      getIt<ApiClient>().ensureFreshSession();
       getIt<OrdersHistoryStore>().notifyOrdersChanged();
       final storage = getIt<StorageService>();
       if (!storage.isLoggingOut && storage.getUserRole() == 'driver') {
