@@ -299,7 +299,7 @@ final GoRouter appRouter = GoRouter(
             GoRoute(
               path: '/customer/home',
               builder: (context, state) => BlocProvider(
-                create: (context) => getIt<HomeCubit>(),
+                create: (context) => getIt<HomeCubit>()..loadRecentActivities(),
                 child: const HomeScreen(),
               ),
               routes: const [],

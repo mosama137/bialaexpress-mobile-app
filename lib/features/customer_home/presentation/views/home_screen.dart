@@ -33,7 +33,6 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    context.read<HomeCubit>().loadRecentActivities();
     startTourOnce(
       tourId: 'home_screen_tour',
       // Let ads settle before measuring the first category's tour target.
@@ -179,18 +178,16 @@ class _HomeScreenState extends State<HomeScreen>
                           ),
                         );
                       }
-                      return ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: state.activities.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          return _buildActivityCard(
-                            context,
-                            state.activities[index],
-                          );
-                        },
+                      return Column(
+                        children: [
+                          for (var i = 0; i < state.activities.length; i++) ...[
+                            if (i > 0) const SizedBox(height: 12),
+                            _buildActivityCard(
+                              context,
+                              state.activities[i],
+                            ),
+                          ],
+                        ],
                       );
                     },
                   ),

@@ -14,7 +14,6 @@ class HomeCubit extends Cubit<HomeState> {
 
   HomeCubit(this._listOrdersUseCase, this._store) : super(const HomeInitial()) {
     _sub = _store.onOrderCreated.listen((_) => loadRecentActivities());
-    loadRecentActivities();
   }
 
   Future<void> loadRecentActivities() async {
@@ -29,8 +28,12 @@ class HomeCubit extends Cubit<HomeState> {
           )
           .toList();
       emit(HomeLoaded(orders));
+    } else if (state is HomeInitial) {
+      // On initial load failure, unfreeze the shimmer skeleton by emitting
+      // an empty list so the standard empty state is shown.
+      emit(const HomeLoaded([]));
     }
-    // On failure, keep whatever was last shown rather than clearing the home screen.
+    // On subsequent failure, keep whatever was last shown rather than clearing the home screen.
   }
 
   @override
