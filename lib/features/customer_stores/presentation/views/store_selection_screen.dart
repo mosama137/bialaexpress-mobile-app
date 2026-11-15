@@ -122,23 +122,22 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.storefront, color: AppColors.primary, size: 28),
-                      const SizedBox(width: 10),
-                      Text(
-                        'عايز تشتري منين؟',
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                            ),
-                      ),
-                    ],
+                  Text(
+                    'عايز تشتري منين؟',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
+                  const Text(
                     'اختر المتجر المناسب لعرض أبرز العروض والأسعار المتاحة.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   // Search Box
@@ -210,10 +209,15 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
 
                   final cart = context.watch<ShopCubit>().state.cart;
 
-                  return ListView.separated(
+                  return GridView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      childAspectRatio: 0.88,
+                    ),
                     itemCount: stores.length,
-                    separatorBuilder: (context, index) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final store = stores[index];
                       final cartItemsCount = cart
@@ -258,94 +262,99 @@ class _StoreCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(
-          color: cartItemsCount > 0 ? AppColors.primary.withValues(alpha: 0.4) : AppColors.border,
+          color: cartItemsCount > 0
+              ? AppColors.primary.withValues(alpha: 0.5)
+              : AppColors.border,
           width: cartItemsCount > 0 ? 1.5 : 1.0,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              // Store Logo / Avatar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: store.imgUrl != null && store.imgUrl!.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: store.imgUrl!,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(color: AppColors.surface),
-                          errorWidget: (context, url, error) => _defaultPlaceholder(),
-                        )
-                      : _defaultPlaceholder(),
-                ),
-              ),
-              const SizedBox(width: 14),
-              // Details
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            store.name,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (cartItemsCount > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '$cartItemsCount بالسلة',
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                      ],
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        width: 66,
+                        height: 66,
+                        color: AppColors.surface,
+                        child: store.imgUrl != null && store.imgUrl!.isNotEmpty
+                            ? CachedNetworkImage(
+                                imageUrl: store.imgUrl!,
+                                fit: BoxFit.cover,
+                                placeholder: (context, url) =>
+                                    Container(color: AppColors.surface),
+                                errorWidget: (context, url, error) =>
+                                    _defaultPlaceholder(),
+                              )
+                            : _defaultPlaceholder(),
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        // Open / Closed Badge
-                        _OpenClosedBadge(isOpen: store.isOpen),
-                        if (store.openTime != null && store.closeTime != null) ...[
-                          const SizedBox(width: 8),
-                          Icon(Icons.access_time, size: 13, color: AppColors.textSecondary),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              '${store.openTime} - ${store.closeTime}',
-                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    store.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 5),
+                  Center(
+                    child: _OpenClosedBadge(isOpen: store.isOpen),
+                  ),
+                  if (store.openTime != null && store.closeTime != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '${store.openTime} - ${store.closeTime}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        color: AppColors.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
+                ],
+              ),
+            ),
+            if (cartItemsCount > 0)
+              PositionedDirectional(
+                top: 8,
+                start: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '$cartItemsCount بالسلة',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.arrow_forward_ios, size: 16, color: AppColors.textSecondary),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -354,7 +363,7 @@ class _StoreCard extends StatelessWidget {
   Widget _defaultPlaceholder() {
     return Container(
       color: AppColors.surface,
-      child: Center(
+      child: const Center(
         child: Icon(
           Icons.storefront_outlined,
           color: AppColors.primary,
@@ -397,9 +406,10 @@ class _OpenClosedBadge extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
+              fontFamily: 'Cairo',
               color: color,
               fontWeight: FontWeight.bold,
-              fontSize: 11,
+              fontSize: 10,
             ),
           ),
         ],
