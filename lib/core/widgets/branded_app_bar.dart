@@ -96,18 +96,22 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                 final deliveryAddress = (address != null && address.trim().isNotEmpty)
                     ? address.trim()
                     : 'بيلا';
-                final identity = Column(
+                final headerContent = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
                       children: [
+                        if (leading != null) ...[
+                          leading!,
+                          const SizedBox(width: 4),
+                        ],
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: Image.asset(
                             'assets/images/logo.png',
-                            width: 30,
-                            height: 30,
+                            width: 28,
+                            height: 28,
                             fit: BoxFit.cover,
                           ),
                         ),
@@ -116,7 +120,7 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                           child: Text(
                             'ع السريع بيلا',
                             softWrap: true,
-                            maxLines: null,
+                            maxLines: 1,
                             overflow: TextOverflow.visible,
                             style: TextStyle(
                               fontFamily: 'Cairo',
@@ -125,6 +129,11 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                               color: AppColors.brand,
                             ),
                           ),
+                        ),
+                        const Spacer(),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: trailingActions,
                         ),
                       ],
                     ),
@@ -177,35 +186,15 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                     ],
                   ],
                 );
-                final actions = Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: trailingActions,
-                );
-                // Keep unusually long names reachable when the shell caps height.
-                final text = Center(
-                  child: SingleChildScrollView(primary: false, child: identity),
-                );
-                // Change direction without remounting actions awaiting navigation.
-                return Row(
-                  children: [
-                    ?leading,
-                    Expanded(
-                      child: Flex(
-                        direction: compact ? Axis.vertical : Axis.horizontal,
-                        verticalDirection: VerticalDirection.up,
-                        crossAxisAlignment: compact
-                            ? CrossAxisAlignment.end
-                            : CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: text),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: actions,
-                          ),
-                        ],
-                      ),
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: headerContent,
                     ),
-                  ],
+                  ),
                 );
               },
             ),

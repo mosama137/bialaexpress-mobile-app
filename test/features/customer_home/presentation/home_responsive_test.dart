@@ -431,7 +431,7 @@ void main() {
         }
         if (!populated) continue;
         final rect = tester.getRect(find.byType(PageView));
-        expect(rect.width / rect.height, closeTo(20 / 9, 0.01));
+        expect(rect.width / rect.height, closeTo(16 / 9, 0.01));
         if (geometry != null) expect(rect, geometry);
         geometry = rect;
         final controller = tester

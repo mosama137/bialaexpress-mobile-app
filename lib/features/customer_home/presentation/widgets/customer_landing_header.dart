@@ -95,23 +95,20 @@ class _AdsCarouselState extends State<_AdsCarousel> {
     final ads = widget.ads;
     return Column(
       children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 160),
-          child: AspectRatio(
-            aspectRatio: 20 / 9,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: PageView.builder(
-                controller: _controller,
-                onPageChanged: (index) => setState(() => _page = index),
-                itemBuilder: (context, index) => CachedNetworkImage(
-                  imageUrl:
-                      ads[((index % ads.length) + ads.length) % ads.length].imgUrl,
-                  fit: BoxFit.contain,
-                  width: double.infinity,
-                  height: double.infinity,
-                  errorWidget: (context, url, error) => const SizedBox.shrink(),
-                ),
+        AspectRatio(
+          aspectRatio: 16 / 9,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: PageView.builder(
+              controller: _controller,
+              onPageChanged: (index) => setState(() => _page = index),
+              itemBuilder: (context, index) => CachedNetworkImage(
+                imageUrl:
+                    ads[((index % ads.length) + ads.length) % ads.length].imgUrl,
+                fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
+                errorWidget: (context, url, error) => const SizedBox.shrink(),
               ),
             ),
           ),
