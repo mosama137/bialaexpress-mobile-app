@@ -574,6 +574,32 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        if (cart.any((p) => p.hasAnyPricedItems)) ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'إجمالي المنتجات التقديري',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              Text(
+                                '${cart.fold(0.0, (acc, p) => acc + p.estimatedGoodsTotal).toStringAsFixed(2)} ج.م',
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                        ],
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,
@@ -904,7 +930,10 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                             ),
                           ),
                           Text(
-                            itemCount == 1 ? 'منتج واحد' : '$itemCount منتجات',
+                            (itemCount == 1 ? 'منتج واحد' : '$itemCount منتجات') +
+                                (place.hasAnyPricedItems
+                                    ? ' · التقديري: ${place.estimatedGoodsTotal.toStringAsFixed(2)} ج.م'
+                                    : ''),
                             style: const TextStyle(
                               fontFamily: 'Cairo',
                               fontSize: 10.5,

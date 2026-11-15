@@ -23,6 +23,9 @@ class StoresRepositoryImpl implements StoresRepository {
                 name: m.name,
                 whatsappNumber: m.whatsappNumber,
                 isOpen: m.isOpen,
+                imgUrl: m.imgUrl,
+                openTime: m.openTime,
+                closeTime: m.closeTime,
               ),
             )
             .toList(),

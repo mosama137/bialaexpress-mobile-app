@@ -23,6 +23,7 @@ import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../features/customer_shop/presentation/views/shop_item_entry_screen.dart';
 import '../../features/customer_shop/presentation/views/shop_cart_screen.dart';
 import '../../features/customer_stores/presentation/cubit/shop_stores_cubit.dart';
+import '../../features/customer_stores/presentation/views/store_selection_screen.dart';
 import '../../features/customer_order_details/presentation/cubit/order_details_cubit.dart';
 import '../../features/customer_order_details/presentation/views/order_details_screen.dart';
 import '../../features/customer_pricing/presentation/cubit/pricing_cubit.dart';
@@ -184,6 +185,21 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/customer/shop',
       redirect: (context, state) => '/customer/home',
+    ),
+
+    GoRoute(
+      path: '/customer/shop/stores',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final categoryTitle = state.extra as String? ?? 'سوبرماركت';
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: getIt<ShopStoresCubit>()),
+            BlocProvider.value(value: getIt<ShopCubit>()),
+          ],
+          child: StoreSelectionScreen(categoryTitle: categoryTitle),
+        );
+      },
     ),
 
     GoRoute(

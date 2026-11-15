@@ -115,8 +115,15 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
                     (product) => {
                       'id': product.id,
                       'category': product.category,
+                      'subcategoryId': product.subcategoryId,
+                      'storeId': product.storeId,
                       'name': product.name,
                       'imgUrl': product.imgUrl,
+                      'price': product.price,
+                      'compareAtPrice': product.compareAtPrice,
+                      'offerPrice': product.offerPrice,
+                      'offerExpiresAt': product.offerExpiresAt?.toIso8601String(),
+                      'isOfferActive': product.isOfferActive,
                     },
                   )
                   .toList(),

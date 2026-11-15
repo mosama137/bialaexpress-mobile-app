@@ -45,12 +45,18 @@ class ShopItem extends Equatable {
   final double quantity;
   final String unit;
   final String? imgUrl;
+  final String? price;
+  final String? compareAtPrice;
+  final int? productId;
 
   const ShopItem({
     required this.name,
     required this.quantity,
     this.unit = 'قطعة',
     this.imgUrl,
+    this.price,
+    this.compareAtPrice,
+    this.productId,
   });
 
   /// "2" for whole numbers, "0.5" for fractions — avoids "2.0".
@@ -58,11 +64,21 @@ class ShopItem extends Equatable {
       ? quantity.toInt().toString()
       : quantity.toString();
 
+  double? get subtotal {
+    if (price == null || price!.isEmpty) return null;
+    final unitPrice = double.tryParse(price!);
+    if (unitPrice == null) return null;
+    return unitPrice * quantity;
+  }
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'quantity': quantity,
     'unit': unit,
     'imgUrl': imgUrl,
+    if (price != null) 'price': price,
+    if (compareAtPrice != null) 'compareAtPrice': compareAtPrice,
+    if (productId != null) 'productId': productId,
   };
 
   factory ShopItem.fromJson(Map<String, dynamic> json) => ShopItem(
@@ -70,10 +86,33 @@ class ShopItem extends Equatable {
     quantity: (json['quantity'] as num).toDouble(),
     unit: json['unit'] as String? ?? 'قطعة',
     imgUrl: json['imgUrl'] as String?,
+    price: json['price']?.toString(),
+    compareAtPrice: json['compareAtPrice']?.toString(),
+    productId: json['productId'] as int?,
   );
 
+  ShopItem copyWith({
+    String? name,
+    double? quantity,
+    String? unit,
+    String? imgUrl,
+    String? price,
+    String? compareAtPrice,
+    int? productId,
+  }) {
+    return ShopItem(
+      name: name ?? this.name,
+      quantity: quantity ?? this.quantity,
+      unit: unit ?? this.unit,
+      imgUrl: imgUrl ?? this.imgUrl,
+      price: price ?? this.price,
+      compareAtPrice: compareAtPrice ?? this.compareAtPrice,
+      productId: productId ?? this.productId,
+    );
+  }
+
   @override
-  List<Object?> get props => [name, quantity, unit, imgUrl];
+  List<Object?> get props => [name, quantity, unit, imgUrl, price, compareAtPrice, productId];
 }
 
 class ShopPlace extends Equatable {
@@ -105,6 +144,20 @@ class ShopPlace extends Equatable {
 
   bool get isCompleted => status == 'COMPLETED';
 
+  double get estimatedGoodsTotal {
+    double sum = 0.0;
+    for (final item in items) {
+      final sub = item.subtotal;
+      if (sub != null) sum += sub;
+    }
+    return sum;
+  }
+
+  bool get hasCompletePrices =>
+      items.isNotEmpty && items.every((item) => item.subtotal != null);
+
+  bool get hasAnyPricedItems => items.any((item) => item.subtotal != null);
+
   Map<String, dynamic> toJson() => {
     'name': name,
     'items': items.map((item) => item.toJson()).toList(),
@@ -131,6 +184,12 @@ sealed class ShopState extends Equatable {
   final List<ShopPlace> cart;
 
   const ShopState({required this.cart});
+
+  double get totalEstimatedGoods =>
+      cart.fold(0.0, (acc, p) => acc + p.estimatedGoodsTotal);
+
+  bool get hasAnyPricedItems =>
+      cart.any((p) => p.hasAnyPricedItems);
 
   @override
   List<Object?> get props => [cart];

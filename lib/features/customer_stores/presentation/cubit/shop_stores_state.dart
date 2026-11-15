@@ -29,6 +29,14 @@ class ShopStoresState extends Equatable {
         .toList();
   }
 
+  /// All store objects for a backend category key.
+  List<ShopStore> storesFor(String? apiCategory) {
+    if (status != ShopStoresStatus.loaded || apiCategory == null) {
+      return const [];
+    }
+    return stores.where((store) => store.category == apiCategory).toList();
+  }
+
   /// Returns whether the store matching [storeName] (and optional [apiCategory])
   /// is currently open. Unknown stores default to open so legacy flows and the
   /// captain list (which has no open flag) are never blocked.

@@ -16,6 +16,9 @@ class ShopStore extends Equatable {
   /// stores in the picker. Defaults to true for the captain endpoint, which
   /// does not return this field.
   final bool isOpen;
+  final String? imgUrl;
+  final String? openTime;
+  final String? closeTime;
 
   const ShopStore({
     required this.id,
@@ -23,8 +26,20 @@ class ShopStore extends Equatable {
     required this.name,
     this.whatsappNumber,
     this.isOpen = true,
+    this.imgUrl,
+    this.openTime,
+    this.closeTime,
   });
 
   @override
-  List<Object?> get props => [id, category, name, whatsappNumber, isOpen];
+  List<Object?> get props => [
+        id,
+        category,
+        name,
+        whatsappNumber,
+        isOpen,
+        imgUrl,
+        openTime,
+        closeTime,
+      ];
 }

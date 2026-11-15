@@ -78,36 +78,13 @@ class ShopCategoryGrid extends StatelessWidget {
     );
   }
 
-  // "محلات اخرى" can match several distinct custom places, so there's no single
-  // one to reopen — always starts fresh there. Categories that have
-  // admin-managed store names also always start fresh: the user must pick
-  // the store first, so there is no single place to reopen either. Every
-  // other category maps to exactly one cart place by name, so if it's
-  // already in the cart this reopens it with what's there instead of
-  // starting a blank entry.
   void _openCategory(BuildContext context, String category) {
-    final storesCubit = context.read<ShopStoresCubit>();
-    storesCubit.load();
-    final storeNames = storesCubit.state.namesFor(
-      shopCategoryMetaFor(category)?.apiCategory,
-    );
-    if (category == 'محلات اخرى' || storeNames.isNotEmpty) {
+    if (category == 'محلات اخرى') {
       context.push('/customer/shop/items', extra: category);
       return;
     }
-    final cart = context.read<ShopCubit>().state.cart;
-    final existingIndex = cart.indexWhere((p) => p.name == category);
-    if (existingIndex < 0) {
-      context.push('/customer/shop/items', extra: category);
-      return;
-    }
-    context.push(
-      '/customer/shop/items',
-      extra: ShopItemEntryArgs(
-        category: category,
-        existingItems: cart[existingIndex].items,
-      ),
-    );
+    // For all predefined shop categories, open the store selection page ("عايز تشتري منين؟")
+    context.push('/customer/shop/stores', extra: category);
   }
 
   Widget _buildCategoryCard(

@@ -4,6 +4,9 @@ class ShopStoreModel {
   final String name;
   final String? whatsappNumber;
   final bool isOpen;
+  final String? imgUrl;
+  final String? openTime;
+  final String? closeTime;
 
   const ShopStoreModel({
     required this.id,
@@ -11,6 +14,9 @@ class ShopStoreModel {
     required this.name,
     this.whatsappNumber,
     this.isOpen = true,
+    this.imgUrl,
+    this.openTime,
+    this.closeTime,
   });
 
   factory ShopStoreModel.fromJson(Map<String, dynamic> json) => ShopStoreModel(
@@ -19,5 +25,8 @@ class ShopStoreModel {
         name: json['name'] as String,
         whatsappNumber: json['whatsappNumber'] as String?,
         isOpen: json['isOpen'] as bool? ?? true,
+        imgUrl: json['imgUrl'] as String?,
+        openTime: json['openTime'] as String?,
+        closeTime: json['closeTime'] as String?,
       );
 }

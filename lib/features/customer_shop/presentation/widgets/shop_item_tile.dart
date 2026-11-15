@@ -50,13 +50,40 @@ class ShopItemTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                '${item.formattedQuantity} ${item.unit}',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
+              Row(
+                children: [
+                  Text(
+                    '${item.formattedQuantity} ${item.unit}',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  if (item.subtotal != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '(${item.subtotal!.toStringAsFixed(2)} ج.م)',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      '(السعر يحدد عند التجميع)',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        color: Colors.amber.shade800,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
           );

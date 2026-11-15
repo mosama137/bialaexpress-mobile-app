@@ -3,16 +3,47 @@ import 'package:equatable/equatable.dart';
 class CatalogProduct extends Equatable {
   final int id;
   final String category;
+  final int? subcategoryId;
+  final int? storeId;
   final String name;
   final String imgUrl;
+  final String? price;
+  final String? compareAtPrice;
+  final String? offerPrice;
+  final DateTime? offerExpiresAt;
+  final bool isOfferActive;
 
   const CatalogProduct({
     required this.id,
     required this.category,
+    this.subcategoryId,
+    this.storeId,
     required this.name,
     required this.imgUrl,
+    this.price,
+    this.compareAtPrice,
+    this.offerPrice,
+    this.offerExpiresAt,
+    this.isOfferActive = false,
   });
 
+  bool get hasOffer =>
+      isOfferActive && offerPrice != null && offerPrice!.isNotEmpty;
+
+  String? get effectivePrice => hasOffer ? offerPrice : price;
+
   @override
-  List<Object?> get props => [id, category, name, imgUrl];
+  List<Object?> get props => [
+        id,
+        category,
+        subcategoryId,
+        storeId,
+        name,
+        imgUrl,
+        price,
+        compareAtPrice,
+        offerPrice,
+        offerExpiresAt,
+        isOfferActive,
+      ];
 }
