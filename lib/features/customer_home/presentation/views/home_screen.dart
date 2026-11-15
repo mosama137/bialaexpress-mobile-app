@@ -138,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen>
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   _buildCategoryGrid(),
                   const SizedBox(height: 28),
 

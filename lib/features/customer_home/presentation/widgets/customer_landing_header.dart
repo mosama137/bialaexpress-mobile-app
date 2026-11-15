@@ -20,7 +20,7 @@ class CustomerLandingHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 16),
+          padding: const EdgeInsets.only(top: 6),
           child: Text(
             title,
             style: const TextStyle(
@@ -36,7 +36,7 @@ class CustomerLandingHeader extends StatelessWidget {
           builder: (context, ads) =>
               ads.isEmpty ? const SizedBox.shrink() : _AdsCarousel(ads: ads),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
       ],
     );
   }
