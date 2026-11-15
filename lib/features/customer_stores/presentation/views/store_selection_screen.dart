@@ -42,6 +42,48 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
 
   ShopCategoryMeta? get _meta => shopCategoryMetaFor(widget.categoryTitle);
 
+  String get _searchHint {
+    final title = widget.categoryTitle;
+    final apiCategory = _meta?.apiCategory;
+    switch (apiCategory) {
+      case 'SUPERMARKET':
+        return 'ابحث عن اسم السوبرماركت / الماركت...';
+      case 'PHARMACY':
+        return 'ابحث عن اسم الصيدلية...';
+      case 'RESTAURANT':
+        return 'ابحث عن اسم المطعم...';
+      case 'BAKERY':
+        return 'ابحث عن اسم المخبز...';
+      case 'VEGETABLES':
+        return 'ابحث عن محل الخضار والفاكهة...';
+      case 'DAIRY':
+        return 'ابحث عن محل الألبان...';
+      case 'NUTS':
+        return 'ابحث عن محل التسالي...';
+      case 'CARE':
+        return 'ابحث عن محل العناية الشخصية...';
+      default:
+        if (title.contains('سوبرماركت') || title.contains('ماركت')) {
+          return 'ابحث عن اسم السوبرماركت / الماركت...';
+        } else if (title.contains('صيدلية')) {
+          return 'ابحث عن اسم الصيدلية...';
+        } else if (title.contains('مطعم') || title.contains('مطاعم')) {
+          return 'ابحث عن اسم المطعم...';
+        } else if (title.contains('مخبز') || title.contains('مخبوزات')) {
+          return 'ابحث عن اسم المخبز...';
+        } else if (title.contains('خضار') || title.contains('خضروات')) {
+          return 'ابحث عن محل الخضار والفاكهة...';
+        } else if (title.contains('ألبان') || title.contains('لبن')) {
+          return 'ابحث عن محل الألبان...';
+        } else if (title.contains('تسالي')) {
+          return 'ابحث عن محل التسالي...';
+        } else if (title.contains('عناية')) {
+          return 'ابحث عن محل العناية الشخصية...';
+        }
+        return 'ابحث في متاجر $title...';
+    }
+  }
+
   void _onSelectStore(BuildContext context, ShopStore store) {
     if (!store.isOpen) {
       showDialog(
@@ -143,8 +185,17 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
                   // Search Box
                   TextField(
                     controller: _searchController,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                    ),
                     decoration: InputDecoration(
-                      hintText: 'ابحث عن اسم المتجر...',
+                      hintText: _searchHint,
+                      hintStyle: const TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.textSecondary,
+                        fontSize: 12.5,
+                      ),
                       prefixIcon: const Icon(Icons.search, color: AppColors.textSecondary),
                       suffixIcon: _searchQuery.isNotEmpty
                           ? IconButton(
