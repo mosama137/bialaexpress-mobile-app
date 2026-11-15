@@ -10,28 +10,33 @@ import '../cubit/ads_cubit.dart';
 
 /// Keeps the heading and ads aligned across both entry tabs.
 class CustomerLandingHeader extends StatelessWidget {
-  const CustomerLandingHeader({super.key, required this.title});
+  const CustomerLandingHeader({super.key, this.title});
 
-  final String title;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
+    final hasTitle = title != null && title!.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+        if (hasTitle) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              title!,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ] else ...[
+          const SizedBox(height: 4),
+        ],
         BlocBuilder<AdsCubit, List<Ad>>(
           builder: (context, ads) =>
               ads.isEmpty ? const SizedBox.shrink() : _AdsCarousel(ads: ads),

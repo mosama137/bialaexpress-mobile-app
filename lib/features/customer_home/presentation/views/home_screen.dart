@@ -18,6 +18,7 @@ import '../cubit/ads_cubit.dart';
 import '../cubit/home_cubit.dart';
 import '../cubit/home_state.dart';
 import '../widgets/customer_landing_header.dart';
+import '../widgets/home_offers_section.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -128,7 +129,10 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const CustomerLandingHeader(title: 'عروض عشانك'),
+                  const CustomerLandingHeader(),
+                  const SizedBox(height: 8),
+                  const HomeOffersSection(),
+                  const SizedBox(height: 20),
                   const Text(
                     'الأقسام',
                     style: TextStyle(
@@ -140,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   const SizedBox(height: 8),
                   _buildCategoryGrid(),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
 
                   const Text(
                     'طلباتك الأخيرة',
