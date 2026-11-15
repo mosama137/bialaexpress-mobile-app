@@ -128,9 +128,9 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const CustomerLandingHeader(title: 'تسوق'),
+                  const CustomerLandingHeader(title: 'عروض عشانك'),
                   const Text(
-                    'اختار منتجاتك وسيب الباقي علينا',
+                    'الأقسام',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 18,

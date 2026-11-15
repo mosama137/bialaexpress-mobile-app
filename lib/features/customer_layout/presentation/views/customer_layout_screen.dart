@@ -91,7 +91,8 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
         child: Scaffold(
           backgroundColor: AppColors.white,
           appBar: BrandedAppBar(
-            toolbarHeight: BrandedAppBar.heightFor(context),
+            toolbarHeight: BrandedAppBar.heightFor(context, withDeliveryAddress: true),
+            showDeliveryAddress: true,
             trailingActions: [
               StatefulBuilder(
                 builder: (context, setState) {

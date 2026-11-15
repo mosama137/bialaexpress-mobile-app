@@ -23,7 +23,7 @@ class ShopCategoryGrid extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const spacing = 8.0;
+          const spacing = 10.0;
           // Three circles stay readable on narrow phones; wider layouts fit
           // four without letting tablet cells grow beyond the same grid.
           final columns = ((constraints.maxWidth + spacing) / (80 + spacing))
@@ -127,51 +127,54 @@ class ShopCategoryGrid extends StatelessWidget {
             fit: StackFit.expand,
             clipBehavior: Clip.none,
             children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.primaryLightTint,
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.black.withValues(alpha: 0.08),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.primaryLightTint,
+                            width: 2,
                           ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: Image.asset(
-                          category.imageAsset,
-                          fit: BoxFit.cover,
-                          cacheWidth: 512,
-                          filterQuality: FilterQuality.medium,
-                          excludeFromSemantics: true,
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.black.withValues(alpha: 0.08),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: Image.asset(
+                            category.imageAsset,
+                            fit: BoxFit.cover,
+                            cacheWidth: 512,
+                            filterQuality: FilterQuality.medium,
+                            excludeFromSemantics: true,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    category.title,
-                    style: titleStyle,
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    Text(
+                      category.title,
+                      style: titleStyle,
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
               if (itemCount > 0)
                 Positioned(
                   top: 2,
-                  left: 2,
+                  left: 6,
                   child: Semantics(
                     label: '$itemCount عناصر في السلة',
                     child: ExcludeSemantics(

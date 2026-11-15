@@ -11,21 +11,24 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget> trailingActions;
   final Widget? leading;
   final double toolbarHeight;
+  final bool showDeliveryAddress;
 
   const BrandedAppBar({
     super.key,
     this.trailingActions = const [],
     this.leading,
     this.toolbarHeight = 116,
+    this.showDeliveryAddress = false,
   }) : assert(toolbarHeight >= 116);
 
   /// Shells must pass this height so Scaffold reserves room for enlarged text.
   /// Bound growth in short windows to preserve space for screen content.
-  static double heightFor(BuildContext context) {
+  static double heightFor(BuildContext context, {bool withDeliveryAddress = false}) {
     final media = MediaQuery.of(context);
+    final baseHeight = withDeliveryAddress ? 124.0 : 116.0;
     final maxHeight = ((media.size.height - media.viewPadding.vertical) / 2)
-        .clamp(116.0, double.infinity);
-    return (116 * media.textScaler.scale(18) / 18).clamp(116.0, maxHeight);
+        .clamp(baseHeight, double.infinity);
+    return (baseHeight * media.textScaler.scale(18) / 18).clamp(baseHeight, maxHeight);
   }
 
   @override
@@ -89,6 +92,10 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                     200 * MediaQuery.textScalerOf(context).scale(18) / 18 +
                         trailingActions.length * 48 +
                         (leading == null ? 0 : 48);
+                final address = getIt<StorageService>().getAddress();
+                final deliveryAddress = (address != null && address.trim().isNotEmpty)
+                    ? address.trim()
+                    : 'بيلا';
                 final identity = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -96,11 +103,11 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                     Row(
                       children: [
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                           child: Image.asset(
                             'assets/images/logo.png',
-                            width: 34,
-                            height: 34,
+                            width: 30,
+                            height: 30,
                             fit: BoxFit.cover,
                           ),
                         ),
@@ -113,7 +120,7 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                             overflow: TextOverflow.visible,
                             style: TextStyle(
                               fontFamily: 'Cairo',
-                              fontSize: 18,
+                              fontSize: 17,
                               fontWeight: FontWeight.bold,
                               color: AppColors.brand,
                             ),
@@ -121,7 +128,7 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       'مرحباً، ${_firstTwoWords(getIt<StorageService>().getFullName() ?? '')}',
                       overflow: TextOverflow.visible,
@@ -129,11 +136,45 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                       maxLines: null,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textSecondary,
                       ),
                     ),
+                    if (showDeliveryAddress) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryDark,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.location_on_rounded,
+                              size: 13,
+                              color: AppColors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'التوصيل إلى: $deliveryAddress',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 );
                 final actions = Row(
@@ -154,10 +195,13 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                         verticalDirection: VerticalDirection.up,
                         crossAxisAlignment: compact
                             ? CrossAxisAlignment.end
-                            : CrossAxisAlignment.center,
+                            : CrossAxisAlignment.start,
                         children: [
                           Expanded(child: text),
-                          actions,
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: actions,
+                          ),
                         ],
                       ),
                     ),
