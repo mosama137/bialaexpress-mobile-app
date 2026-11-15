@@ -754,8 +754,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   void _backToShopList(BuildContext context) {
     if (context.canPop()) {
       context.pop();
+    } else if (widget.category != 'محلات اخرى') {
+      context.go('/customer/shop/stores', extra: widget.category);
     } else {
-      context.go('/customer/shop');
+      context.go('/customer/home');
     }
   }
 
@@ -777,7 +779,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     final hasPurchases = existingItems.isNotEmpty || _draftItems.isNotEmpty;
 
     return PopScope(
-      canPop: false,
+      canPop: context.canPop(),
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _backToShopList(context);
       },
