@@ -4,6 +4,7 @@ class CatalogProduct extends Equatable {
   final int id;
   final String category;
   final int? subcategoryId;
+  final String? subcategoryName;
   final int? storeId;
   final String name;
   final String imgUrl;
@@ -17,6 +18,7 @@ class CatalogProduct extends Equatable {
     required this.id,
     required this.category,
     this.subcategoryId,
+    this.subcategoryName,
     this.storeId,
     required this.name,
     required this.imgUrl,
@@ -37,6 +39,7 @@ class CatalogProduct extends Equatable {
         id,
         category,
         subcategoryId,
+        subcategoryName,
         storeId,
         name,
         imgUrl,

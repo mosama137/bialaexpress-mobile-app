@@ -114,6 +114,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   String? _placeErrorText;
   String? _storeErrorText;
   ShopEntryMode _entryMode = ShopEntryMode.catalog;
+  String? _selectedSubcategory;
+  int _visibleProductCount = 30;
+  Timer? _searchDebounce;
+  String _debouncedSearchQuery = '';
 
   final _storePickerKey = GlobalKey();
   final _productNameFieldKey = GlobalKey();
@@ -187,6 +191,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _placeNameController.dispose();
     _productController.dispose();
     _quantityController.dispose();
@@ -1057,6 +1062,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   void _onStoreChanged(String? name) {
+    setState(() {
+      _selectedSubcategory = null;
+      _visibleProductCount = 30;
+      _catalogSearchController.clear();
+      _debouncedSearchQuery = '';
+    });
     final apiCategory = _categoryMeta?.apiCategory;
     if (apiCategory != null) {
       final storeId = context.read<ShopStoresCubit>().state.storeIdFor(apiCategory, name);
@@ -1807,6 +1818,74 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     );
   }
 
+  Widget _buildSubcategoriesChips(List<String> subcategories) {
+    if (subcategories.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 36,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          itemCount: subcategories.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            final isAll = index == 0;
+            final subName = isAll ? null : subcategories[index - 1];
+            final isSelected = isAll
+                ? _selectedSubcategory == null
+                : _selectedSubcategory == subName;
+
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  setState(() {
+                    _selectedSubcategory = isSelected && !isAll ? null : subName;
+                    _visibleProductCount = 30;
+                  });
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isSelected ? AppColors.primaryDark : AppColors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isSelected ? AppColors.primaryDark : AppColors.border,
+                      width: isSelected ? 1.5 : 1,
+                    ),
+                    boxShadow: isSelected
+                        ? [
+                            BoxShadow(
+                              color: AppColors.primaryDark.withValues(alpha: 0.2),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    isAll ? 'الكل' : subName!,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected ? AppColors.white : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildCatalogSection(
     ProductCatalogState catalogState,
     List<ShopItem> liveExisting,
@@ -1820,10 +1899,29 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       );
     }
 
-    final query = _catalogSearchController.text.trim();
-    final products = query.isEmpty
-        ? catalogState.products
-        : searchCatalogProducts(catalogState.products, query);
+    // Extract unique subcategories while preserving first-seen order
+    final subcategories = <String>[];
+    for (final p in catalogState.products) {
+      final sub = p.subcategoryName?.trim();
+      if (sub != null && sub.isNotEmpty && !subcategories.contains(sub)) {
+        subcategories.add(sub);
+      }
+    }
+
+    // 1. Filter by selected subcategory if set
+    Iterable<CatalogProduct> filtered = catalogState.products;
+    if (_selectedSubcategory != null) {
+      filtered = filtered.where((p) => p.subcategoryName == _selectedSubcategory);
+    }
+
+    // 2. Filter by search query if set
+    if (_debouncedSearchQuery.isNotEmpty) {
+      filtered = searchCatalogProducts(filtered.toList(), _debouncedSearchQuery);
+    } else {
+      filtered = filtered.toList();
+    }
+    final totalFiltered = filtered as List<CatalogProduct>;
+    final visibleProducts = totalFiltered.take(_visibleProductCount).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1838,12 +1936,16 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               size: 18,
               color: AppColors.textSecondary,
             ),
-            suffixIcon: query.isNotEmpty
+            suffixIcon: _catalogSearchController.text.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.clear_rounded, size: 16),
                     onPressed: () {
                       _catalogSearchController.clear();
-                      setState(() {});
+                      _searchDebounce?.cancel();
+                      setState(() {
+                        _debouncedSearchQuery = '';
+                        _visibleProductCount = 30;
+                      });
                     },
                   )
                 : null,
@@ -1853,10 +1955,29 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               vertical: 8,
             ),
           ),
-          onChanged: (_) => setState(() {}),
+          onChanged: (val) {
+            _searchDebounce?.cancel();
+            if (val.trim().isEmpty) {
+              setState(() {
+                _debouncedSearchQuery = '';
+                _visibleProductCount = 30;
+              });
+            } else {
+              setState(() {});
+              _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+                if (mounted) {
+                  setState(() {
+                    _debouncedSearchQuery = val.trim();
+                    _visibleProductCount = 30;
+                  });
+                }
+              });
+            }
+          },
         ),
         const SizedBox(height: 12),
-        if (products.isEmpty)
+        _buildSubcategoriesChips(subcategories),
+        if (totalFiltered.isEmpty)
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -1873,9 +1994,11 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  query.isEmpty
-                      ? 'لا توجد منتجات مسجلة لهذا المتجر حالياً'
-                      : 'لا توجد منتجات مطابقة لـ "$query"',
+                  _debouncedSearchQuery.isEmpty
+                      ? (_selectedSubcategory != null
+                          ? 'لا توجد منتجات مسجلة في قسم "$_selectedSubcategory"'
+                          : 'لا توجد منتجات مسجلة لهذا المتجر حالياً')
+                      : 'لا توجد منتجات مطابقة لـ "$_debouncedSearchQuery"',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
@@ -1896,7 +2019,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               ],
             ),
           )
-        else
+        else ...[
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -1906,9 +2029,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               mainAxisSpacing: 10,
               childAspectRatio: 0.65,
             ),
-            itemCount: products.length,
+            itemCount: visibleProducts.length,
             itemBuilder: (context, index) {
-              final product = products[index];
+              final product = visibleProducts[index];
               final qty = _getProductQuantity(product, liveExisting);
               return _CatalogProductCard(
                 product: product,
@@ -1920,6 +2043,34 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               );
             },
           ),
+          if (totalFiltered.length > _visibleProductCount) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _visibleProductCount += 30;
+                });
+              },
+              icon: const Icon(Icons.expand_more_rounded, size: 18),
+              label: Text(
+                'عرض المزيد من المنتجات (متبقي ${totalFiltered.length - _visibleProductCount})',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryDark,
+                side: const BorderSide(color: AppColors.primaryMuted),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }

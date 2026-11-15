@@ -116,6 +116,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
                       'id': product.id,
                       'category': product.category,
                       'subcategoryId': product.subcategoryId,
+                      'subcategoryName': product.subcategoryName,
                       'storeId': product.storeId,
                       'name': product.name,
                       'imgUrl': product.imgUrl,
