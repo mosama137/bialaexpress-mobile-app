@@ -87,11 +87,6 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
             height: toolbarHeight,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final compact =
-                    constraints.maxWidth <
-                    200 * MediaQuery.textScalerOf(context).scale(18) / 18 +
-                        trailingActions.length * 48 +
-                        (leading == null ? 0 : 48);
                 final address = getIt<StorageService>().getAddress();
                 final deliveryAddress = (address != null && address.trim().isNotEmpty)
                     ? address.trim()

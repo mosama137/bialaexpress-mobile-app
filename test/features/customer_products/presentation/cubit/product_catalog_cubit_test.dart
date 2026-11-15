@@ -19,7 +19,10 @@ class _FakeProductsRepository implements ProductsRepository {
   final List<String> requestedCategories = [];
 
   @override
-  Future<Result<List<CatalogProduct>>> getProducts(String category) async {
+  Future<Result<List<CatalogProduct>>> getProducts(
+    String category, {
+    int? storeId,
+  }) async {
     requestedCategories.add(category);
     return result;
   }

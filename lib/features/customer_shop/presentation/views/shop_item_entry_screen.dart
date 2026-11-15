@@ -450,9 +450,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         ),
       );
     });
-    if (product.imgUrl != null) {
-      unawaited(precacheProductImage(product.imgUrl));
-    }
+    unawaited(precacheProductImage(product.imgUrl));
   }
 
   void _decrementCatalogProduct(CatalogProduct product) {
@@ -1578,14 +1576,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                   ? CachedNetworkImage(
                       imageUrl: store.imgUrl!,
                       fit: BoxFit.cover,
-                      placeholder: (_, __) => const Center(
+                      placeholder: (context, url) => const Center(
                         child: SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                       ),
-                      errorWidget: (_, __, ___) => const Icon(
+                      errorWidget: (context, url, error) => const Icon(
                         Icons.storefront_outlined,
                         color: AppColors.primaryDark,
                         size: 24,
@@ -1750,7 +1748,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: offers.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            separatorBuilder: (context, index) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final product = offers[index];
               final qty = _getProductQuantity(product, liveExisting);

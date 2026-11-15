@@ -513,6 +513,9 @@ void main() {
         await tester.tap(find.text('إلغاء'));
         await tester.pumpAndSettle();
       }
+    },
+  );
+
   testWidgets(
     'shopping store whatsapp share button displays only when store phone exists',
     (tester) async {

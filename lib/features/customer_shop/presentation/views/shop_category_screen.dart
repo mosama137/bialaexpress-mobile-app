@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
-import '../cubit/shop_cubit.dart';
 import '../shop_categories.dart';
-import 'shop_item_entry_screen.dart';
 
 /// Embedded in the home's scroll content, under its shared ShopCubit.
 class ShopCategoryGrid extends StatelessWidget {

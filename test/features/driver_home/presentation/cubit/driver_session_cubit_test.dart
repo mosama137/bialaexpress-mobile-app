@@ -457,7 +457,7 @@ void main() {
         final collect = MockConfirmShopCollectedUseCase();
         final notify = MockMarkOrderOnTheWayUseCase();
         when(
-          () => collect.call(5),
+          () => collect.call(5, any()),
         ).thenAnswer((_) async => const Failure('network timeout'));
         when(
           () => notify.call(),
@@ -507,7 +507,7 @@ void main() {
           if (onTheWay) {
             verify(() => notify.call()).called(1);
           } else {
-            verify(() => collect.call(5)).called(1);
+            verify(() => collect.call(5, any())).called(1);
           }
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
-import '../../../customer_shop/presentation/cubit/shop_state.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
 import '../../../customer_shop/presentation/views/shop_item_entry_screen.dart';
 import '../../domain/entities/shop_store.dart';
@@ -214,7 +213,7 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
                   return ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                     itemCount: stores.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    separatorBuilder: (context, index) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
                       final store = stores[index];
                       final cartItemsCount = cart
@@ -280,7 +279,7 @@ class _StoreCard extends StatelessWidget {
                       ? CachedNetworkImage(
                           imageUrl: store.imgUrl!,
                           fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(color: AppColors.offWhite),
+                          placeholder: (context, url) => Container(color: AppColors.surface),
                           errorWidget: (context, url, error) => _defaultPlaceholder(),
                         )
                       : _defaultPlaceholder(),
@@ -354,7 +353,7 @@ class _StoreCard extends StatelessWidget {
 
   Widget _defaultPlaceholder() {
     return Container(
-      color: AppColors.offWhite,
+      color: AppColors.surface,
       child: Center(
         child: Icon(
           Icons.storefront_outlined,
