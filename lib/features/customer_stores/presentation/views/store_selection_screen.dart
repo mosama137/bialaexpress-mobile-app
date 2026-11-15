@@ -322,89 +322,82 @@ class _StoreCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Stack(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisAlignment: MainAxisAlignment.center,
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        width: 66,
-                        height: 66,
-                        color: AppColors.surface,
-                        child: store.imgUrl != null && store.imgUrl!.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: store.imgUrl!,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) =>
-                                    Container(color: AppColors.surface),
-                                errorWidget: (context, url, error) =>
-                                    _defaultPlaceholder(),
-                              )
-                            : _defaultPlaceholder(),
-                      ),
-                    ),
+                  Container(
+                    color: AppColors.surface,
+                    child: store.imgUrl != null && store.imgUrl!.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: store.imgUrl!,
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) =>
+                                Container(color: AppColors.surface),
+                            errorWidget: (context, url, error) =>
+                                _defaultPlaceholder(),
+                          )
+                        : _defaultPlaceholder(),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    store.name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 5),
-                  Center(
+                  PositionedDirectional(
+                    top: 8,
+                    end: 8,
                     child: _OpenClosedBadge(isOpen: store.isOpen),
                   ),
-                  if (store.openTime != null && store.closeTime != null) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      '${store.openTime} - ${store.closeTime}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10,
-                        color: AppColors.textSecondary,
+                  if (cartItemsCount > 0)
+                    PositionedDirectional(
+                      top: 8,
+                      start: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(10),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.15),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          '$cartItemsCount بالسلة',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
                 ],
               ),
             ),
-            if (cartItemsCount > 0)
-              PositionedDirectional(
-                top: 8,
-                start: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '$cartItemsCount بالسلة',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              alignment: Alignment.center,
+              child: Text(
+                store.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
+            ),
           ],
         ),
       ),
@@ -418,7 +411,7 @@ class _StoreCard extends StatelessWidget {
         child: Icon(
           Icons.storefront_outlined,
           color: AppColors.primary,
-          size: 32,
+          size: 40,
         ),
       ),
     );
@@ -432,28 +425,35 @@ class _OpenClosedBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isOpen ? Colors.green : AppColors.error;
+    final color = isOpen ? const Color(0xFF2E7D32) : AppColors.error;
     final text = isOpen ? 'مفتوح الآن' : 'مغلق الآن';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 0.8),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 7,
-            height: 7,
+            width: 6.5,
+            height: 6.5,
             decoration: BoxDecoration(
               color: color,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
