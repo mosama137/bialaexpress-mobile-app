@@ -116,18 +116,14 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Flexible(
-                          child: Text(
-                            'ع السريع بيلا',
-                            softWrap: true,
-                            maxLines: 1,
-                            overflow: TextOverflow.visible,
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.brand,
-                            ),
+                        const Text(
+                          'ع السريع بيلا',
+                          softWrap: false,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.brand,
                           ),
                         ),
                         const Spacer(),

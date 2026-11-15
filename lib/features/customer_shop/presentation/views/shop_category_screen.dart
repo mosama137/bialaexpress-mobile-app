@@ -23,7 +23,7 @@ class ShopCategoryGrid extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const spacing = 10.0;
+          const spacing = 6.0;
           // Three circles stay readable on narrow phones; wider layouts fit
           // four without letting tablet cells grow beyond the same grid.
           final columns = ((constraints.maxWidth + spacing) / (80 + spacing))
@@ -55,7 +55,7 @@ class ShopCategoryGrid extends StatelessWidget {
 
           return Wrap(
             spacing: spacing,
-            runSpacing: 16,
+            runSpacing: 10,
             children: [
               for (final category in kShopCategories)
                 SizedBox(
@@ -128,7 +128,7 @@ class ShopCategoryGrid extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5.0),
+                padding: const EdgeInsets.symmetric(horizontal: 3.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -162,7 +162,7 @@ class ShopCategoryGrid extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       category.title,
                       style: titleStyle,
@@ -174,7 +174,7 @@ class ShopCategoryGrid extends StatelessWidget {
               if (itemCount > 0)
                 Positioned(
                   top: 2,
-                  left: 6,
+                  left: 4,
                   child: Semantics(
                     label: '$itemCount عناصر في السلة',
                     child: ExcludeSemantics(
