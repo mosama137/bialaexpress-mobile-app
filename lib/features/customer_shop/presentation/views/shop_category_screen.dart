@@ -20,18 +20,16 @@ class ShopCategoryGrid extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           const spacing = 6.0;
-          // Three circles stay readable on narrow phones; wider layouts fit
-          // four without letting tablet cells grow beyond the same grid.
-          final columns = ((constraints.maxWidth + spacing) / (80 + spacing))
-              .floor()
-              .clamp(3, 4);
+          const columns = 4;
           final itemWidth =
               (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          const circleSize = 60.0;
           final titleStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
             fontFamily: 'Cairo',
-            fontSize: 13,
+            fontSize: 11.5,
             fontWeight: FontWeight.bold,
             color: AppColors.primaryDark,
+            height: 1.2,
           );
           final measure = TextPainter(
             textDirection: TextDirection.rtl,
@@ -47,11 +45,11 @@ class ShopCategoryGrid extends StatelessWidget {
             if (measure.height > textHeight) textHeight = measure.height;
           }
           measure.dispose();
-          final itemHeight = itemWidth + 8 + textHeight.ceilToDouble();
+          final itemHeight = circleSize + 5 + textHeight.ceilToDouble();
 
           return Wrap(
             spacing: spacing,
-            runSpacing: 10,
+            runSpacing: 8,
             children: [
               for (final category in kShopCategories)
                 SizedBox(
@@ -90,6 +88,7 @@ class ShopCategoryGrid extends StatelessWidget {
     required int itemCount,
     Key? key,
   }) {
+    const circleSize = 60.0;
     return MergeSemantics(
       key: key,
       child: Semantics(
@@ -101,104 +100,118 @@ class ShopCategoryGrid extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3.0),
+                padding: const EdgeInsets.symmetric(horizontal: 2.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    AspectRatio(
-                      aspectRatio: 1,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.primaryLightTint,
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.black.withValues(alpha: 0.08),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+                    SizedBox(
+                      width: circleSize,
+                      height: circleSize,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: circleSize,
+                            height: circleSize,
+                            decoration: BoxDecoration(
+                              color: AppColors.white,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.primaryLightTint,
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.black.withValues(alpha: 0.08),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: ClipOval(
-                          child: Image.asset(
-                            category.imageAsset,
-                            fit: BoxFit.cover,
-                            cacheWidth: 512,
-                            filterQuality: FilterQuality.medium,
-                            excludeFromSemantics: true,
+                            child: ClipOval(
+                              child: Image.asset(
+                                category.imageAsset,
+                                fit: BoxFit.cover,
+                                cacheWidth: 256,
+                                filterQuality: FilterQuality.medium,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (itemCount > 0)
+                            Positioned(
+                              top: -2,
+                              left: -4,
+                              child: Semantics(
+                                label: '$itemCount عناصر في السلة',
+                                child: ExcludeSemantics(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: AppColors.white,
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: AppColors.black
+                                              .withValues(alpha: 0.12),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.shopping_bag_outlined,
+                                          size: 11,
+                                          color: AppColors.primaryDeep,
+                                        ),
+                                        const SizedBox(width: 3),
+                                        Text(
+                                          '$itemCount',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.primaryDeep,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       category.title,
                       style: titleStyle,
                       textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              if (itemCount > 0)
-                Positioned(
-                  top: 2,
-                  left: 4,
-                  child: Semantics(
-                    label: '$itemCount عناصر في السلة',
-                    child: ExcludeSemantics(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.white, width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.black.withValues(alpha: 0.12),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.shopping_bag_outlined,
-                              size: 13,
-                              color: AppColors.primaryDeep,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '$itemCount',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryDeep,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               // The entire circle-and-label cell stays an accessible tap target.
               Positioned.fill(
                 child: Material(
                   color: AppColors.transparent,
                   child: InkWell(
                     onTap: () => _openCategory(context, category.title),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     splashColor: AppColors.primaryGlow,
                     highlightColor: AppColors.primaryShadow,
                   ),
