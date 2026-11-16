@@ -42,20 +42,12 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
     }
 
     final cached = _readCache(category, storeId);
-    final currentIsFresh = state.category == category &&
-        state.storeId == storeId &&
-        state.status == ProductCatalogStatus.loaded &&
-        state.fetchedAt != null &&
-        _isFresh(state.fetchedAt!);
-
-    if (!forceRefresh && currentIsFresh) return Future.value();
 
     if (_inFlight != null && _inFlightCategory == category && _inFlightStoreId == storeId) {
       return _inFlight!;
     }
 
     if (cached != null) {
-      final isFresh = _isFresh(cached.fetchedAt);
       emit(
         ProductCatalogState(
           status: ProductCatalogStatus.loaded,
@@ -63,10 +55,9 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
           storeId: storeId,
           products: cached.products,
           fetchedAt: cached.fetchedAt,
-          isRefreshing: !isFresh || forceRefresh,
+          isRefreshing: true,
         ),
       );
-      if (isFresh && !forceRefresh) return Future.value();
     } else {
       emit(
         ProductCatalogState(
@@ -77,7 +68,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
       );
     }
 
-    final future = _fetch(category, storeId, cached, useCase);
+    final future = _fetch(category, storeId, cached, useCase, forceRefresh: forceRefresh);
     _inFlight = future;
     _inFlightCategory = category;
     _inFlightStoreId = storeId;
@@ -94,20 +85,39 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
     String category,
     int? storeId,
     _CachedCatalog? cached,
-    GetProductsUseCase useCase,
-  ) async {
+    GetProductsUseCase useCase, {
+    bool forceRefresh = false,
+  }) async {
     final generation = ++_requestGeneration;
-    final result = await useCase(category, storeId: storeId);
+    final cacheIdToSend = forceRefresh ? null : cached?.cacheId;
+    final result = await useCase(category, storeId: storeId, cacheId: cacheIdToSend);
     if (isClosed || generation != _requestGeneration) return;
 
     switch (result) {
-      case Success(data: final products):
+      case Success(data: final batch):
         final now = DateTime.now();
+
+        if (batch.isNotModified && cached != null) {
+          emit(
+            ProductCatalogState(
+              status: ProductCatalogStatus.loaded,
+              category: category,
+              storeId: storeId,
+              products: cached.products,
+              fetchedAt: now,
+              isRefreshing: false,
+            ),
+          );
+          return;
+        }
+
+        final products = batch.products;
         try {
           await _storageService!.saveProductCatalogJson(
             category,
             jsonEncode({
-              'version': 1,
+              'version': 2,
+              'cacheId': batch.cacheId,
               'fetchedAt': now.toIso8601String(),
               'storeId': storeId,
               'items': products
@@ -142,6 +152,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             storeId: storeId,
             products: products,
             fetchedAt: now,
+            isRefreshing: false,
           ),
         );
       case Failure(message: final message):
@@ -153,6 +164,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
               storeId: storeId,
               products: cached.products,
               fetchedAt: cached.fetchedAt,
+              isRefreshing: false,
               errorMessage: message,
             ),
           );
@@ -177,6 +189,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return null;
       final fetchedAt = DateTime.tryParse(decoded['fetchedAt'] as String? ?? '');
+      final cacheId = decoded['cacheId'] as String?;
       final rawItems = decoded['items'];
       if (fetchedAt == null || rawItems is! List) return null;
 
@@ -191,21 +204,17 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             ).toEntity(),
           )
           .toList();
-      return _CachedCatalog(fetchedAt: fetchedAt, products: products);
+      return _CachedCatalog(fetchedAt: fetchedAt, cacheId: cacheId, products: products);
     } catch (_) {
       return null;
     }
-  }
-
-  bool _isFresh(DateTime fetchedAt) {
-    final age = DateTime.now().difference(fetchedAt);
-    return !age.isNegative && age < cacheTtl;
   }
 }
 
 class _CachedCatalog {
   final DateTime fetchedAt;
+  final String? cacheId;
   final List<CatalogProduct> products;
 
-  const _CachedCatalog({required this.fetchedAt, required this.products});
+  const _CachedCatalog({required this.fetchedAt, this.cacheId, required this.products});
 }

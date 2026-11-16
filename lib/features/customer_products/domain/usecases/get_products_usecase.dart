@@ -7,6 +7,10 @@ class GetProductsUseCase {
 
   GetProductsUseCase(this._repository);
 
-  Future<Result<List<CatalogProduct>>> call(String category, {int? storeId}) =>
-      _repository.getProducts(category, storeId: storeId);
+  Future<Result<CatalogProductBatch>> call(
+    String category, {
+    int? storeId,
+    String? cacheId,
+  }) =>
+      _repository.getProducts(category, storeId: storeId, cacheId: cacheId);
 }

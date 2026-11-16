@@ -50,3 +50,18 @@ class CatalogProduct extends Equatable {
         isOfferActive,
       ];
 }
+
+class CatalogProductBatch extends Equatable {
+  final bool isNotModified;
+  final String? cacheId;
+  final List<CatalogProduct> products;
+
+  const CatalogProductBatch({
+    this.isNotModified = false,
+    this.cacheId,
+    this.products = const [],
+  });
+
+  @override
+  List<Object?> get props => [isNotModified, cacheId, products];
+}
