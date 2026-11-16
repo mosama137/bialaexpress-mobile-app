@@ -4,12 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 
+import '../models/client_service_area.dart';
 import '../services/coverage_controller.dart';
 import '../theme/app_colors.dart';
 import 'gradient_scaffold.dart';
 
 /// Presentation only; the host owns checks, back handling and navigation.
-class CoverageCheckScreen extends StatelessWidget {
+class CoverageCheckScreen extends StatefulWidget {
   const CoverageCheckScreen({
     super.key,
     required this.status,
@@ -17,6 +18,9 @@ class CoverageCheckScreen extends StatelessWidget {
     required this.onContinue,
     this.onLeave,
     this.ordering = false,
+    this.serviceAreas = const [],
+    this.selectedArea,
+    this.onSelectArea,
   });
 
   final CoverageStatus status;
@@ -24,6 +28,32 @@ class CoverageCheckScreen extends StatelessWidget {
   final VoidCallback onContinue;
   final VoidCallback? onLeave;
   final bool ordering;
+  final List<ClientServiceArea> serviceAreas;
+  final ClientServiceArea? selectedArea;
+  final ValueChanged<ClientServiceArea>? onSelectArea;
+
+  @override
+  State<CoverageCheckScreen> createState() => _CoverageCheckScreenState();
+}
+
+class _CoverageCheckScreenState extends State<CoverageCheckScreen> {
+  ClientServiceArea? _currentArea;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentArea = widget.selectedArea ?? (widget.serviceAreas.isNotEmpty ? widget.serviceAreas.first : null);
+  }
+
+  @override
+  void didUpdateWidget(CoverageCheckScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedArea != oldWidget.selectedArea) {
+      _currentArea = widget.selectedArea ?? (widget.serviceAreas.isNotEmpty ? widget.serviceAreas.first : null);
+    } else if (_currentArea == null && widget.serviceAreas.isNotEmpty) {
+      _currentArea = widget.serviceAreas.first;
+    }
+  }
 
   static Future<LottieComposition> _decodeLocationAnimation(
     List<int> bytes,
@@ -36,9 +66,19 @@ class CoverageCheckScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final status = widget.status;
+    final ordering = widget.ordering;
+    final onRetry = widget.onRetry;
+    final onContinue = widget.onContinue;
+    final onLeave = widget.onLeave;
     final busy = status == CoverageStatus.checking;
     final allowed =
         status == CoverageStatus.available || status == CoverageStatus.disabled;
+    final hasManualAreas =
+        (status == CoverageStatus.locationRequired ||
+            status == CoverageStatus.uncertain) &&
+        widget.serviceAreas.isNotEmpty &&
+        widget.onSelectArea != null;
     // Closed reception offers no retry: rechecking the location cannot reopen
     // it, so only the dismiss button stays.
     final dismissOnly = status == CoverageStatus.receptionClosed;
@@ -76,7 +116,9 @@ class CoverageCheckScreen extends StatelessWidget {
       ),
       CoverageStatus.uncertain => (
         'نحتاج موقع أدق',
-        'فعّل الموقع الدقيق وجرّب من مكان مفتوح.',
+        hasManualAreas
+            ? 'دقة الموقع منخفضة. اختر منطقتك للاستمرار أو أعد المحاولة من مكان مفتوح.'
+            : 'فعّل الموقع الدقيق وجرّب من مكان مفتوح.',
         Icons.gps_not_fixed_rounded,
       ),
       CoverageStatus.denied => (
@@ -98,7 +140,9 @@ class CoverageCheckScreen extends StatelessWidget {
       ),
       CoverageStatus.locationRequired => (
         'موقعك مش واضح',
-        'جرّب تاني من مكان مفتوح.',
+        hasManualAreas
+            ? 'تعذر تحديد موقعك بدقة عبر الـ GPS. اختر منطقتك للاستمرار أو أعد المحاولة من مكان مفتوح.'
+            : 'جرّب تاني من مكان مفتوح.',
         Icons.location_searching_rounded,
       ),
       CoverageStatus.offline => (
@@ -242,44 +286,98 @@ class CoverageCheckScreen extends StatelessWidget {
                           ),
                         ),
                         if (!busy) ...[
-                          const SizedBox(height: 24),
-                          FilledButton(
-                            onPressed: allowed
-                                ? onContinue
-                                : dismissOnly
-                                ? leave
-                                : onRetry,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: AppColors.primaryDeep,
-                              minimumSize: const Size(0, 52),
+                          if (hasManualAreas) ...[
+                            const SizedBox(height: 16),
+                            Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 12,
+                                horizontal: 16,
+                                vertical: 4,
                               ),
-                              textStyle: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              shape: RoundedRectangleBorder(
+                              decoration: BoxDecoration(
+                                color: AppColors.white,
                                 borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<ClientServiceArea>(
+                                  isExpanded: true,
+                                  value:
+                                      _currentArea ?? widget.serviceAreas.first,
+                                  icon: const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                  items: widget.serviceAreas
+                                      .map(
+                                        (area) => DropdownMenuItem(
+                                          value: area,
+                                          child: Text(
+                                            area.name,
+                                            style: const TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (area) {
+                                    if (area != null) {
+                                      setState(() => _currentArea = area);
+                                    }
+                                  },
+                                ),
                               ),
                             ),
-                            child: Text(
-                              allowed
-                                  ? (ordering
-                                        ? 'تأكيد وإرسال الطلب'
-                                        : 'متابعة التصفح')
-                                  : dismissOnly
-                                  ? (ordering
-                                        ? 'العودة إلى الطلب'
-                                        : 'متابعة التصفح')
-                                  : 'إعادة المحاولة',
-                              textAlign: TextAlign.center,
+                            const SizedBox(height: 16),
+                            FilledButton(
+                              onPressed: () => widget.onSelectArea?.call(
+                                _currentArea ?? widget.serviceAreas.first,
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.primaryDeep,
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 12,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: Text(
+                                'تأكيد التوصيل إلى ${_currentArea?.name ?? widget.serviceAreas.first.name}',
+                                textAlign: TextAlign.center,
+                              ),
                             ),
-                          ),
-                          if (!allowed && !dismissOnly)
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: onRetry,
+                              icon: const Icon(Icons.refresh_rounded, size: 20),
+                              label: const Text(
+                                'إعادة فحص الـ GPS',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.textPrimary,
+                                side: const BorderSide(color: AppColors.border),
+                                minimumSize: const Size(0, 48),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                            ),
                             TextButton(
                               onPressed: leave,
                               style: TextButton.styleFrom(
@@ -292,6 +390,60 @@ class CoverageCheckScreen extends StatelessWidget {
                                 style: const TextStyle(fontFamily: 'Cairo'),
                               ),
                             ),
+                          ] else ...[
+                            const SizedBox(height: 24),
+                            FilledButton(
+                              onPressed: allowed
+                                  ? onContinue
+                                  : dismissOnly
+                                  ? leave
+                                  : onRetry,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.primaryDeep,
+                                minimumSize: const Size(0, 52),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 12,
+                                ),
+                                textStyle: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: Text(
+                                allowed
+                                    ? (ordering
+                                          ? 'تأكيد وإرسال الطلب'
+                                          : 'متابعة التصفح')
+                                    : dismissOnly
+                                    ? (ordering
+                                          ? 'العودة إلى الطلب'
+                                          : 'متابعة التصفح')
+                                    : 'إعادة المحاولة',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            if (!allowed && !dismissOnly)
+                              TextButton(
+                                onPressed: leave,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: AppColors.textSecondary,
+                                  minimumSize: const Size(0, 48),
+                                ),
+                                child: Text(
+                                  ordering
+                                      ? 'العودة إلى الطلب'
+                                      : 'متابعة التصفح',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontFamily: 'Cairo'),
+                                ),
+                              ),
+                          ],
                         ],
                       ],
                     ),

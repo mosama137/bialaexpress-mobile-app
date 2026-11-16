@@ -16,6 +16,7 @@ import 'package:package_info_plus_platform_interface/package_info_data.dart';
 import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
+import 'package:tawseel/core/models/client_service_area.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/installed_app_headers.dart';
 import 'package:tawseel/core/network/map_dio_error.dart';
@@ -1305,7 +1306,7 @@ void main() {
       // A stale cached fix still rejects instead of sending old coordinates.
       when(() => location.lastKnown()).thenAnswer(
         (_) async => _fix(
-          timestamp: DateTime.now().subtract(const Duration(minutes: 6)),
+          timestamp: DateTime.now().subtract(const Duration(minutes: 16)),
         ),
       );
       expect(
@@ -1326,6 +1327,41 @@ void main() {
       verifyNever(() => location.requestPermission());
       expect(updateRequiredNotifier.value, isFalse);
       expect(maintenanceNotifier.isDown, isFalse);
+    },
+  );
+
+  test(
+    'manual area selection resolves order check with area center coordinates',
+    () async {
+      when(() => location.current()).thenThrow(TimeoutException('timeout'));
+      when(() => location.lastKnown()).thenAnswer((_) async => null);
+      controller.start();
+      final submit = orders.createOrder({'orderType': 'SHOPPING'});
+      for (var i = 0; i < 1000 && controller.status == CoverageStatus.checking; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(controller.status, CoverageStatus.locationRequired);
+      expect(controller.orderFlowActive, isTrue);
+
+      controller.selectManualArea(ClientServiceArea.defaultBiala);
+      for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(controller.status, CoverageStatus.available);
+      expect(controller.confirmingOrder, isTrue);
+
+      controller.confirmOrderSubmission();
+      final order = await submit;
+      expect(order, isNotNull);
+      expect(server.orders, hasLength(1));
+      expect(
+        server.orders.first.data['location']['latitude'],
+        ClientServiceArea.defaultBiala.center.latitude,
+      );
+      expect(
+        server.orders.first.data['location']['longitude'],
+        ClientServiceArea.defaultBiala.center.longitude,
+      );
     },
   );
 

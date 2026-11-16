@@ -23,6 +23,7 @@ class ApiEndpoints {
 
   // Client
   static const String clientCoverageCheck = '/client/coverage-check';
+  static const String clientServiceAreas = '/client/service-areas';
   static const String clientPricing = '/client/pricing';
   static const String clientShippingVehicles = '/client/shipping-vehicles';
   static const String clientAds = '/client/ads';

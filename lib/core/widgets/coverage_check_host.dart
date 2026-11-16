@@ -226,6 +226,9 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                 builder: (screenContext) => CoverageCheckScreen(
                   status: _presentedStatus,
                   ordering: widget.controller.orderFlowActive,
+                  serviceAreas: widget.controller.serviceAreas,
+                  selectedArea: widget.controller.selectedArea,
+                  onSelectArea: widget.controller.selectManualArea,
                   onContinue: _continue,
                   onRetry: () async {
                     final handled = await widget.controller.retry();

@@ -9,6 +9,7 @@ import 'package:injectable/injectable.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
 import '../network/installed_app_headers.dart';
+import '../models/client_service_area.dart';
 import 'storage_service.dart';
 
 enum CoverageStatus {
@@ -96,25 +97,10 @@ class ForegroundLocation {
         locationSettings: LocationSettings(accuracy: accuracy),
       );
 
-  Future<Position> current({Duration timeout = const Duration(seconds: 20)}) =>
-      _acquisition ??= _acquireTwoStage(timeout).whenComplete(() {
+  Future<Position> current({Duration timeout = const Duration(seconds: 10)}) =>
+      _acquisition ??= _acquire(timeout, LocationAccuracy.medium).whenComplete(() {
         _acquisition = null;
       });
-
-  Future<Position> _acquireTwoStage(Duration totalTimeout) async {
-    try {
-      return await _acquire(
-        const Duration(seconds: 8),
-        LocationAccuracy.medium,
-      );
-    } catch (e) {
-      if (e is CoverageBlocked) rethrow;
-      return await _acquire(
-        const Duration(seconds: 12),
-        LocationAccuracy.high,
-      );
-    }
-  }
 
   /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
   /// null when the platform holds nothing usable, or when the cached fix is
@@ -213,6 +199,10 @@ class CoverageController extends ChangeNotifier {
   bool get orderFlowActive => _orderActive;
   bool get confirmingOrder =>
       _orderConfirmation != null && !_orderConfirmation!.isCompleted;
+  List<ClientServiceArea> _serviceAreas = const [ClientServiceArea.defaultBiala];
+  List<ClientServiceArea> get serviceAreas => _serviceAreas;
+  ClientServiceArea? _selectedArea;
+  ClientServiceArea? get selectedArea => _selectedArea;
   int? _generation;
   int? _disabledGeneration;
   bool _foreground = true;
@@ -257,7 +247,61 @@ class CoverageController extends ChangeNotifier {
     _disabledGeneration = null;
     _prompted = false;
     _settingsPending = false;
+    _selectedArea = null;
+    if (isCustomer) unawaited(loadServiceAreas());
     _set(CoverageStatus.idle);
+  }
+
+  Future<void> loadServiceAreas() async {
+    final generation = _storage.sessionGeneration;
+    if (!_current(generation)) return;
+    try {
+      final response = await _api.dio.get(
+        ApiEndpoints.clientServiceAreas,
+        options: Options(
+          extra: {ApiClient.sessionGenerationKey: generation},
+        ),
+      );
+      if (!_current(generation)) return;
+      final data = response.data;
+      if (data is Map && data['success'] == true && data['data'] is Map) {
+        final rawAreas = data['data']['areas'];
+        if (rawAreas is List && rawAreas.isNotEmpty) {
+          _serviceAreas = List.unmodifiable(
+            rawAreas.map(
+              (a) => ClientServiceArea.fromJson(
+                Map<String, dynamic>.from(a as Map),
+              ),
+            ),
+          );
+          if (!_disposed) notifyListeners();
+        }
+      }
+    } catch (_) {
+      // Retain defaultBiala fallback
+    }
+  }
+
+  void selectManualArea(ClientServiceArea area) {
+    _selectedArea = area;
+    final generation = _storage.sessionGeneration;
+    if (!_current(generation)) return;
+    final location = <String, dynamic>{
+      'latitude': area.center.latitude,
+      'longitude': area.center.longitude,
+      'accuracy': 100.0,
+      'capturedAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    final decision = CoverageDecision(
+      CoverageStatus.available,
+      generation,
+      location,
+    );
+    _lastDecision = decision;
+    _set(CoverageStatus.available);
+    if (_orderResolution != null && !_orderResolution!.isCompleted) {
+      _orderResolution!.complete(decision);
+    }
   }
 
   void setForeground(bool foreground) {
@@ -348,7 +392,9 @@ class CoverageController extends ChangeNotifier {
 
   bool _settingsCanResolve(CoverageStatus status) =>
       status == CoverageStatus.locationOff ||
-      status == CoverageStatus.deniedForever;
+      status == CoverageStatus.deniedForever ||
+      status == CoverageStatus.locationRequired ||
+      status == CoverageStatus.uncertain;
 
   Future<CoverageDecision> _awaitSettingsResolution(int generation) {
     final completer = Completer<CoverageDecision>();
@@ -493,25 +539,27 @@ class CoverageController extends ChangeNotifier {
         return finish(CoverageStatus.denied);
       }
       final position = await () async {
+        final cached = await _location.lastKnown();
+        if (cached != null) {
+          if (kDebugMode) {
+            final age = DateTime.now().toUtc().difference(cached.timestamp.toUtc());
+            debugPrint(
+              '[CoverageLocation] Instant fix from lastKnown (accuracy: ${cached.accuracy}m, age: ${age.inSeconds}s)',
+            );
+          }
+          return cached;
+        }
         try {
           return await _location.current();
         } on TimeoutException {
-          // The live stream produced nothing in time (indoors, cold start,
-          // throttled GPS). Reuse the OS-cached fix when it is still fresh
-          // and accurate; the checks below reject stale fixes, so this can
-          // only upgrade a timeout, never accept a bad location.
-          final cached = await _location.lastKnown();
-          if (cached == null) {
-            if (kDebugMode) {
-              debugPrint('[CoverageLocation] Stream timeout and no valid cached lastKnown position');
-            }
-            throw const CoverageBlocked(CoverageStatus.locationRequired);
-          }
+          final fallback = await _location.lastKnown();
+          if (fallback != null) return fallback;
           if (kDebugMode) {
-            final age = DateTime.now().toUtc().difference(cached.timestamp.toUtc());
-            debugPrint('[CoverageLocation] Fallback to lastKnown position (accuracy: ${cached.accuracy}m, age: ${age.inSeconds}s)');
+            debugPrint(
+              '[CoverageLocation] Stream timeout and no valid cached lastKnown position',
+            );
           }
-          return cached;
+          throw const CoverageBlocked(CoverageStatus.locationRequired);
         }
       }();
       guard();
