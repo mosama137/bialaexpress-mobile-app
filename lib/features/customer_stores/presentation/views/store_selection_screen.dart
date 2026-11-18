@@ -31,7 +31,28 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<ShopStoresCubit>().load();
+    final cubit = context.read<ShopStoresCubit>();
+    if (cubit.state.status == ShopStoresStatus.loaded) {
+      final stores = cubit.state.storesFor(_meta?.apiCategory);
+      if (stores.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _redirectToFreeOrder();
+          }
+        });
+      }
+    }
+    cubit.load();
+  }
+
+  void _redirectToFreeOrder() {
+    context.pushReplacement(
+      '/customer/shop/items',
+      extra: ShopItemEntryArgs(
+        category: widget.categoryTitle,
+        initialEntryMode: ShopEntryMode.freeOrder,
+      ),
+    );
   }
 
   @override
@@ -225,7 +246,15 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
             ),
             // Stores List / Grid
             Expanded(
-              child: BlocBuilder<ShopStoresCubit, ShopStoresState>(
+              child: BlocConsumer<ShopStoresCubit, ShopStoresState>(
+                listener: (context, state) {
+                  if (state.status == ShopStoresStatus.loaded) {
+                    final allStores = state.storesFor(apiCategory);
+                    if (allStores.isEmpty && mounted) {
+                      _redirectToFreeOrder();
+                    }
+                  }
+                },
                 builder: (context, state) {
                   if (state.status == ShopStoresStatus.loading) {
                     return const Center(child: CircularProgressIndicator());

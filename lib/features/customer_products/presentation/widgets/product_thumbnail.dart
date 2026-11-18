@@ -24,15 +24,21 @@ Future<void> precacheProductImage(String? imageUrl) async {
 class ProductThumbnail extends StatelessWidget {
   final String? imageUrl;
   final String? category;
-  final double size;
+  final double? size;
+  final double? width;
+  final double? height;
   final double borderRadius;
+  final BoxFit fit;
 
   const ProductThumbnail({
     super.key,
     required this.imageUrl,
     required this.category,
     this.size = 40,
+    this.width,
+    this.height,
     this.borderRadius = 10,
+    this.fit = BoxFit.contain,
   });
 
   @override
@@ -40,44 +46,46 @@ class ProductThumbnail extends StatelessWidget {
     final url = imageUrl?.trim();
     final hasImage = url != null && url.isNotEmpty;
 
+    final targetWidth = width ?? size;
+    final targetHeight = height ?? size;
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: SizedBox(
-        width: size,
-        height: size,
+      child: Container(
+        width: targetWidth,
+        height: targetHeight,
+        color: AppColors.white,
         child: hasImage
-            ? ColoredBox(
-                color: AppColors.white,
-                child: CachedNetworkImage(
-                  imageUrl: url,
-                  width: size,
-                  height: size,
-                  fit: BoxFit.contain,
-                  placeholder: (context, url) => _fallback(),
-                  errorWidget: (context, url, error) => _fallback(),
-                ),
+            ? CachedNetworkImage(
+                imageUrl: url,
+                width: targetWidth,
+                height: targetHeight,
+                fit: fit,
+                placeholder: (context, url) => _fallback(targetWidth, targetHeight),
+                errorWidget: (context, url, error) => _fallback(targetWidth, targetHeight),
               )
-            : _fallback(),
+            : _fallback(targetWidth, targetHeight),
       ),
     );
   }
 
-  Widget _fallback() {
+  Widget _fallback([double? w, double? h]) {
     final meta = shopCategoryMetaFor(category ?? '');
     final svg = meta?.svg;
+    final fallbackDim = ((w ?? h ?? size ?? 40) * 0.55).clamp(20.0, 60.0);
 
-    return ColoredBox(
+    return Container(
       color: AppColors.white,
       child: Center(
         child: svg != null
             ? SvgPicture.asset(
                 svg,
-                width: size * 0.55,
-                height: size * 0.55,
+                width: fallbackDim,
+                height: fallbackDim,
               )
             : Icon(
                 meta?.icon ?? Icons.shopping_basket_outlined,
-                size: size * 0.55,
+                size: fallbackDim,
                 color: AppColors.primaryDark,
               ),
       ),

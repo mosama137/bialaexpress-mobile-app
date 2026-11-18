@@ -219,6 +219,9 @@ final GoRouter appRouter = GoRouter(
         final existingPlaceCategory = extra is ShopItemEntryArgs
             ? extra.existingPlaceCategory
             : null;
+        final initialEntryMode = extra is ShopItemEntryArgs
+            ? extra.initialEntryMode
+            : null;
         return MultiBlocProvider(
           providers: [
             BlocProvider.value(value: getIt<ShopCubit>()),
@@ -230,6 +233,7 @@ final GoRouter appRouter = GoRouter(
             existingPlaceName: existingPlaceName,
             existingPlaceCategory: existingPlaceCategory,
             productCatalogFactory: createProductCatalogCubit,
+            initialEntryMode: initialEntryMode,
           ),
         );
       },

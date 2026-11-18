@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_state.dart';
 import '../shop_categories.dart';
+import 'shop_item_entry_screen.dart';
 
 /// Embedded in the home's scroll content, under its shared ShopCubit.
 class ShopCategoryGrid extends StatelessWidget {
@@ -74,10 +78,34 @@ class ShopCategoryGrid extends StatelessWidget {
 
   void _openCategory(BuildContext context, String category) {
     if (category == 'محلات اخرى') {
-      context.push('/customer/shop/items', extra: category);
+      context.push(
+        '/customer/shop/items',
+        extra: ShopItemEntryArgs(
+          category: category,
+          initialEntryMode: ShopEntryMode.freeOrder,
+        ),
+      );
       return;
     }
-    // For all predefined shop categories, open the store selection page ("عايز تشتري منين؟")
+
+    final meta = shopCategoryMetaFor(category);
+    final storesCubit = context.read<ShopStoresCubit>();
+    if (storesCubit.state.status == ShopStoresStatus.loaded) {
+      final stores = storesCubit.state.storesFor(meta?.apiCategory);
+      if (stores.isEmpty) {
+        // If there are no stores registered in this category, directly open free order mode
+        context.push(
+          '/customer/shop/items',
+          extra: ShopItemEntryArgs(
+            category: category,
+            initialEntryMode: ShopEntryMode.freeOrder,
+          ),
+        );
+        return;
+      }
+    }
+
+    // For all predefined shop categories with stores (or while loading), open the store selection page ("عايز تشتري منين؟")
     context.push('/customer/shop/stores', extra: category);
   }
 

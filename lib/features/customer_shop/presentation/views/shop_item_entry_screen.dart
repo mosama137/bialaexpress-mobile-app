@@ -52,12 +52,14 @@ class ShopItemEntryArgs {
   final List<ShopItem>? existingItems;
   final String? existingPlaceName;
   final String? existingPlaceCategory;
+  final ShopEntryMode? initialEntryMode;
 
   const ShopItemEntryArgs({
     required this.category,
     this.existingItems,
     this.existingPlaceName,
     this.existingPlaceCategory,
+    this.initialEntryMode,
   });
 }
 
@@ -79,6 +81,7 @@ class ShopItemEntryScreen extends StatefulWidget {
   final String? existingPlaceCategory;
 
   final ProductCatalogCubit Function()? productCatalogFactory;
+  final ShopEntryMode? initialEntryMode;
 
   const ShopItemEntryScreen({
     super.key,
@@ -87,6 +90,7 @@ class ShopItemEntryScreen extends StatefulWidget {
     this.existingPlaceName,
     this.existingPlaceCategory,
     this.productCatalogFactory,
+    this.initialEntryMode,
   });
 
   @override
@@ -134,7 +138,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   @override
   void initState() {
     super.initState();
-    if (_isOther) {
+    if (widget.initialEntryMode != null) {
+      _entryMode = widget.initialEntryMode!;
+    } else if (_isOther) {
       _entryMode = ShopEntryMode.freeOrder;
     }
     _selectedStoreName = widget.existingPlaceName;
@@ -2194,11 +2200,12 @@ class _OfferProductCard extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                Center(
+                Positioned.fill(
                   child: ProductThumbnail(
                     imageUrl: product.imgUrl,
                     category: category,
-                    size: 72,
+                    width: double.infinity,
+                    height: double.infinity,
                     borderRadius: 10,
                   ),
                 ),
@@ -2386,11 +2393,12 @@ class _CatalogProductCard extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                Center(
+                Positioned.fill(
                   child: ProductThumbnail(
                     imageUrl: product.imgUrl,
                     category: category,
-                    size: 80,
+                    width: double.infinity,
+                    height: double.infinity,
                     borderRadius: 12,
                   ),
                 ),
