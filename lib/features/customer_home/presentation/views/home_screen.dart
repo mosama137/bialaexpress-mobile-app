@@ -30,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with AppTourMixin, MinimumLoadingDelay {
   final _shopCardKey = GlobalKey();
+  final _offersKey = GlobalKey<HomeOffersSectionState>();
 
   @override
   void initState() {
@@ -121,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
             await Future.wait([
               context.read<HomeCubit>().loadRecentActivities(),
               context.read<AdsCubit>().reload(),
+              _offersKey.currentState?.reload() ?? Future.value(),
             ]);
           },
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -131,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen>
                 children: [
                   const CustomerLandingHeader(),
                   const SizedBox(height: 8),
-                  const HomeOffersSection(),
+                  HomeOffersSection(key: _offersKey),
                   const SizedBox(height: 20),
                   const Text(
                     'الأقسام',

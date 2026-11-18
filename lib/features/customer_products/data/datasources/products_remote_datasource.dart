@@ -21,12 +21,29 @@ abstract class ProductsRemoteDataSource {
     int? storeId,
     String? cacheId,
   });
+
+  Future<List<CatalogProductModel>> getOffers();
 }
 
 class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
   final ApiClient _apiClient;
 
   ProductsRemoteDataSourceImpl(this._apiClient);
+
+  @override
+  Future<List<CatalogProductModel>> getOffers() async {
+    final response = await _apiClient.dio.get(ApiEndpoints.clientProductOffers);
+    final data = response.data;
+    final rawList = data is Map ? data['data'] : null;
+    final list = rawList is List ? rawList : const [];
+    return list
+        .map(
+          (item) => CatalogProductModel.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ),
+        )
+        .toList();
+  }
 
   @override
   Future<ProductsFetchResult> getProducts(

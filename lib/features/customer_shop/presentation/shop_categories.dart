@@ -138,7 +138,7 @@ const _legacyShopCategoryKeys = {
 /// titles remain readable for carts saved before the category rename.
 ShopCategoryMeta? shopCategoryMetaFor(String placeName) {
   for (final category in kShopCategories) {
-    if (category.title == placeName) return category;
+    if (category.title == placeName || category.apiCategory == placeName) return category;
   }
   final legacyKey = _legacyShopCategoryKeys[placeName];
   if (legacyKey != null) {

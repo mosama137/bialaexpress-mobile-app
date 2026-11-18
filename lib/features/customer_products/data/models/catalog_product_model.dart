@@ -6,6 +6,7 @@ class CatalogProductModel {
   final int? subcategoryId;
   final String? subcategoryName;
   final int? storeId;
+  final String? storeName;
   final String name;
   final String imgUrl;
   final String? price;
@@ -20,6 +21,7 @@ class CatalogProductModel {
     this.subcategoryId,
     this.subcategoryName,
     this.storeId,
+    this.storeName,
     required this.name,
     required this.imgUrl,
     this.price,
@@ -36,6 +38,7 @@ class CatalogProductModel {
         subcategoryId: json['subcategoryId'] as int?,
         subcategoryName: json['subcategoryName'] as String?,
         storeId: json['storeId'] as int?,
+        storeName: json['storeName'] as String?,
         name: json['name'] as String,
         imgUrl: json['imgUrl'] as String? ?? '',
         price: json['price']?.toString(),
@@ -53,6 +56,7 @@ class CatalogProductModel {
         subcategoryId: subcategoryId,
         subcategoryName: subcategoryName,
         storeId: storeId,
+        storeName: storeName,
         name: name,
         imgUrl: imgUrl,
         price: price,

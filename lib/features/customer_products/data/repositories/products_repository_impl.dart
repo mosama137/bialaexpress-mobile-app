@@ -30,6 +30,16 @@ class ProductsRepositoryImpl implements ProductsRepository {
     }
   }
 
+  @override
+  Future<Result<List<CatalogProduct>>> getOffers() async {
+    try {
+      final models = await _remote.getOffers();
+      return Success(models.map((m) => m.toEntity()).toList());
+    } catch (error) {
+      return Failure(_mapError(error));
+    }
+  }
+
   String _mapError(Object error) {
     if (error is DioException) {
       if (error.type == DioExceptionType.connectionError ||

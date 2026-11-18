@@ -29,6 +29,9 @@ class _FakeProductsRepository implements ProductsRepository {
     requestedCacheIds.add(cacheId);
     return result;
   }
+
+  @override
+  Future<Result<List<CatalogProduct>>> getOffers() async => const Success([]);
 }
 
 const _cachedProduct = CatalogProduct(

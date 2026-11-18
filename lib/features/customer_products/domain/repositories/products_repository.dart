@@ -7,4 +7,6 @@ abstract class ProductsRepository {
     int? storeId,
     String? cacheId,
   });
+
+  Future<Result<List<CatalogProduct>>> getOffers();
 }
