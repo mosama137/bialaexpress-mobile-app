@@ -35,19 +35,35 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
   }
 
   Future<void> reload() async {
-    final result = await getIt<ProductsRepository>().getOffers();
-    if (!mounted) return;
-    switch (result) {
-      case Success(data: final offers):
-        setState(() {
-          _offers = offers;
-          _isLoading = false;
-        });
-        _updateTimer();
-      case Failure():
+    if (!getIt.isRegistered<ProductsRepository>()) {
+      if (mounted) {
         setState(() {
           _isLoading = false;
         });
+      }
+      return;
+    }
+    try {
+      final result = await getIt<ProductsRepository>().getOffers();
+      if (!mounted) return;
+      switch (result) {
+        case Success(data: final offers):
+          setState(() {
+            _offers = offers;
+            _isLoading = false;
+          });
+          _updateTimer();
+        case Failure():
+          setState(() {
+            _isLoading = false;
+          });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 

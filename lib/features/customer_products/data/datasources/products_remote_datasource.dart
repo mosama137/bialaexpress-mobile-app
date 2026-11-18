@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../models/catalog_product_model.dart';
@@ -25,6 +26,7 @@ abstract class ProductsRemoteDataSource {
   Future<List<CatalogProductModel>> getOffers();
 }
 
+@LazySingleton(as: ProductsRemoteDataSource)
 class ProductsRemoteDataSourceImpl implements ProductsRemoteDataSource {
   final ApiClient _apiClient;
 

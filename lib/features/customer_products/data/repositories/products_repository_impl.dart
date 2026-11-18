@@ -1,9 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
 import '../../../../core/network/result.dart';
 import '../../domain/entities/catalog_product.dart';
 import '../../domain/repositories/products_repository.dart';
 import '../datasources/products_remote_datasource.dart';
 
+@LazySingleton(as: ProductsRepository)
 class ProductsRepositoryImpl implements ProductsRepository {
   final ProductsRemoteDataSource _remote;
 
