@@ -86,6 +86,16 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
     );
   }
 
+  void _redirectToOtherStores() {
+    context.pushReplacement(
+      '/customer/shop/items',
+      extra: ShopItemEntryArgs(
+        category: 'محلات اخرى',
+        initialEntryMode: ShopEntryMode.freeOrder,
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -265,7 +275,7 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
           child: OutlinedButton.icon(
             key: _freeOrderButtonKey,
-            onPressed: _redirectToFreeOrder,
+            onPressed: _redirectToOtherStores,
             icon: const Icon(Icons.edit_note_rounded, size: 20),
             label: const Text(
               'مش لاقي المتجر؟ اطلب طلب حر من أي مكان',
