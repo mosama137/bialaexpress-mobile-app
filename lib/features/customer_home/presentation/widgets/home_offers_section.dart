@@ -6,11 +6,15 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/repositories/products_repository.dart';
 import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
+import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
+import '../../../customer_shop/presentation/cubit/shop_state.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
 import '../../../customer_shop/presentation/views/shop_item_entry_screen.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 
 class HomeOffersSection extends StatefulWidget {
   const HomeOffersSection({super.key});
@@ -201,6 +205,69 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
     );
   }
 
+  bool _isStoreOpen(CatalogProduct product) {
+    if (product.storeName == null || product.storeName!.trim().isEmpty) return true;
+    if (!getIt.isRegistered<ShopStoresCubit>()) return true;
+    final storesCubit = getIt<ShopStoresCubit>();
+    return storesCubit.state.isOpenFor(product.category, product.storeName!);
+  }
+
+  void _addToCart(BuildContext context, CatalogProduct product) {
+    final meta = shopCategoryMetaFor(product.category);
+    final categoryTitle = meta?.title ?? product.category;
+    final storeName = (product.storeName != null && product.storeName!.trim().isNotEmpty)
+        ? product.storeName!.trim()
+        : categoryTitle;
+
+    if (!_isStoreOpen(product)) {
+      AppSnackbar.error(context, 'متجر "$storeName" مغلق حالياً ولا يمكن إضافة طلبات منه');
+      return;
+    }
+
+    if (!getIt.isRegistered<ShopCubit>()) {
+      AppSnackbar.error(context, 'تعذر الوصول إلى سلة التسوق');
+      return;
+    }
+
+    final shopCubit = getIt<ShopCubit>();
+    final cart = shopCubit.state.cart;
+    final existingPlaceIndex = cart.indexWhere(
+      (p) => p.name == storeName && p.category == categoryTitle,
+    );
+
+    if (existingPlaceIndex >= 0) {
+      final existingItemIndex = cart[existingPlaceIndex].items.indexWhere(
+        (item) => item.productId == product.id || item.name == product.name,
+      );
+      if (existingItemIndex >= 0) {
+        shopCubit.updateItemQuantity(existingPlaceIndex, existingItemIndex, 1);
+        AppSnackbar.success(context, 'تمت زيادة كمية "${product.name}" في السلة');
+        return;
+      }
+    }
+
+    final unitList = kCategoryUnits[categoryTitle];
+    final unit = (unitList != null && unitList.isNotEmpty) ? unitList.first : 'قطعة';
+
+    final item = ShopItem(
+      name: product.name,
+      quantity: 1.0,
+      unit: unit,
+      imgUrl: product.imgUrl.isNotEmpty ? product.imgUrl : null,
+      price: product.effectivePrice,
+      compareAtPrice: product.compareAtPrice ?? product.price,
+      productId: product.id,
+    );
+
+    shopCubit.addOrMergePlace(
+      storeName,
+      [item],
+      category: categoryTitle,
+    );
+
+    AppSnackbar.success(context, 'تمت إضافة "${product.name}" إلى السلة');
+  }
+
   Widget _buildOfferCard(BuildContext context, CatalogProduct product) {
     final meta = shopCategoryMetaFor(product.category);
     final categoryTitle = meta?.title ?? product.category;
@@ -217,6 +284,8 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
     final discountTag = discountPercent != null && discountPercent > 0
         ? 'خصم $discountPercent%'
         : 'عرض خاص';
+
+    final isOpen = _isStoreOpen(product);
 
     return Container(
       width: 185,
@@ -289,13 +358,41 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                           discountTag,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 10.5,
+                            fontSize: 9.0,
                             fontWeight: FontWeight.bold,
                             color: AppColors.white,
                           ),
                         ),
                       ),
                     ),
+                    if (!isOpen)
+                      PositionedDirectional(
+                        top: 8,
+                        end: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.black.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_clock, size: 11, color: AppColors.white),
+                              SizedBox(width: 3),
+                              Text(
+                                'مغلق',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -319,20 +416,20 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontFamily: 'Cairo',
-                              fontSize: 11,
+                              fontSize: 9.5,
                               color: AppColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 3),
                           SizedBox(
-                            height: 38,
+                            height: 36,
                             child: Text(
                               product.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
-                                fontSize: 13,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.textPrimary,
                                 height: 1.25,
@@ -354,7 +451,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                                   '${_formatPrice(product.offerPrice)} ج.م',
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
-                                    fontSize: 14,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.bold,
                                     color: AppColors.primaryDark,
                                   ),
@@ -364,7 +461,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                                     '${_formatPrice(origPriceStr)} ج.م',
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
-                                      fontSize: 11,
+                                      fontSize: 9.5,
                                       decoration: TextDecoration.lineThrough,
                                       color: AppColors.textSecondary,
                                     ),
@@ -372,17 +469,38 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                               ],
                             ),
                           ),
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: AppColors.primaryLightTint,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: AppColors.primaryDark,
+                          Tooltip(
+                            message: isOpen ? 'إضافة للسلة' : 'المتجر مغلق حالياً',
+                            child: Material(
+                              color: AppColors.transparent,
+                              child: InkWell(
+                                onTap: () => _addToCart(context, product),
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: isOpen ? AppColors.primaryDark : AppColors.border,
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: isOpen
+                                        ? [
+                                            BoxShadow(
+                                              color: AppColors.primaryDark.withValues(alpha: 0.25),
+                                              blurRadius: 4,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Icon(
+                                    isOpen
+                                        ? Icons.add_shopping_cart_rounded
+                                        : Icons.lock_outline_rounded,
+                                    size: 17,
+                                    color: isOpen ? AppColors.white : AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],

@@ -285,7 +285,22 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     });
   }
 
+  bool _isCurrentStoreOpen(ShopStoresState storesState) {
+    if (_isOther) return true;
+    final apiCategory = _categoryMeta?.apiCategory;
+    final storeNames = storesState.namesFor(apiCategory);
+    final effectiveStore = _effectiveSelectedStore(storeNames);
+    if (effectiveStore == null) return true;
+    return storesState.isOpenFor(apiCategory, effectiveStore);
+  }
+
   void _addItem() {
+    final storesState = context.read<ShopStoresCubit>().state;
+    if (!_isCurrentStoreOpen(storesState)) {
+      AppSnackbar.error(context, 'المتجر مغلق حالياً ولا يمكن إضافة منتجات');
+      return;
+    }
+
     final name = _productController.text.trim();
     final quantityText = _quantityController.text.trim();
     final quantity = double.tryParse(quantityText);
@@ -417,6 +432,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   void _addCatalogProduct(CatalogProduct product, {double quantity = 1.0}) {
+    final storesState = context.read<ShopStoresCubit>().state;
+    if (!_isCurrentStoreOpen(storesState)) {
+      AppSnackbar.error(context, 'المتجر مغلق حالياً ولا يمكن إضافة منتجات');
+      return;
+    }
+
     final existingIndex = _draftItems.indexWhere(
       (item) => item.productId == product.id || item.name == product.name,
     );
@@ -844,12 +865,17 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                             _buildOffersSection(
                               catalogState.products,
                               existingItems,
+                              isStoreOpen: _isCurrentStoreOpen(storesState),
                             ),
                             const SizedBox(height: 12),
                             _buildModeSelector(),
                             const SizedBox(height: 12),
                             if (_entryMode == ShopEntryMode.catalog)
-                              _buildCatalogSection(catalogState, existingItems)
+                              _buildCatalogSection(
+                                catalogState,
+                                existingItems,
+                                isStoreOpen: _isCurrentStoreOpen(storesState),
+                              )
                             else
                               _buildProductCard(),
                           ],
@@ -1577,131 +1603,169 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     final store = stores.where((s) => s.name == storeName).firstOrNull;
     final isOpen = storesState.isOpenFor(apiCategory, storeName);
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primaryMuted.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              width: 48,
-              height: 48,
-              color: AppColors.primaryFaintTint,
-              child: (store?.imgUrl != null && store!.imgUrl!.isNotEmpty)
-                  ? CachedNetworkImage(
-                      imageUrl: store.imgUrl!,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => const Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                      errorWidget: (context, url, error) => const Icon(
-                        Icons.storefront_outlined,
-                        color: AppColors.primaryDark,
-                        size: 24,
-                      ),
-                    )
-                  : const Icon(
-                      Icons.storefront_outlined,
-                      color: AppColors.primaryDark,
-                      size: 24,
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isOpen
+                  ? AppColors.primaryMuted.withValues(alpha: 0.5)
+                  : AppColors.error.withValues(alpha: 0.5),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  storeName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  color: AppColors.primaryFaintTint,
+                  child: (store?.imgUrl != null && store!.imgUrl!.isNotEmpty)
+                      ? CachedNetworkImage(
+                          imageUrl: store.imgUrl!,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) => const Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                          errorWidget: (context, url, error) => const Icon(
+                            Icons.storefront_outlined,
+                            color: AppColors.primaryDark,
+                            size: 24,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.storefront_outlined,
+                          color: AppColors.primaryDark,
+                          size: 24,
+                        ),
                 ),
-                const SizedBox(height: 2),
-                Row(
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _StoreStatusDot(isOpen: isOpen),
-                    const SizedBox(width: 6),
                     Text(
-                      isOpen ? 'مفتوح الآن' : 'مغلق الآن',
-                      style: TextStyle(
+                      storeName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isOpen ? AppColors.success : AppColors.error,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    if (store?.openTime != null && store?.closeTime != null) ...[
-                      const SizedBox(width: 6),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        _StoreStatusDot(isOpen: isOpen),
+                        const SizedBox(width: 6),
+                        Text(
+                          isOpen ? 'مفتوح الآن' : 'مغلق الآن',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: isOpen ? AppColors.success : AppColors.error,
+                          ),
+                        ),
+                        if (store?.openTime != null && store?.closeTime != null) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '(${store!.openTime} - ${store.closeTime})',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 10,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: _changeStore,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryFaintTint,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.swap_horiz_rounded,
+                        size: 16,
+                        color: AppColors.primaryDark,
+                      ),
+                      SizedBox(width: 4),
                       Text(
-                        '(${store!.openTime} - ${store.closeTime})',
-                        style: const TextStyle(
+                        'تغيير',
+                        style: TextStyle(
                           fontFamily: 'Cairo',
-                          fontSize: 10,
-                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryDark,
                         ),
                       ),
                     ],
-                  ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!isOpen) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline, size: 18, color: AppColors.error),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'المتجر مغلق حالياً — لا يمكن إضافة طلبات إلى السلة الآن',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.error,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          InkWell(
-            onTap: _changeStore,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primaryFaintTint,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.swap_horiz_rounded,
-                    size: 16,
-                    color: AppColors.primaryDark,
-                  ),
-                  SizedBox(width: 4),
-                  Text(
-                    'تغيير',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ],
-      ),
+      ],
     );
   }
 
   Widget _buildOffersSection(
     List<CatalogProduct> products,
-    List<ShopItem> liveExisting,
-  ) {
+    List<ShopItem> liveExisting, {
+    bool isStoreOpen = true,
+  }) {
     final offers = products.where((p) => p.isOfferActive).toList();
 
     if (offers.isEmpty) {
@@ -1767,6 +1831,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           offers: offers,
           category: widget.category,
           liveExisting: liveExisting,
+          isStoreOpen: isStoreOpen,
           getQuantity: _getProductQuantity,
           onAdd: _addCatalogProduct,
           onIncrement: _addCatalogProduct,
@@ -1886,8 +1951,9 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   Widget _buildCatalogSection(
     ProductCatalogState catalogState,
-    List<ShopItem> liveExisting,
-  ) {
+    List<ShopItem> liveExisting, {
+    bool isStoreOpen = true,
+  }) {
     if (catalogState.status == ProductCatalogStatus.loading &&
         catalogState.products.isEmpty) {
       return Container(
@@ -2035,6 +2101,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 product: product,
                 category: widget.category,
                 quantity: qty,
+                isStoreOpen: isStoreOpen,
                 onAdd: () => _addCatalogProduct(product),
                 onIncrement: () => _addCatalogProduct(product),
                 onDecrement: () => _decrementCatalogProduct(product),
@@ -2149,6 +2216,7 @@ class _ShopOffersSlider extends StatefulWidget {
   final List<CatalogProduct> offers;
   final String category;
   final List<ShopItem> liveExisting;
+  final bool isStoreOpen;
   final double Function(CatalogProduct product, List<ShopItem> items) getQuantity;
   final void Function(CatalogProduct product) onAdd;
   final void Function(CatalogProduct product) onIncrement;
@@ -2158,6 +2226,7 @@ class _ShopOffersSlider extends StatefulWidget {
     required this.offers,
     required this.category,
     required this.liveExisting,
+    this.isStoreOpen = true,
     required this.getQuantity,
     required this.onAdd,
     required this.onIncrement,
@@ -2256,6 +2325,7 @@ class _ShopOffersSliderState extends State<_ShopOffersSlider> {
               product: product,
               category: widget.category,
               quantity: qty,
+              isStoreOpen: widget.isStoreOpen,
               onAdd: () => widget.onAdd(product),
               onIncrement: () => widget.onIncrement(product),
               onDecrement: () => widget.onDecrement(product),
@@ -2271,6 +2341,7 @@ class _OfferProductCard extends StatelessWidget {
   final CatalogProduct product;
   final String category;
   final double quantity;
+  final bool isStoreOpen;
   final VoidCallback onAdd;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
@@ -2279,6 +2350,7 @@ class _OfferProductCard extends StatelessWidget {
     required this.product,
     required this.category,
     required this.quantity,
+    this.isStoreOpen = true,
     required this.onAdd,
     required this.onIncrement,
     required this.onDecrement,
@@ -2399,7 +2471,7 @@ class _OfferProductCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 13,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                             color: AppColors.textPrimary,
                             height: 1.25,
@@ -2438,24 +2510,36 @@ class _OfferProductCard extends StatelessWidget {
                     SizedBox(
                       height: 30,
                       child: ElevatedButton(
-                        onPressed: onAdd,
+                        onPressed: isStoreOpen
+                            ? onAdd
+                            : () => AppSnackbar.error(
+                                  context,
+                                  'المتجر مغلق حالياً ولا يمكن إضافة منتجات',
+                                ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryDark,
-                          foregroundColor: AppColors.white,
+                          backgroundColor: isStoreOpen
+                              ? AppColors.primaryDark
+                              : AppColors.border,
+                          foregroundColor: isStoreOpen
+                              ? AppColors.white
+                              : AppColors.textSecondary,
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
                           elevation: 0,
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.add, size: 15),
-                            SizedBox(width: 4),
+                            Icon(
+                              isStoreOpen ? Icons.add : Icons.lock_outline_rounded,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 4),
                             Text(
-                              'أضف',
-                              style: TextStyle(
+                              isStoreOpen ? 'أضف' : 'مغلق',
+                              style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
@@ -2518,6 +2602,7 @@ class _CatalogProductCard extends StatelessWidget {
   final CatalogProduct product;
   final String category;
   final double quantity;
+  final bool isStoreOpen;
   final VoidCallback onAdd;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
@@ -2526,6 +2611,7 @@ class _CatalogProductCard extends StatelessWidget {
     required this.product,
     required this.category,
     required this.quantity,
+    this.isStoreOpen = true,
     required this.onAdd,
     required this.onIncrement,
     required this.onDecrement,
@@ -2601,7 +2687,7 @@ class _CatalogProductCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.bold,
               color: AppColors.textPrimary,
               height: 1.2,
@@ -2676,24 +2762,36 @@ class _CatalogProductCard extends StatelessWidget {
             SizedBox(
               height: 32,
               child: ElevatedButton(
-                onPressed: onAdd,
+                onPressed: isStoreOpen
+                    ? onAdd
+                    : () => AppSnackbar.error(
+                          context,
+                          'المتجر مغلق حالياً ولا يمكن إضافة منتجات',
+                        ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryDark,
-                  foregroundColor: AppColors.white,
+                  backgroundColor: isStoreOpen
+                      ? AppColors.primaryDark
+                      : AppColors.border,
+                  foregroundColor: isStoreOpen
+                      ? AppColors.white
+                      : AppColors.textSecondary,
                   padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                   elevation: 0,
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.add, size: 16),
-                    SizedBox(width: 4),
+                    Icon(
+                      isStoreOpen ? Icons.add : Icons.lock_outline_rounded,
+                      size: 15,
+                    ),
+                    const SizedBox(width: 4),
                     Text(
-                      'أضف',
-                      style: TextStyle(
+                      isStoreOpen ? 'أضف' : 'مغلق',
+                      style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 12,
                         fontWeight: FontWeight.bold,

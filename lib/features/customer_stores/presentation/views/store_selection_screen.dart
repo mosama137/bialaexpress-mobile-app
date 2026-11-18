@@ -111,30 +111,82 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: const [
-              Icon(Icons.info_outline, color: AppColors.error),
+          title: const Row(
+            children: [
+              Icon(Icons.lock_clock, color: AppColors.error),
               SizedBox(width: 8),
-              Text('المتجر مغلق الآن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+              Text(
+                'المتجر مغلق الآن',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.bold,
+                  fontSize: 17,
+                ),
+              ),
             ],
           ),
           content: Text(
             'متجر "${store.name}" مغلق حالياً'
             '${store.openTime != null && store.closeTime != null ? '\n(مواعيد العمل: من ${store.openTime} إلى ${store.closeTime})' : ''}'
-            '.\n\nهل ترغب في تصفح منتجاته وإضافتها للسلة للطلب لاحقاً؟',
-            style: const TextStyle(height: 1.5),
+            '.\n\nيمكنك تصفح قائمة المنتجات والأسعار.',
+            style: const TextStyle(fontFamily: 'Cairo', height: 1.5, fontSize: 13),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _navigateToStore(context, store);
-              },
-              child: const Text('تصفح المتجر'),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Text(
+                        'إلغاء',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _navigateToStore(context, store);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryDark,
+                        foregroundColor: AppColors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Text(
+                        'تصفح المتجر',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
