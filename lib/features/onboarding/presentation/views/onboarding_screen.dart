@@ -26,8 +26,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       illustrationColor: AppColors.primary,
     ),
     OnboardingPageData(
-      title: 'تسوق من متجرك المفضل',
-      subtitle: 'اطلب من أي كشك أو متجر وإحنا نجيبهولك',
+      title: 'تسوق من متاجرك المفضلة',
+      subtitle: 'اطلب من متاجرك المفضلة وإحنا نوصلها لحد عندك',
       lottieAsset: 'assets/lottie/onboarding_2.json',
       illustrationColor: AppColors.primary,
     ),

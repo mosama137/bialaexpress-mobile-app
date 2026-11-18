@@ -23,21 +23,32 @@ class _ShippingTypeSelectionScreenState
     extends State<ShippingTypeSelectionScreen>
     with AppTourMixin {
   final _roleKey = GlobalKey();
+  final _sendRoleKey = GlobalKey();
+  final _receiveRoleKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     startTourOnce(
       tourId: 'shipping_type_screen_tour',
-      steps: () => [_serviceTourStep()],
+      steps: _buildTourSteps,
     );
   }
 
-  AppTourStep _serviceTourStep() => AppTourStep(
-    targetKey: _roleKey,
-    title: 'اختار الخدمة',
-    description: 'اختار إذا كنت هتبعت شحنة أو عايز تستلم حاجة، وهنكمل معاك.',
-  );
+  List<AppTourStep> _buildTourSteps() => [
+    AppTourStep(
+      targetKey: _sendRoleKey,
+      title: 'اختار الخدمة',
+      description:
+          'اختار ده لو عندك شحنة أو أوردر عايز توصله لعميل أو لشخص تاني.',
+    ),
+    AppTourStep(
+      targetKey: _receiveRoleKey,
+      title: 'طلب استلام مشوار',
+      description:
+          'اختار "عايز أستلم حاجة" لو محتاج الكابتن يروح مكان أو محل يستلملك حاجة ويجيبهالك لعنوانك.',
+    ),
+  ];
 
   void _selectRole(ShippingPartyRole role) {
     context.push(
@@ -56,7 +67,7 @@ class _ShippingTypeSelectionScreenState
         stopActiveTour();
         startTourOnce(
           tourId: 'shipping_type_screen_tour',
-          steps: () => [_serviceTourStep()],
+          steps: _buildTourSteps,
         );
       },
       child: ColoredBox(
@@ -101,6 +112,7 @@ class _ShippingTypeSelectionScreenState
                           children: [
                             Expanded(
                               child: _RoleCard(
+                                key: _sendRoleKey,
                                 image: 'assets/images/shipping-send.webp',
                                 title: 'ابعت شحنة',
                                 subtitle: 'ابعت شحنة لعميل أو لشخص تاني',
@@ -111,6 +123,7 @@ class _ShippingTypeSelectionScreenState
                             const SizedBox(width: 10),
                             Expanded(
                               child: _RoleCard(
+                                key: _receiveRoleKey,
                                 image: 'assets/images/shipping-receive.webp',
                                 title: 'عايز أستلم حاجة',
                                 subtitle:
@@ -137,6 +150,7 @@ class _ShippingTypeSelectionScreenState
 
 class _RoleCard extends StatelessWidget {
   const _RoleCard({
+    super.key,
     required this.image,
     required this.title,
     required this.subtitle,

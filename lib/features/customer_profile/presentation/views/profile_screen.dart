@@ -37,6 +37,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   // GlobalKey" the moment two instances are briefly alive at once (a route
   // transition, or this screen pushed twice) — each instance now owns its
   // own keys.
+  final _profileInfoKey = GlobalKey();
   final _customerServiceCardKey = GlobalKey();
   final _ratingTileKey = GlobalKey();
 
@@ -106,10 +107,16 @@ class _ProfileScreenState extends State<ProfileScreen>
                         tourId: 'profile_screen_tour',
                         steps: () => [
                           AppTourStep(
+                            targetKey: _profileInfoKey,
+                            title: 'بياناتك وعنوانك',
+                            description:
+                                'من هنا تقدر تعدل اسمك وعنوان التوصيل المسجل لاستخدامه تلقائياً في طلباتك.',
+                          ),
+                          AppTourStep(
                             targetKey: _customerServiceCardKey,
                             title: 'خدمة العملاء',
                             description:
-                                'تقدر تتواصل مع خدمة العملاء بالاتصال أو عبر واتساب من هنا.',
+                                'تقدر تتواصل مع الدعم الفني وخدمة العملاء بالاتصال أو عبر واتساب مباشرة.',
                             // This card sits before the account actions,
                             // with nothing below that opens real room — the
                             // auto-picker's "more room above" reading means
@@ -121,7 +128,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                             targetKey: _ratingTileKey,
                             title: 'قيّم التطبيق',
                             description:
-                                'شارك تجربتك معانا، رأيك يساعدنا نطوّر الخدمة.',
+                                'شاركنا رأيك وتجربتك لمساعدتنا في تطوير الخدمة دائماً.',
                           ),
                         ],
                       );
@@ -143,6 +150,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                             title: 'بياناتي',
                             children: [
                               AccountCard(
+                                key: _profileInfoKey,
                                 children: [
                                   AccountTile(
                                     icon: Icons.person_outline_rounded,

@@ -127,36 +127,44 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       0 => [
         AppTourStep(
           targetKey: _senderKey,
-          title: _isReceiver ? 'بيانات الراسل' : 'بياناتك',
+          title: _isReceiver ? 'بيانات الراسل' : 'بياناتك كراسل',
           description: _isReceiver
-              ? 'بيانات الشخص اللي هنستلم منه الشحنة.'
-              : 'بياناتك كراسل.',
+              ? 'بيانات الشخص اللي الكابتن هيستلم منه الشحنة.'
+              : 'بياناتك وعنوان استلام الشحنة منك.',
         ),
       ],
       1 => [
         AppTourStep(
           targetKey: _firstShipmentKey,
-          title: _isReceiver ? 'تفاصيل الشحنة' : 'الشحنة ١',
+          title: _isReceiver ? 'تفاصيل الشحنة' : 'الشحنة الأولى',
           description: _isReceiver
-              ? 'اكتب وصف الشحنة اللي هنستلمها من الراسل.'
-              : 'اكتب بيانات المستلم ووصف الشحنة ومبلغ التحصيل إن وجد.',
+              ? 'اكتب وصف الشحنة اللي محتاج الكابتن يستلمها ويجيبهالك.'
+              : 'اكتب بيانات المستلم وملاحظات التوصيل ومبلغ التحصيل إن وجد.',
         ),
+        if (!_isReceiver)
+          AppTourStep(
+            targetKey: _addShipmentKey,
+            title: 'إضافة شحنات أخرى',
+            description:
+                'تقدر تضيف شحنات لعملاء آخرين في نفس الطلب (حتى 6 شحنات) لتوصيلهم في نفس المشوار.',
+          ),
         AppTourStep(
           targetKey: _vehicleKey,
           title: 'المركبة',
-          description: 'اختار المركبة المناسبة لكل الشحنات في الطلب.',
+          description: 'اختار المركبة المناسبة لحجم ونوع الشحنات.',
         ),
         AppTourStep(
           targetKey: _promoKey,
           title: 'كود الخصم',
-          description: 'اختياري، والخصم على التوصيل فقط.',
+          description: 'اختياري، والخصم يُطبق على قيمة التوصيل.',
         ),
       ],
       _ => [
         AppTourStep(
           targetKey: _submitKey,
           title: 'تأكيد الشحن',
-          description: 'راجع البيانات واضغط تأكيد لإرسال الطلب.',
+          description:
+              'راجع تفاصيل الطلب والتكلفة واضغط تأكيد لإرسال طلبك للكباتن.',
         ),
       ],
     },

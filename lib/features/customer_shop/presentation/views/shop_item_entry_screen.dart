@@ -125,6 +125,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   String _debouncedSearchQuery = '';
 
   final _storePickerKey = GlobalKey();
+  final _storeBannerKey = GlobalKey();
+  final _placeNameFieldKey = GlobalKey();
+  final _modeSelectorKey = GlobalKey();
+  final _catalogSearchKey = GlobalKey();
   final _productNameFieldKey = GlobalKey();
   final _quantityRowKey = GlobalKey();
   final _addToListButtonKey = GlobalKey();
@@ -160,19 +164,69 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     startTourOnce(
       tourId: 'shop_item_entry_screen_tour',
       prepare: _waitForStoreNames,
-      steps: () => [
-        if (_storeNamesForTour().isNotEmpty)
+      steps: _buildTourSteps,
+    );
+  }
+
+  List<AppTourStep> _buildTourSteps() {
+    if (_entryMode == ShopEntryMode.catalog && !_isOther) {
+      final storeName = _selectedStoreName ?? widget.existingPlaceName;
+      final hasBanner = storeName != null;
+      return [
+        if (hasBanner)
+          AppTourStep(
+            targetKey: _storeBannerKey,
+            title: 'المتجر المختار',
+            description:
+                'مواعيد وحالة المتجر ظاهرة هنا، وتقدر تضغط "تغيير المتجر" لاختيار متجر آخر.',
+          )
+        else if (_storeNamesForTour().isNotEmpty)
           AppTourStep(
             targetKey: _storePickerKey,
             title: 'اختر المتجر',
             description:
-                'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره. بعد كده اكتب اسم المنتج والكمية.',
+                'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره.',
+          ),
+        AppTourStep(
+          targetKey: _modeSelectorKey,
+          title: 'طريقة الطلب',
+          description:
+              'تقدر تتصفح المنتجات الجاهزة هنا، أو تبدل لـ "الطلب الحر" لو محتاج تطلب حاجة مش موجودة في القائمة.',
+        ),
+        AppTourStep(
+          targetKey: _catalogSearchKey,
+          title: 'ابحث وأضف المنتجات',
+          description:
+              'ابحث بالاسم أو اختار القسم، واضغط "أضف" أو استخدم + و − لتحديد الكمية المناسبة.',
+        ),
+        AppTourStep(
+          targetKey: _addToCartButtonKey,
+          title: 'متابعة إلى السلة',
+          description:
+              'لما تخلص من اختيار منتجاتك، اضغط هنا لحفظها في السلة ومتابعة الطلب.',
+        ),
+      ];
+    } else {
+      return [
+        if (_isOther)
+          AppTourStep(
+            targetKey: _placeNameFieldKey,
+            title: 'اسم المكان أو المحل',
+            description:
+                'اكتب اسم المكان أو المحل المطلوب الشراء منه عشان الكابتن يروحله.',
+          )
+        else if (_storeNamesForTour().isNotEmpty)
+          AppTourStep(
+            targetKey: _storePickerKey,
+            title: 'اختر المتجر',
+            description:
+                'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره.',
           ),
         AppTourStep(
           targetKey: _productNameFieldKey,
           title: 'اكتب اسم المنتج',
           description:
-              'ابدأ باسم المنتج وهتظهر لك اقتراحات بالصور من منتجات القسم لو موجودة، وتقدر تكتب اسم جديد برضه.',
+              'ابدأ بكتابة اسم المنتج وهتظهرلك اقتراحات بالصور من منتجات القسم لو متوفرة، وتقدر تكتب أي اسم تحبه.',
         ),
         AppTourStep(
           targetKey: _quantityRowKey,
@@ -184,16 +238,16 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           targetKey: _addToListButtonKey,
           title: 'أضف للقائمة',
           description:
-              'بعد ما تحدد المنتج والكمية اضغط هنا عشان المنتج يظهر في قائمة مشترياتك.',
+              'بعد ما تحدد المنتج والكمية اضغط هنا عشان يظهر في قائمة مشترياتك في هذا المحل.',
         ),
         AppTourStep(
           targetKey: _addToCartButtonKey,
           title: 'متابعة إلى السلة',
           description:
-              'لما تخلص من كل المنتجات، اضغط هنا عشان تحفظها في السلة وتكمل الطلب.',
+              'لما تخلص من كل منتجاتك، اضغط هنا عشان تحفظها في السلة وتكمل طلبك.',
         ),
-      ],
-    );
+      ];
+    }
   }
 
   @override
@@ -902,6 +956,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       title: 'اسم المكان',
       children: [
         TextField(
+          key: _placeNameFieldKey,
           controller: _placeNameController,
           enabled: !_isEditingExistingPlace,
           textInputAction: TextInputAction.next,
@@ -1607,6 +1662,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
+          key: _storeBannerKey,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: AppColors.white,
@@ -1843,6 +1899,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   Widget _buildModeSelector() {
     return Container(
+      key: _modeSelectorKey,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.primaryFaintTint,
@@ -1858,6 +1915,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               isSelected: _entryMode == ShopEntryMode.catalog,
               onTap: () {
                 if (_entryMode != ShopEntryMode.catalog) {
+                  stopActiveTour();
                   setState(() => _entryMode = ShopEntryMode.catalog);
                 }
               },
@@ -1871,6 +1929,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               isSelected: _entryMode == ShopEntryMode.freeOrder,
               onTap: () {
                 if (_entryMode != ShopEntryMode.freeOrder) {
+                  stopActiveTour();
                   setState(() => _entryMode = ShopEntryMode.freeOrder);
                 }
               },
@@ -1991,6 +2050,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
+          key: _catalogSearchKey,
           controller: _catalogSearchController,
           style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           decoration: _decoration(

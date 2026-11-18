@@ -15,8 +15,14 @@ import 'app_content.dart';
 class GradientScaffold extends StatelessWidget {
   final PreferredSizeWidget? appBar;
   final Widget body;
+  final Widget? bottomNavigationBar;
 
-  const GradientScaffold({super.key, this.appBar, required this.body});
+  const GradientScaffold({
+    super.key,
+    this.appBar,
+    required this.body,
+    this.bottomNavigationBar,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +45,7 @@ class GradientScaffold extends StatelessWidget {
           backgroundColor: AppColors.transparent,
           appBar: appBar,
           body: AppContent(top: appBar == null, child: body),
+          bottomNavigationBar: bottomNavigationBar,
         ),
       ),
     );

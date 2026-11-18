@@ -450,13 +450,13 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                         targetKey: _firstPlaceCardKey,
                         title: 'راجع طلبك',
                         description:
-                            'اضغط على أي متجر عشان تضيف منتجات أكتر، أو استخدم + و - لتعديل الكمية.',
+                            'اضغط على أي متجر لإضافة منتجات جديدة، أو استخدم + و − لتعديل الكمية.',
                       ),
                       AppTourStep(
                         targetKey: _submitButtonKey,
                         title: 'أكد طلبك',
                         description:
-                            'بعد ما تتأكد من كل حاجة، اضغط هنا لتأكيد الطلب.',
+                            'بعد التأكد من المنتجات والعنوان، اضغط هنا لإرسال طلبك للكابتن.',
                       ),
                     ],
                   );

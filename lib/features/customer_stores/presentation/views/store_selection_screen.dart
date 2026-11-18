@@ -4,6 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/tour/app_tour_help_button.dart';
+import '../../../../core/tour/app_tour_mixin.dart';
+import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
@@ -24,9 +27,14 @@ class StoreSelectionScreen extends StatefulWidget {
   State<StoreSelectionScreen> createState() => _StoreSelectionScreenState();
 }
 
-class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
+class _StoreSelectionScreenState extends State<StoreSelectionScreen>
+    with AppTourMixin {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
+  final _searchKey = GlobalKey();
+  final _firstStoreKey = GlobalKey();
+  final _freeOrderButtonKey = GlobalKey();
 
   @override
   void initState() {
@@ -43,6 +51,29 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
       }
     }
     cubit.load();
+    startTourOnce(
+      tourId: 'store_selection_screen_tour',
+      steps: () => [
+        AppTourStep(
+          targetKey: _searchKey,
+          title: 'ابحث عن متجرك',
+          description:
+              'تقدر تبحث عن أي متجر أو محل بالاسم بسهولة للوصول السريع لمنتجاته.',
+        ),
+        AppTourStep(
+          targetKey: _firstStoreKey,
+          title: 'اختر المتجر',
+          description:
+              'اضغط على المتجر لتصفح المنتجات والأسعار. النقطة الخضرا بتوضح أن المتجر مفتوح ومتاح للطلب الآن.',
+        ),
+        AppTourStep(
+          targetKey: _freeOrderButtonKey,
+          title: 'طلب من متجر آخر',
+          description:
+              'لو المحل اللي محتاجه مش موجود في القائمة، اضغط هنا واطلب منه طلب حر والكابتن هيجيبهولك.',
+        ),
+      ],
+    );
   }
 
   void _redirectToFreeOrder() {
@@ -226,6 +257,34 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
+        actions: [AppTourHelpButton(controller: tourController)],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+          child: OutlinedButton.icon(
+            key: _freeOrderButtonKey,
+            onPressed: _redirectToFreeOrder,
+            icon: const Icon(Icons.edit_note_rounded, size: 20),
+            label: const Text(
+              'مش لاقي المتجر؟ اطلب طلب حر من أي مكان',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryDark,
+              side: const BorderSide(color: AppColors.primaryDark),
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
       ),
       body: Directionality(
         textDirection: TextDirection.rtl,
@@ -257,6 +316,7 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
                   const SizedBox(height: 12),
                   // Search Box
                   TextField(
+                    key: _searchKey,
                     controller: _searchController,
                     style: const TextStyle(
                       fontFamily: 'Cairo',
@@ -357,6 +417,7 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen> {
                           .fold<int>(0, (acc, p) => acc + p.items.length);
 
                       return _StoreCard(
+                        key: index == 0 ? _firstStoreKey : null,
                         store: store,
                         categoryMeta: meta,
                         cartItemsCount: cartItemsCount,
@@ -381,6 +442,7 @@ class _StoreCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _StoreCard({
+    super.key,
     required this.store,
     required this.categoryMeta,
     required this.cartItemsCount,
