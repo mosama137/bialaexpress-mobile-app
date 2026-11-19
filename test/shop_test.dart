@@ -532,6 +532,28 @@ void main() {
       expect(cubit.state.cart.first.items.first.quantity, 0.5);
     });
 
+    test('updateItemQuantity preserves price, compareAtPrice and productId', () {
+      final cubit = _buildCubit();
+      cubit.addOrMergePlace('سوبرماركت', const [
+        ShopItem(
+          name: 'شوكولاتة',
+          quantity: 1,
+          unit: 'قطعة',
+          price: '25.00',
+          compareAtPrice: '30.00',
+          productId: 123,
+        ),
+      ]);
+
+      cubit.updateItemQuantity(0, 0, 1);
+      final item = cubit.state.cart.first.items.first;
+      expect(item.quantity, 2);
+      expect(item.price, '25.00');
+      expect(item.compareAtPrice, '30.00');
+      expect(item.productId, 123);
+      expect(item.subtotal, 50.0);
+    });
+
     test('cart counts map places to their home category', () {
       final counts = shopCartItemCounts(const [
         ShopPlace(
