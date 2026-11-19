@@ -197,7 +197,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           targetKey: _catalogSearchKey,
           title: 'ابحث وأضف المنتجات',
           description:
-              'ابحث بالاسم أو اختار القسم، واضغط "أضف" أو استخدم + و − لتحديد الكمية المناسبة.',
+              'ابحث بالاسم أو اختار القسم، واضغط علامة السلة أو استخدم + و − لتحديد الكمية المناسبة.',
         ),
         AppTourStep(
           targetKey: _addToCartButtonKey,
@@ -2589,23 +2589,11 @@ class _OfferProductCard extends StatelessWidget {
                           ),
                           elevation: 0,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              isStoreOpen ? Icons.add : Icons.lock_outline_rounded,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isStoreOpen ? 'أضف' : 'مغلق',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                        child: Icon(
+                          isStoreOpen
+                              ? Icons.add_shopping_cart_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 16,
                         ),
                       ),
                     )
@@ -2841,23 +2829,11 @@ class _CatalogProductCard extends StatelessWidget {
                   ),
                   elevation: 0,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      isStoreOpen ? Icons.add : Icons.lock_outline_rounded,
-                      size: 15,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isStoreOpen ? 'أضف' : 'مغلق',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                child: Icon(
+                  isStoreOpen
+                      ? Icons.add_shopping_cart_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 17,
                 ),
               ),
             )

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
@@ -122,12 +123,36 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
         : val.toStringAsFixed(2);
   }
 
+  String _formatQty(double qty) =>
+      qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toString();
+
+  void _pauseAutoScrollTemporarily() {
+    _isUserInteracting = true;
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) {
+        _isUserInteracting = false;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading || _offers.isEmpty) {
       return const SizedBox.shrink();
     }
 
+    if (!getIt.isRegistered<ShopCubit>()) {
+      return _buildContent(context, const []);
+    }
+
+    return BlocBuilder<ShopCubit, ShopState>(
+      bloc: getIt<ShopCubit>(),
+      builder: (context, state) => _buildContent(context, state.cart),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, List<ShopPlace> cart) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -197,12 +222,139 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
               clipBehavior: Clip.none,
               itemCount: _offers.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (context, index) => _buildOfferCard(context, _offers[index]),
+              itemBuilder: (context, index) {
+                final product = _offers[index];
+                final qty = _getProductQuantity(cart, product);
+                return _buildOfferCard(context, product, qty);
+              },
             ),
           ),
         ),
       ],
     );
+  }
+
+  double _getProductQuantity(List<ShopPlace> cart, CatalogProduct product) {
+    final meta = shopCategoryMetaFor(product.category);
+    final categoryTitle = meta?.title ?? product.category;
+    final storeName = (product.storeName != null && product.storeName!.trim().isNotEmpty)
+        ? product.storeName!.trim()
+        : categoryTitle;
+
+    final placeIndex = cart.indexWhere(
+      (p) => p.name == storeName && p.category == categoryTitle,
+    );
+    if (placeIndex >= 0) {
+      final place = cart[placeIndex];
+      for (final item in place.items) {
+        if (item.productId == product.id || item.name == product.name) {
+          return item.quantity;
+        }
+      }
+    }
+    for (final place in cart) {
+      for (final item in place.items) {
+        if (item.productId == product.id) {
+          return item.quantity;
+        }
+      }
+    }
+    return 0.0;
+  }
+
+  void _incrementProduct(BuildContext context, CatalogProduct product) {
+    _pauseAutoScrollTemporarily();
+    if (!_isStoreOpen(product)) {
+      final meta = shopCategoryMetaFor(product.category);
+      final categoryTitle = meta?.title ?? product.category;
+      final storeName = (product.storeName != null && product.storeName!.trim().isNotEmpty)
+          ? product.storeName!.trim()
+          : categoryTitle;
+      AppSnackbar.error(context, 'متجر "$storeName" مغلق حالياً ولا يمكن إضافة طلبات منه');
+      return;
+    }
+
+    if (!getIt.isRegistered<ShopCubit>()) {
+      AppSnackbar.error(context, 'تعذر الوصول إلى سلة التسوق');
+      return;
+    }
+
+    final shopCubit = getIt<ShopCubit>();
+    final cart = shopCubit.state.cart;
+    final meta = shopCategoryMetaFor(product.category);
+    final categoryTitle = meta?.title ?? product.category;
+    final storeName = (product.storeName != null && product.storeName!.trim().isNotEmpty)
+        ? product.storeName!.trim()
+        : categoryTitle;
+
+    int placeIndex = cart.indexWhere(
+      (p) => p.name == storeName && p.category == categoryTitle,
+    );
+    int itemIndex = -1;
+
+    if (placeIndex >= 0) {
+      itemIndex = cart[placeIndex].items.indexWhere(
+        (item) => item.productId == product.id || item.name == product.name,
+      );
+    } else {
+      for (int pIdx = 0; pIdx < cart.length; pIdx++) {
+        final iIdx = cart[pIdx].items.indexWhere((item) => item.productId == product.id);
+        if (iIdx >= 0) {
+          placeIndex = pIdx;
+          itemIndex = iIdx;
+          break;
+        }
+      }
+    }
+
+    if (placeIndex >= 0 && itemIndex >= 0) {
+      shopCubit.updateItemQuantity(placeIndex, itemIndex, 1);
+    } else {
+      _addToCart(context, product);
+    }
+  }
+
+  void _decrementProduct(BuildContext context, CatalogProduct product) {
+    _pauseAutoScrollTemporarily();
+    if (!getIt.isRegistered<ShopCubit>()) return;
+
+    final shopCubit = getIt<ShopCubit>();
+    final cart = shopCubit.state.cart;
+    final meta = shopCategoryMetaFor(product.category);
+    final categoryTitle = meta?.title ?? product.category;
+    final storeName = (product.storeName != null && product.storeName!.trim().isNotEmpty)
+        ? product.storeName!.trim()
+        : categoryTitle;
+
+    int placeIndex = cart.indexWhere(
+      (p) => p.name == storeName && p.category == categoryTitle,
+    );
+    int itemIndex = -1;
+
+    if (placeIndex >= 0) {
+      itemIndex = cart[placeIndex].items.indexWhere(
+        (item) => item.productId == product.id || item.name == product.name,
+      );
+    } else {
+      for (int pIdx = 0; pIdx < cart.length; pIdx++) {
+        final iIdx = cart[pIdx].items.indexWhere((item) => item.productId == product.id);
+        if (iIdx >= 0) {
+          placeIndex = pIdx;
+          itemIndex = iIdx;
+          break;
+        }
+      }
+    }
+
+    if (placeIndex >= 0 && itemIndex >= 0) {
+      final existingItem = cart[placeIndex].items[itemIndex];
+      final step = kWholeUnitOnlyUnits.contains(existingItem.unit) ? 1.0 : 0.5;
+      if (existingItem.quantity - step <= 0) {
+        shopCubit.removeItem(placeIndex, itemIndex);
+      } else {
+        shopCubit.updateItemQuantity(placeIndex, itemIndex, -1);
+      }
+    }
   }
 
   bool _isStoreOpen(CatalogProduct product) {
@@ -268,7 +420,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
     AppSnackbar.success(context, 'تمت إضافة "${product.name}" إلى السلة');
   }
 
-  Widget _buildOfferCard(BuildContext context, CatalogProduct product) {
+  Widget _buildOfferCard(BuildContext context, CatalogProduct product, double quantity) {
     final meta = shopCategoryMetaFor(product.category);
     final categoryTitle = meta?.title ?? product.category;
 
@@ -469,40 +621,106 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
                               ],
                             ),
                           ),
-                          Tooltip(
-                            message: isOpen ? 'إضافة للسلة' : 'المتجر مغلق حالياً',
-                            child: Material(
-                              color: AppColors.transparent,
-                              child: InkWell(
-                                onTap: () => _addToCart(context, product),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: isOpen ? AppColors.primaryDark : AppColors.border,
-                                    borderRadius: BorderRadius.circular(10),
-                                    boxShadow: isOpen
-                                        ? [
-                                            BoxShadow(
-                                              color: AppColors.primaryDark.withValues(alpha: 0.25),
-                                              blurRadius: 4,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: Icon(
-                                    isOpen
-                                        ? Icons.add_shopping_cart_rounded
-                                        : Icons.lock_outline_rounded,
-                                    size: 17,
-                                    color: isOpen ? AppColors.white : AppColors.textSecondary,
+                          if (quantity <= 0)
+                            Tooltip(
+                              message: isOpen ? 'إضافة للسلة' : 'المتجر مغلق حالياً',
+                              child: Material(
+                                color: AppColors.transparent,
+                                child: InkWell(
+                                  onTap: () {
+                                    _pauseAutoScrollTemporarily();
+                                    _addToCart(context, product);
+                                  },
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: isOpen ? AppColors.primaryDark : AppColors.border,
+                                      borderRadius: BorderRadius.circular(10),
+                                      boxShadow: isOpen
+                                          ? [
+                                              BoxShadow(
+                                                color: AppColors.primaryDark.withValues(alpha: 0.25),
+                                                blurRadius: 4,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: Icon(
+                                      isOpen
+                                          ? Icons.add_shopping_cart_rounded
+                                          : Icons.lock_outline_rounded,
+                                      size: 17,
+                                      color: isOpen ? AppColors.white : AppColors.textSecondary,
+                                    ),
                                   ),
                                 ),
                               ),
+                            )
+                          else
+                            Container(
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryFaintTint,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppColors.primaryMuted),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Material(
+                                    color: AppColors.transparent,
+                                    child: InkWell(
+                                      onTap: () => _decrementProduct(context, product),
+                                      borderRadius: const BorderRadius.horizontal(
+                                        right: Radius.circular(8),
+                                      ),
+                                      child: const SizedBox(
+                                        width: 28,
+                                        height: 30,
+                                        child: Icon(
+                                          Icons.remove,
+                                          size: 14,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    child: Text(
+                                      _formatQty(quantity),
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                  Material(
+                                    color: AppColors.transparent,
+                                    child: InkWell(
+                                      onTap: () => _incrementProduct(context, product),
+                                      borderRadius: const BorderRadius.horizontal(
+                                        left: Radius.circular(8),
+                                      ),
+                                      child: const SizedBox(
+                                        width: 28,
+                                        height: 30,
+                                        child: Icon(
+                                          Icons.add,
+                                          size: 14,
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ],
