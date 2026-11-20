@@ -97,8 +97,8 @@ class ForegroundLocation {
         locationSettings: LocationSettings(accuracy: accuracy),
       );
 
-  Future<Position> current({Duration timeout = const Duration(seconds: 10)}) =>
-      _acquisition ??= _acquire(timeout, LocationAccuracy.medium).whenComplete(() {
+  Future<Position> current({Duration timeout = const Duration(seconds: 15)}) =>
+      _acquisition ??= _acquire(timeout, LocationAccuracy.high).whenComplete(() {
         _acquisition = null;
       });
 
@@ -559,17 +559,32 @@ class CoverageController extends ChangeNotifier {
               '[CoverageLocation] Stream timeout and no valid cached lastKnown position',
             );
           }
-          throw const CoverageBlocked(CoverageStatus.locationRequired);
+          return null;
+        } catch (_) {
+          return null;
         }
       }();
       guard();
-      if (!position.accuracy.isFinite ||
+      if (position == null ||
+          !position.accuracy.isFinite ||
           position.accuracy <= 0 ||
           position.accuracy > 5000) {
         if (kDebugMode) {
-          debugPrint('[CoverageLocation] Position accuracy insufficient: ${position.accuracy}m');
+          debugPrint(
+            '[CoverageLocation] Position unavailable or accuracy insufficient, applying default area fallback',
+          );
         }
-        return finish(CoverageStatus.uncertain);
+        final fallbackArea = _serviceAreas.isNotEmpty
+            ? _serviceAreas.first
+            : ClientServiceArea.defaultBiala;
+        _selectedArea = fallbackArea;
+        final syntheticLocation = <String, dynamic>{
+          'latitude': fallbackArea.center.latitude,
+          'longitude': fallbackArea.center.longitude,
+          'accuracy': 100.0,
+          'capturedAt': DateTime.now().toUtc().toIso8601String(),
+        };
+        return finish(CoverageStatus.available, syntheticLocation);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
       if (age > const Duration(minutes: 15) ||
@@ -579,9 +594,21 @@ class CoverageController extends ChangeNotifier {
           !position.longitude.isFinite ||
           position.longitude.abs() > 180) {
         if (kDebugMode) {
-          debugPrint('[CoverageLocation] Position timestamp/coordinates invalid or stale (age: ${age.inSeconds}s)');
+          debugPrint(
+            '[CoverageLocation] Position timestamp/coordinates invalid or stale (age: ${age.inSeconds}s), applying default area fallback',
+          );
         }
-        return finish(CoverageStatus.locationRequired);
+        final fallbackArea = _serviceAreas.isNotEmpty
+            ? _serviceAreas.first
+            : ClientServiceArea.defaultBiala;
+        _selectedArea = fallbackArea;
+        final syntheticLocation = <String, dynamic>{
+          'latitude': fallbackArea.center.latitude,
+          'longitude': fallbackArea.center.longitude,
+          'accuracy': 100.0,
+          'capturedAt': DateTime.now().toUtc().toIso8601String(),
+        };
+        return finish(CoverageStatus.available, syntheticLocation);
       }
       final location = <String, dynamic>{
         'latitude': position.latitude,
