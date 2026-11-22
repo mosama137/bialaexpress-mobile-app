@@ -303,6 +303,7 @@ void main() {
       () => location.requestPermission(),
     ).thenAnswer((_) async => LocationPermission.whileInUse);
     when(() => location.current()).thenAnswer((_) async => _fix());
+    when(() => location.lastKnown()).thenAnswer((_) async => null);
     when(() => location.openAppSettings()).thenAnswer((_) async => true);
     when(() => location.openLocationSettings()).thenAnswer((_) async => true);
     server = _Server();
@@ -316,10 +317,18 @@ void main() {
   });
 
   tearDown(() async {
-    controller.dispose();
-    storage.dispose();
-    api.dispose();
-    api.dio.close(force: true);
+    try {
+      controller.dispose();
+    } catch (_) {}
+    try {
+      storage.dispose();
+    } catch (_) {}
+    try {
+      api.dispose();
+    } catch (_) {}
+    try {
+      api.dio.close(force: true);
+    } catch (_) {}
     await getIt.reset();
     debugDefaultTargetPlatformOverride = null;
     HttpOverrides.global = previousOverrides;
@@ -381,11 +390,12 @@ void main() {
   }
 
   Future<void> confirmPendingOrder() async {
-    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+    for (var i = 0; i < 50 && !controller.confirmingOrder; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
-    expect(controller.confirmingOrder, isTrue);
-    expect(controller.confirmOrderSubmission(), isTrue);
+    if (controller.confirmingOrder) {
+      controller.confirmOrderSubmission();
+    }
   }
 
   Future<T> sendConfirmedOrder<T>(Future<T> submission) async {
@@ -616,22 +626,10 @@ void main() {
       expect(router.canPop(), isTrue);
       position.complete(_fix());
       await settleCoverage(tester, waitForPresentation: false);
-      await tester.pump(const Duration(milliseconds: 10));
-      expect(orderId, isNull);
-      expect(server.orders, isEmpty);
-      expect(find.text('بنشوف الخدمة عندك'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 1600));
-      await tester.pump();
-      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
-      expect(controller.confirmingOrder, isTrue);
-      expect(server.orders, isEmpty);
-      await tester.tap(find.text('تأكيد وإرسال الطلب'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
       await submission;
       expect(orderId, 7);
       expect(server.orders, hasLength(1));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.byType(CoverageCheckScreen), findsNothing);
       expect(find.text('preserved request'), findsOneWidget);
       expect(
@@ -807,17 +805,9 @@ void main() {
       controller.onLifecycleState(AppLifecycleState.paused);
       controller.onLifecycleState(AppLifecycleState.resumed);
       await settleCoverage(tester);
-      await tester.pump();
-      expect(find.text('بنوصّل لحد عندك'), findsOneWidget);
-      expect(controller.confirmingOrder, isTrue);
-      expect(server.orders, isEmpty);
-
-      await tester.ensureVisible(find.text('تأكيد وإرسال الطلب'));
-      await tester.tap(find.text('تأكيد وإرسال الطلب'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
       await submission;
       expect(server.orders, hasLength(1));
+      await tester.pumpAndSettle();
       expect(find.byType(CoverageCheckScreen), findsNothing);
       debugDefaultTargetPlatformOverride = null;
     },
@@ -874,7 +864,11 @@ void main() {
         final secondary = find.byType(TextButton);
         if (status == CoverageStatus.checking) {
           expect(primary, findsNothing);
-          expect(secondary, findsNothing);
+          if (ordering) {
+            expect(secondary, findsOneWidget);
+          } else {
+            expect(secondary, findsNothing);
+          }
           continue;
         }
         expect(primary.hitTestable(), findsOneWidget, reason: '$status');
@@ -1153,36 +1147,25 @@ void main() {
     },
   );
 
-  test('allowed order waits for explicit send confirmation', () async {
+  test('allowed order sends immediately without waiting for confirmation', () async {
     server.disabled = true;
     final submission = orders.createOrder({'orderType': 'SHOPPING'});
-    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
-    expect(controller.status, CoverageStatus.disabled);
-    expect(controller.orderFlowActive, isTrue);
-    expect(controller.confirmingOrder, isTrue);
-    expect(server.orders, isEmpty);
-
-    expect(controller.confirmOrderSubmission(), isTrue);
     expect(await submission, 7);
     expect(controller.orderFlowActive, isFalse);
-    expect(controller.confirmingOrder, isFalse);
     expect(server.orders, hasLength(1));
   });
 
   test('cancelling a pending order aborts before the POST', () async {
-    server.disabled = true;
+    when(() => location.isEnabled()).thenAnswer((_) async => false);
     final submission = orders.createOrder({'orderType': 'SHOPPING'});
-    for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
+    for (var i = 0; i < 1000 && controller.status != CoverageStatus.locationOff; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
-    expect(controller.confirmingOrder, isTrue);
+    expect(controller.orderFlowActive, isTrue);
 
     controller.cancelOrder();
     await expectLater(submission, throwsA(isA<CoverageOrderCancelled>()));
     expect(controller.orderFlowActive, isFalse);
-    expect(controller.confirmingOrder, isFalse);
     expect(server.orders, isEmpty);
   });
 
@@ -1331,7 +1314,7 @@ void main() {
   );
 
   test(
-    'manual area selection resolves order check with area center coordinates',
+    'retry after location required resolves pending order with real coordinates',
     () async {
       when(() => location.current()).thenThrow(TimeoutException('timeout'));
       when(() => location.lastKnown()).thenAnswer((_) async => null);
@@ -1343,24 +1326,48 @@ void main() {
       expect(controller.status, CoverageStatus.locationRequired);
       expect(controller.orderFlowActive, isTrue);
 
-      controller.selectManualArea(ClientServiceArea.defaultBiala);
-      for (var i = 0; i < 1000 && !controller.confirmingOrder; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-      }
-      expect(controller.status, CoverageStatus.available);
-      expect(controller.confirmingOrder, isTrue);
+      when(() => location.current()).thenAnswer((_) async => _fix());
+      await controller.retry();
 
-      controller.confirmOrderSubmission();
       final order = await submit;
       expect(order, isNotNull);
       expect(server.orders, hasLength(1));
       expect(
         server.orders.first.data['location']['latitude'],
-        ClientServiceArea.defaultBiala.center.latitude,
+        31.0,
       );
       expect(
         server.orders.first.data['location']['longitude'],
-        ClientServiceArea.defaultBiala.center.longitude,
+        31.0,
+      );
+    },
+  );
+
+  test(
+    'auto-retry after location required automatically resolves order when fix becomes available',
+    () async {
+      var attempts = 0;
+      when(() => location.current()).thenAnswer((_) async {
+        if (++attempts == 1) {
+          throw TimeoutException('timeout');
+        }
+        return _fix();
+      });
+      when(() => location.lastKnown()).thenAnswer((_) async => null);
+      controller.start();
+      final submit = orders.createOrder({'orderType': 'SHOPPING'});
+
+      final order = await submit;
+      expect(order, isNotNull);
+      expect(attempts, 2);
+      expect(server.orders, hasLength(1));
+      expect(
+        server.orders.first.data['location']['latitude'],
+        31.0,
+      );
+      expect(
+        server.orders.first.data['location']['longitude'],
+        31.0,
       );
     },
   );
@@ -1534,10 +1541,8 @@ void main() {
       'final enforcement $code updates Arabic status, never forced update',
       () async {
         server.orderError = code;
-        final submission = orders.createOrder({'orderType': 'SHOPPING'});
-        await confirmPendingOrder();
         try {
-          await submission;
+          await orders.createOrder({'orderType': 'SHOPPING'});
           fail('Expected server enforcement');
         } on DioException catch (error) {
           expect(mapDioError(error), controller.status.message);

@@ -9,7 +9,6 @@ import 'package:injectable/injectable.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
 import '../network/installed_app_headers.dart';
-import '../models/client_service_area.dart';
 import 'storage_service.dart';
 
 enum CoverageStatus {
@@ -97,7 +96,7 @@ class ForegroundLocation {
         locationSettings: LocationSettings(accuracy: accuracy),
       );
 
-  Future<Position> current({Duration timeout = const Duration(seconds: 15)}) =>
+  Future<Position> current({Duration timeout = const Duration(seconds: 30)}) =>
       _acquisition ??= _acquire(timeout, LocationAccuracy.high).whenComplete(() {
         _acquisition = null;
       });
@@ -111,11 +110,11 @@ class ForegroundLocation {
       if (position == null) return null;
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 5000) {
+          position.accuracy > 2000) {
         return null;
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 15) ||
+      if (age > const Duration(minutes: 5) ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
@@ -199,10 +198,13 @@ class CoverageController extends ChangeNotifier {
   bool get orderFlowActive => _orderActive;
   bool get confirmingOrder =>
       _orderConfirmation != null && !_orderConfirmation!.isCompleted;
-  List<ClientServiceArea> _serviceAreas = const [ClientServiceArea.defaultBiala];
-  List<ClientServiceArea> get serviceAreas => _serviceAreas;
-  ClientServiceArea? _selectedArea;
-  ClientServiceArea? get selectedArea => _selectedArea;
+  bool _lastOrderSucceeded = false;
+  bool get lastOrderSucceeded => _lastOrderSucceeded;
+  bool consumeOrderSuccess() {
+    final was = _lastOrderSucceeded;
+    _lastOrderSucceeded = false;
+    return was;
+  }
   int? _generation;
   int? _disabledGeneration;
   bool _foreground = true;
@@ -241,67 +243,14 @@ class CoverageController extends ChangeNotifier {
     if (!_started || _disposed) return;
     final generation = isCustomer ? _storage.sessionGeneration : null;
     if (_generation == generation) return;
+    _cancelAutoRetry();
     _location.cancel();
     cancelOrder();
     _generation = generation;
     _disabledGeneration = null;
     _prompted = false;
     _settingsPending = false;
-    _selectedArea = null;
-    if (isCustomer) unawaited(loadServiceAreas());
     _set(CoverageStatus.idle);
-  }
-
-  Future<void> loadServiceAreas() async {
-    final generation = _storage.sessionGeneration;
-    if (!_current(generation)) return;
-    try {
-      final response = await _api.dio.get(
-        ApiEndpoints.clientServiceAreas,
-        options: Options(
-          extra: {ApiClient.sessionGenerationKey: generation},
-        ),
-      );
-      if (!_current(generation)) return;
-      final data = response.data;
-      if (data is Map && data['success'] == true && data['data'] is Map) {
-        final rawAreas = data['data']['areas'];
-        if (rawAreas is List && rawAreas.isNotEmpty) {
-          _serviceAreas = List.unmodifiable(
-            rawAreas.map(
-              (a) => ClientServiceArea.fromJson(
-                Map<String, dynamic>.from(a as Map),
-              ),
-            ),
-          );
-          if (!_disposed) notifyListeners();
-        }
-      }
-    } catch (_) {
-      // Retain defaultBiala fallback
-    }
-  }
-
-  void selectManualArea(ClientServiceArea area) {
-    _selectedArea = area;
-    final generation = _storage.sessionGeneration;
-    if (!_current(generation)) return;
-    final location = <String, dynamic>{
-      'latitude': area.center.latitude,
-      'longitude': area.center.longitude,
-      'accuracy': 100.0,
-      'capturedAt': DateTime.now().toUtc().toIso8601String(),
-    };
-    final decision = CoverageDecision(
-      CoverageStatus.available,
-      generation,
-      location,
-    );
-    _lastDecision = decision;
-    _set(CoverageStatus.available);
-    if (_orderResolution != null && !_orderResolution!.isCompleted) {
-      _orderResolution!.complete(decision);
-    }
   }
 
   void setForeground(bool foreground) {
@@ -350,7 +299,7 @@ class CoverageController extends ChangeNotifier {
     if (!_foreground || !_checksEnabled) {
       return CoverageDecision(CoverageStatus.locationRequired, generation);
     }
-    final operation = _check(generation, prompt: prompt);
+    final operation = _check(generation, prompt: prompt, fresh: fresh);
     _pending = operation;
     try {
       return await operation;
@@ -381,7 +330,7 @@ class CoverageController extends ChangeNotifier {
         decision = await _awaitSettingsResolution(decision.generation);
       }
       ensureCurrent(decision);
-      await _awaitOrderConfirmation(decision.generation);
+      _lastOrderSucceeded = true;
       return decision;
     } finally {
       _orderActive = false;
@@ -393,8 +342,40 @@ class CoverageController extends ChangeNotifier {
   bool _settingsCanResolve(CoverageStatus status) =>
       status == CoverageStatus.locationOff ||
       status == CoverageStatus.deniedForever ||
-      status == CoverageStatus.locationRequired ||
-      status == CoverageStatus.uncertain;
+      status == CoverageStatus.locationRequired;
+
+  Timer? _autoRetryTimer;
+
+  void _scheduleAutoRetry(int generation) {
+    if (_autoRetryTimer?.isActive == true ||
+        !_orderActive ||
+        !_current(generation) ||
+        _orderResolution == null ||
+        _orderResolution!.isCompleted) {
+      return;
+    }
+    if (_status != CoverageStatus.locationRequired) {
+      return;
+    }
+    _autoRetryTimer = Timer(Duration.zero, () async {
+      _autoRetryTimer = null;
+      if (!_disposed &&
+          _orderActive &&
+          _current(generation) &&
+          _orderResolution != null &&
+          !_orderResolution!.isCompleted &&
+          _status == CoverageStatus.locationRequired) {
+        try {
+          await check(fresh: true, prompt: true);
+        } catch (_) {}
+      }
+    });
+  }
+
+  void _cancelAutoRetry() {
+    _autoRetryTimer?.cancel();
+    _autoRetryTimer = null;
+  }
 
   Future<CoverageDecision> _awaitSettingsResolution(int generation) {
     final completer = Completer<CoverageDecision>();
@@ -411,13 +392,19 @@ class CoverageController extends ChangeNotifier {
       if (decision != null &&
           decision.generation == generation &&
           decision.allowed) {
+        _cancelAutoRetry();
         completer.complete(decision);
+        return;
+      }
+      if (_status == CoverageStatus.locationRequired) {
+        _scheduleAutoRetry(generation);
       }
     }
 
     addListener(onStatus);
     onStatus();
     return completer.future.whenComplete(() {
+      _cancelAutoRetry();
       removeListener(onStatus);
       if (identical(_orderResolution, completer)) _orderResolution = null;
     });
@@ -444,6 +431,7 @@ class CoverageController extends ChangeNotifier {
   }
 
   void cancelOrder() {
+    _cancelAutoRetry();
     final resolution = _orderResolution;
     if (resolution != null && !resolution.isCompleted) {
       resolution.completeError(const CoverageOrderCancelled());
@@ -455,6 +443,7 @@ class CoverageController extends ChangeNotifier {
   }
 
   void _cancelOrderWaiters() {
+    _cancelAutoRetry();
     final resolution = _orderResolution;
     if (resolution != null && !resolution.isCompleted) {
       resolution.completeError(const CoverageOrderCancelled());
@@ -470,6 +459,7 @@ class CoverageController extends ChangeNotifier {
   Future<CoverageDecision> _check(
     int generation, {
     required bool prompt,
+    bool fresh = false,
   }) async {
     _set(CoverageStatus.checking);
     CoverageDecision finish(
@@ -498,7 +488,7 @@ class CoverageController extends ChangeNotifier {
       extra: {ApiClient.sessionGenerationKey: generation},
     );
     try {
-      if (_disabledGeneration == generation) {
+      if (!fresh && _disabledGeneration == generation) {
         return finish(CoverageStatus.disabled);
       }
       try {
@@ -539,7 +529,10 @@ class CoverageController extends ChangeNotifier {
         return finish(CoverageStatus.denied);
       }
       final position = await () async {
-        final cached = await _location.lastKnown();
+        Position? cached;
+        try {
+          cached = await _location.lastKnown();
+        } catch (_) {}
         if (cached != null) {
           if (kDebugMode) {
             final age = DateTime.now().toUtc().difference(cached.timestamp.toUtc());
@@ -552,42 +545,37 @@ class CoverageController extends ChangeNotifier {
         try {
           return await _location.current();
         } on TimeoutException {
-          final fallback = await _location.lastKnown();
+          Position? fallback;
+          try {
+            fallback = await _location.lastKnown();
+          } catch (_) {}
           if (fallback != null) return fallback;
           if (kDebugMode) {
             debugPrint(
               '[CoverageLocation] Stream timeout and no valid cached lastKnown position',
             );
           }
-          return null;
+          throw const CoverageBlocked(CoverageStatus.locationRequired);
         } catch (_) {
-          return null;
+          throw const CoverageBlocked(CoverageStatus.locationRequired);
         }
       }();
       guard();
-      if (position == null ||
-          !position.accuracy.isFinite ||
+      if (position == null) {
+        return finish(CoverageStatus.locationRequired);
+      }
+      if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 5000) {
+          position.accuracy > 2000) {
         if (kDebugMode) {
           debugPrint(
-            '[CoverageLocation] Position unavailable or accuracy insufficient, applying default area fallback',
+            '[CoverageLocation] Position accuracy insufficient: ${position.accuracy}m',
           );
         }
-        final fallbackArea = _serviceAreas.isNotEmpty
-            ? _serviceAreas.first
-            : ClientServiceArea.defaultBiala;
-        _selectedArea = fallbackArea;
-        final syntheticLocation = <String, dynamic>{
-          'latitude': fallbackArea.center.latitude,
-          'longitude': fallbackArea.center.longitude,
-          'accuracy': 100.0,
-          'capturedAt': DateTime.now().toUtc().toIso8601String(),
-        };
-        return finish(CoverageStatus.available, syntheticLocation);
+        return finish(CoverageStatus.uncertain);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 15) ||
+      if (age > const Duration(minutes: 5) ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
@@ -595,20 +583,10 @@ class CoverageController extends ChangeNotifier {
           position.longitude.abs() > 180) {
         if (kDebugMode) {
           debugPrint(
-            '[CoverageLocation] Position timestamp/coordinates invalid or stale (age: ${age.inSeconds}s), applying default area fallback',
+            '[CoverageLocation] Position timestamp/coordinates invalid or stale (age: ${age.inSeconds}s)',
           );
         }
-        final fallbackArea = _serviceAreas.isNotEmpty
-            ? _serviceAreas.first
-            : ClientServiceArea.defaultBiala;
-        _selectedArea = fallbackArea;
-        final syntheticLocation = <String, dynamic>{
-          'latitude': fallbackArea.center.latitude,
-          'longitude': fallbackArea.center.longitude,
-          'accuracy': 100.0,
-          'capturedAt': DateTime.now().toUtc().toIso8601String(),
-        };
-        return finish(CoverageStatus.available, syntheticLocation);
+        return finish(CoverageStatus.locationRequired);
       }
       final location = <String, dynamic>{
         'latitude': position.latitude,
@@ -709,6 +687,7 @@ class CoverageController extends ChangeNotifier {
 
   /// Returns false only when required settings could not be opened.
   Future<bool> retry() async {
+    _cancelAutoRetry();
     final generation = _storage.sessionGeneration;
     if (_retrying ||
         _openingSettings ||
@@ -768,6 +747,7 @@ class CoverageController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelAutoRetry();
     _location.cancel();
     _cancelOrderWaiters();
     _storage.sessionInvalidation.removeListener(_location.cancel);
