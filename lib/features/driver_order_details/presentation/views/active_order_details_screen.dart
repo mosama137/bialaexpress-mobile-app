@@ -861,6 +861,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ProductThumbnail(
             imageUrl: item.imgUrl,
@@ -875,8 +876,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               children: [
                 Text(
                   item.itemName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 13,

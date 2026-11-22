@@ -422,35 +422,23 @@ class CaptainShipmentsCard extends StatelessWidget {
                           padding: const EdgeInsetsDirectional.only(start: 16),
                           child: Align(
                             alignment: AlignmentDirectional.centerEnd,
-                            child: Wrap(
-                              alignment: WrapAlignment.end,
-                              spacing: 16,
-                              runSpacing: 12,
-                              children: [
-                                for (final decision in const {
-                                  'PICKED_UP': 'استلام',
-                                  'REJECTED': 'رفض',
-                                }.entries)
-                                  ElevatedButton(
+                            child: shipment.outcome.pickupStatus == 'REJECTED'
+                                ? OutlinedButton(
                                     onPressed: busy
                                         ? null
                                         : () => context
-                                              .read<DriverSessionCubit>()
-                                              .updateShipmentWorkflow(
-                                                order.id,
-                                                ShipmentAction.pickup,
-                                                shipmentId: shipment.id,
-                                                pickupStatus: decision.key,
-                                              ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          decision.key == 'PICKED_UP'
-                                          ? AppColors.primaryDark
-                                          : AppColors.error,
-                                      foregroundColor: AppColors.white,
+                                            .read<DriverSessionCubit>()
+                                            .updateShipmentWorkflow(
+                                              order.id,
+                                              ShipmentAction.pickup,
+                                              shipmentId: shipment.id,
+                                              pickupStatus: 'PICKED_UP',
+                                            ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primaryDark,
                                       minimumSize: const Size(48, 48),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
+                                        horizontal: 10,
                                         vertical: 8,
                                       ),
                                       textStyle: const TextStyle(
@@ -459,13 +447,41 @@ class CaptainShipmentsCard extends StatelessWidget {
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    child: Text(
-                                      decision.value,
+                                    child: const Text(
+                                      'تراجع',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  )
+                                : ElevatedButton(
+                                    onPressed: busy
+                                        ? null
+                                        : () => context
+                                            .read<DriverSessionCubit>()
+                                            .updateShipmentWorkflow(
+                                              order.id,
+                                              ShipmentAction.pickup,
+                                              shipmentId: shipment.id,
+                                              pickupStatus: 'REJECTED',
+                                            ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.error,
+                                      foregroundColor: AppColors.white,
+                                      minimumSize: const Size(48, 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      textStyle: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'رفض',
                                       textAlign: TextAlign.center,
                                     ),
                                   ),
-                              ],
-                            ),
                           ),
                         ),
                       ),
@@ -532,12 +548,13 @@ class CaptainShipmentsCard extends StatelessWidget {
                   ],
                 ),
                 _field('اسم المستلم', shipment.receiverName, inline: true),
-                _field(
-                  'رقم المستلم',
-                  shipment.receiverPhone,
-                  phone: true,
-                  inline: true,
-                ),
+                if (!isPickup)
+                  _field(
+                    'رقم المستلم',
+                    shipment.receiverPhone,
+                    phone: true,
+                    inline: true,
+                  ),
                 _field('العنوان', shipment.receiverAddress, inline: true),
                 _field('الوصف', shipment.notes, inline: true),
                 _field(
@@ -575,7 +592,7 @@ class CaptainShipmentsCard extends StatelessWidget {
                   ? null
                   : () => _finishPickup(context),
               child: const Text(
-                'تم، الخروج للتوصيل',
+                'تأكيد والخروج للتوصيل',
                 textAlign: TextAlign.center,
               ),
             ),

@@ -346,8 +346,7 @@ class CaptainOrderEntity extends Equatable {
       isInProgress &&
       workflow.isV2 &&
       workflow.phase == 'PICKUP' &&
-      hasShipments &&
-      shipments.every((s) => s.outcome.isDecided);
+      hasShipments;
   int get deliveredShipmentCount =>
       shipments.where((s) => s.isCompleted).length;
   List<CaptainShipment> get numberedShipments =>
