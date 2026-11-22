@@ -134,7 +134,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   final _addToListButtonKey = GlobalKey();
   final _addToCartButtonKey = GlobalKey();
 
-  bool get _isOther => widget.category == 'محلات اخرى';
+  bool get _isOther =>
+      widget.category == 'محلات اخرى' &&
+      _selectedStoreName == null &&
+      widget.existingPlaceName == null;
   bool get _isEditingExistingPlace => widget.existingItems != null;
 
   List<String> get _units =>
@@ -143,12 +146,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   @override
   void initState() {
     super.initState();
+    _selectedStoreName = widget.existingPlaceName;
     if (widget.initialEntryMode != null) {
       _entryMode = widget.initialEntryMode!;
     } else if (_isOther) {
       _entryMode = ShopEntryMode.freeOrder;
     }
-    _selectedStoreName = widget.existingPlaceName;
     _productCatalog =
         widget.productCatalogFactory?.call() ?? ProductCatalogCubit.empty();
     final apiCategory = _categoryMeta?.apiCategory;

@@ -124,6 +124,8 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
         return 'ابحث عن محل التسالي...';
       case 'CARE':
         return 'ابحث عن محل العناية الشخصية...';
+      case 'OTHER':
+        return 'ابحث عن اسم المحل...';
       default:
         if (title.contains('سوبرماركت') || title.contains('ماركت')) {
           return 'ابحث عن اسم السوبرماركت / الماركت...';

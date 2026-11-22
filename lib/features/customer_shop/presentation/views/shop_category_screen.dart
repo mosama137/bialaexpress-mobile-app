@@ -77,17 +77,6 @@ class ShopCategoryGrid extends StatelessWidget {
   }
 
   void _openCategory(BuildContext context, String category) {
-    if (category == 'محلات اخرى') {
-      context.push(
-        '/customer/shop/items',
-        extra: ShopItemEntryArgs(
-          category: category,
-          initialEntryMode: ShopEntryMode.freeOrder,
-        ),
-      );
-      return;
-    }
-
     final meta = shopCategoryMetaFor(category);
     final storesCubit = context.read<ShopStoresCubit>();
     if (storesCubit.state.status == ShopStoresStatus.loaded) {

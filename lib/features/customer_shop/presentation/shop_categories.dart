@@ -115,9 +115,9 @@ const List<ShopCategoryMeta> kShopCategories = [
   ),
   (
     title: 'محلات اخرى',
-    apiCategory: null,
-    storePickerLabel: null,
-    subtitle: 'اكتب اسم المكان بنفسك',
+    apiCategory: 'OTHER',
+    storePickerLabel: 'اختر المحل',
+    subtitle: 'اكتب اسم المكان بنفسك أو اختر من المحلات',
     itemLabel: 'اسم المنتج',
     itemHint: 'أدخل اسم المنتج',
     imageAsset: 'assets/images/other.webp',
