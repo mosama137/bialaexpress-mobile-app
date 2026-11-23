@@ -37,7 +37,7 @@ class AuthCubit extends Cubit<AuthState> {
   bool get needsOtpResend => _needsOtpResend;
   bool get isBusy =>
       state is AuthLoading || state is OtpSending || state is OtpVerifying;
-  // Global resend cooldown (V1): a single 15-minute deadline shared across all
+  // Global resend cooldown (V1): a single 30-minute deadline shared across all
   // phone numbers in this login session, matching the server's per-number
   // COOLDOWN. Entering a different number must not bypass the wait.
   DateTime? _globalRetryAt;
@@ -57,7 +57,7 @@ class AuthCubit extends Cubit<AuthState> {
     _otpRetryAt = null;
     _needsOtpResend = false;
     // Intentionally keep _globalRetryAt: going back and entering a different
-    // number must still respect the 15-minute cooldown.
+    // number must still respect the 30-minute cooldown.
     emit(const AuthInitial());
   }
 
@@ -163,7 +163,7 @@ class AuthCubit extends Cubit<AuthState> {
       emit(const OtpSent());
       return;
     }
-    _otpRetryAt = now.add(const Duration(minutes: 15));
+    _otpRetryAt = now.add(const Duration(minutes: 30));
     _globalRetryAt = _otpRetryAt;
     emit(const OtpSending());
     try {

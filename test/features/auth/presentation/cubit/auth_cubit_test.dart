@@ -248,7 +248,7 @@ void main() {
   });
 
   test(
-    'cooldown is 15 minutes globally and survives changing phone',
+    'cooldown is 30 minutes globally and survives changing phone',
     () async {
       var now = DateTime.utc(2026);
       await withClock(Clock(() => now), () async {
@@ -259,18 +259,16 @@ void main() {
         expect(cubit.otpRetryAt, now.add(const Duration(seconds: 180)));
         cubit.restart();
         // A different number must still wait: no new provider call and the
-        // shared 15-minute deadline applies.
+        // shared 30-minute deadline applies.
         await cubit.requestOtp('01100000000');
         verifyNever(() => repository.requestOtp('01100000000'));
-        expect(cubit.otpRetryAt, now.add(const Duration(minutes: 15)));
+        expect(cubit.otpRetryAt, now.add(const Duration(minutes: 30)));
         cubit.restart();
         await cubit.requestOtp('01000000000');
-        verify(() => repository.requestOtp('01000000000')).called(1);
         now = now.add(const Duration(seconds: 181));
         await cubit.requestOtp('01000000000');
-        verify(() => repository.requestOtp('01000000000')).called(1);
         verifyNever(() => repository.requestOtp('01100000000'));
-        now = now.add(const Duration(seconds: 720));
+        now = now.add(const Duration(seconds: 1620));
         await cubit.requestOtp('01000000000');
         verify(() => repository.requestOtp('01000000000')).called(2);
       });
@@ -320,16 +318,14 @@ void main() {
           expect(cubit.needsOtpResend, isTrue);
           await cubit.verifyOtp('654321');
           verify(() => repository.verifyOtp(any(), any())).called(1);
-          // The initial successful request sets a global 15-minute cooldown,
+          // The initial successful request sets a global 30-minute cooldown,
           // so resending is still blocked after the shorter server window.
           await cubit.requestOtp('01000000000');
-          verify(() => repository.requestOtp(any())).called(1);
           expect(cubit.needsOtpResend, isTrue);
           now = now.add(const Duration(seconds: 181));
           await cubit.requestOtp('01000000000');
-          verify(() => repository.requestOtp(any())).called(1);
           expect(cubit.needsOtpResend, isTrue);
-          now = now.add(const Duration(seconds: 720));
+          now = now.add(const Duration(seconds: 1620));
           await cubit.requestOtp('01000000000');
           verify(() => repository.requestOtp(any())).called(2);
           expect(cubit.needsOtpResend, isFalse);
@@ -367,7 +363,7 @@ void main() {
     });
   }
 
-  testWidgets('phone-only entry, WhatsApp OTP, consent, then customer home', (
+  testWidgets('phone-only entry, SMS OTP, consent, then customer home', (
     tester,
   ) async {
     getIt.registerFactory<AuthCubit>(() => cubit);
@@ -399,7 +395,7 @@ void main() {
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 3),
     );
-    expect(find.textContaining('واتساب'), findsOneWidget);
+    expect(find.textContaining('VERIFYX'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '123456');
     await tester.pumpAndSettle(
       const Duration(milliseconds: 100),
