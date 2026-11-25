@@ -917,10 +917,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                                 textInputAction: TextInputAction.next,
                                 onSubmitted: (_) =>
                                     _senderAddressFocusNode.requestFocus(),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(11),
-                                ],
+                                inputFormatters: AppRegex.phoneFormatters(),
                                 onChanged: (_) {
                                   if (_senderPhoneError) {
                                     setState(() => _senderPhoneError = false);
@@ -1018,10 +1015,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                                             ? _descriptionFocusNode
                                             : _addressFocusNode)
                                         .requestFocus(),
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(11),
-                                ],
+                                inputFormatters: AppRegex.phoneFormatters(),
                                 onChanged: (_) {
                                   if (_phoneError) {
                                     setState(() => _phoneError = false);

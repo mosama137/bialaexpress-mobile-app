@@ -758,10 +758,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
             _senderPhone,
             limit: 11,
             phone: true,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(11),
-            ],
+            inputFormatters: AppRegex.phoneFormatters(),
           ),
           _field('عنوان الاستلام', _senderAddress, limit: 255, lines: 2),
         ],

@@ -242,10 +242,7 @@ class _ShippingReceiverSheetState extends State<_ShippingReceiverSheet> {
                   onFieldSubmitted: widget.requireAddress
                       ? null
                       : (_) => _save(),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11),
-                  ],
+                  inputFormatters: AppRegex.phoneFormatters(),
                   validator: _validatePhone,
                   style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
                   decoration: _decoration('01xxxxxxxxx'),

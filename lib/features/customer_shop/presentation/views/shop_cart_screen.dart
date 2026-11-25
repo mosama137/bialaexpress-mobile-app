@@ -1195,10 +1195,7 @@ class _RecipientSheetState extends State<_RecipientSheet> {
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.right,
                   textInputAction: TextInputAction.next,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(11),
-                  ],
+                  inputFormatters: AppRegex.phoneFormatters(),
                   validator: _validatePhone,
                   style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
                   decoration: _decoration('01xxxxxxxxx'),

@@ -35,12 +35,66 @@ class AppRegex {
   ];
 
   static List<TextInputFormatter> phoneFormatters() => [
-    digitsOnly,
-    LengthLimitingTextInputFormatter(11),
+    const EgyptianPhoneInputFormatter(),
   ];
 
   static List<TextInputFormatter> freeTextFormatters({int maxLength = 300}) => [
     denyEmoji,
     LengthLimitingTextInputFormatter(maxLength),
   ];
+}
+
+/// Normalizes Egyptian mobile phone numbers on typing and pasting:
+/// - Converts Arabic-Indic numerals (٠-٩) to ASCII digits.
+/// - Strips non-digit characters (spaces, dashes, '+', parentheses).
+/// - Normalizes international Egyptian prefixes without truncating ending digits:
+///   - "+201..." / "00201..." / "201..." -> "01..."
+///   - "1[0125]xxxxxxxx" (10 digits copied without leading zero) -> "01..."
+/// - Limits the output to 11 digits maximum.
+class EgyptianPhoneInputFormatter extends TextInputFormatter {
+  const EgyptianPhoneInputFormatter();
+
+  static const _arabicIndicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+  static String normalize(String input) {
+    var output = input;
+    for (var i = 0; i < _arabicIndicDigits.length; i++) {
+      output = output.replaceAll(_arabicIndicDigits[i], '$i');
+    }
+    var digits = output.replaceAll(RegExp(r'\D'), '');
+
+    if (digits.startsWith('00201')) {
+      digits = '0${digits.substring(4)}';
+    } else if (digits.startsWith('201')) {
+      digits = '0${digits.substring(2)}';
+    } else if (digits.length == 10 && RegExp(r'^1[0125]').hasMatch(digits)) {
+      digits = '0$digits';
+    }
+
+    if (digits.length > 11) {
+      digits = digits.substring(0, 11);
+    }
+    return digits;
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.isEmpty) {
+      return newValue;
+    }
+
+    final normalized = normalize(newValue.text);
+
+    if (normalized != newValue.text) {
+      return TextEditingValue(
+        text: normalized,
+        selection: TextSelection.collapsed(offset: normalized.length),
+      );
+    }
+
+    return newValue;
+  }
 }
