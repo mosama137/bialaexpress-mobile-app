@@ -23,8 +23,9 @@ class AdsCubit extends Cubit<List<Ad>> {
     if (baseline.isEmpty) {
       final persistedAds = await _loadPersistedAds();
       if (persistedAds != null && persistedAds.isNotEmpty) {
-        baseline = persistedAds;
-        emit(persistedAds);
+        final shuffled = List<Ad>.from(persistedAds)..shuffle();
+        baseline = shuffled;
+        emit(shuffled);
       }
     }
 
@@ -33,7 +34,7 @@ class AdsCubit extends Cubit<List<Ad>> {
       case Success(data: final ads):
         await _syncCache(previous: baseline, next: ads);
         await _persistAds(ads);
-        emit(ads);
+        emit(List<Ad>.from(ads)..shuffle());
       case Failure():
         if (baseline.isEmpty) {
           emit(const []); // carousel already hides when empty — matches existing UX

@@ -54,7 +54,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
       switch (result) {
         case Success(data: final offers):
           setState(() {
-            _offers = offers;
+            _offers = List<CatalogProduct>.from(offers)..shuffle();
             _isLoading = false;
           });
           _updateTimer();

@@ -135,9 +135,10 @@ class _HomeScreenState extends State<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const OrderPressureBanner(
+                    margin: EdgeInsets.only(top: 8, bottom: 4),
+                  ),
                   const CustomerLandingHeader(),
-                  const OrderPressureBanner(margin: EdgeInsets.only(top: 8)),
-                  const SizedBox(height: 8),
                   HomeOffersSection(key: _offersKey),
                   const SizedBox(height: 20),
                   const Text(

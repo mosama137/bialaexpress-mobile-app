@@ -21,7 +21,6 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
-import '../../../../core/widgets/coverage_banner.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/order_pressure_banner.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
@@ -473,9 +472,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                   content: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const CoverageBanner(),
                       const OrderPressureBanner(margin: EdgeInsets.only(bottom: 8)),
-                      const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
