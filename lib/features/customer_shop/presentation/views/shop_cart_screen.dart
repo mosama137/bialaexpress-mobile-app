@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/coverage_controller.dart';
+import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -22,6 +23,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/coverage_banner.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../../core/widgets/order_pressure_banner.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
@@ -78,6 +80,9 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     _sessionGeneration = _storageService.sessionGeneration;
     _notesController.text = _storageService.getCartNotes() ?? '';
     unawaited(getIt<UserProfileService>().refresh());
+    if (getIt.isRegistered<OrderPressureController>()) {
+      getIt<OrderPressureController>().refresh();
+    }
     _notesController.addListener(_onNotesChanged);
   }
 
@@ -469,6 +474,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const CoverageBanner(),
+                      const OrderPressureBanner(margin: EdgeInsets.only(bottom: 8)),
                       const SizedBox(height: 8),
                       Container(
                         padding: const EdgeInsets.all(10),

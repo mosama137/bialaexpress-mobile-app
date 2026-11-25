@@ -137,6 +137,7 @@ import '../services/app_tour_service.dart' as _i821;
 import '../services/coverage_controller.dart' as _i806;
 import '../services/fcm_service.dart' as _i928;
 import '../services/notification_store.dart' as _i984;
+import '../services/order_pressure_controller.dart' as _i1007;
 import '../services/storage_service.dart' as _i306;
 import '../services/user_profile_service.dart' as _i442;
 import '../storage/token_storage.dart' as _i973;
@@ -197,6 +198,12 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i557.ApiClient>(),
         gh<_i984.NotificationStore>(),
         gh<_i95.OrdersHistoryStore>(),
+        gh<_i306.StorageService>(),
+      ),
+    );
+    gh.lazySingleton<_i1007.OrderPressureController>(
+      () => _i1007.OrderPressureController(
+        gh<_i557.ApiClient>(),
         gh<_i306.StorageService>(),
       ),
     );

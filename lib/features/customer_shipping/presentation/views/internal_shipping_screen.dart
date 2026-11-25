@@ -11,6 +11,7 @@ import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/models/shipment_workflow.dart';
 import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/services/coverage_controller.dart';
+import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -23,6 +24,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/internal_shipment_card.dart';
+import '../../../../core/widgets/order_pressure_banner.dart';
 import '../../../customer_history/data/datasources/order_remote_datasource.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
@@ -198,6 +200,9 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       _senderPhone.text = phone;
       _senderAddress.text = address;
       _senderAddress.addListener(() => _addressEdited = true);
+    }
+    if (getIt.isRegistered<OrderPressureController>()) {
+      getIt<OrderPressureController>().refresh();
     }
     getIt<UserProfileService>().refresh().then((updated) {
       if (!updated || !_current || _addressEdited) return;
@@ -705,6 +710,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                       content: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          const OrderPressureBanner(margin: EdgeInsets.only(bottom: 8)),
                           ShippingStepProgress(
                             current: _step + 1 + widget.progressOffset,
                             total: 4,

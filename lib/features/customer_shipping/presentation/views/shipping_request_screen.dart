@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/coverage_controller.dart';
+import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -17,6 +18,7 @@ import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../../core/widgets/order_pressure_banner.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/domain/entities/client_pricing.dart'
     show ShippingRoute;
@@ -180,6 +182,9 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
       _senderPhoneController.text = phone;
       _senderAddressController.text = address;
       _senderAddressController.addListener(() => _senderAddressEdited = true);
+    }
+    if (getIt.isRegistered<OrderPressureController>()) {
+      getIt<OrderPressureController>().refresh();
     }
     final generation = _storageService.sessionGeneration;
     getIt<UserProfileService>().refresh().then((updated) {
@@ -837,6 +842,7 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                   content: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const OrderPressureBanner(margin: EdgeInsets.only(bottom: 8)),
                       ShippingStepProgress(
                         current: _step + 1 + widget.progressOffset,
                         total: 4,
