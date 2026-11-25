@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/notification_store.dart';
+import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_controller.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
@@ -77,6 +78,7 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
     // cards can tell "pick a store" apart from "reopen the old place" before
     // the first tap. Also a lazy singleton; no-op after the first call.
     getIt<ShopStoresCubit>().load();
+    getIt<OrderPressureController>().refresh();
     // Subscribe to the shell route too: nested tab routes can remain current
     // while a root-navigator page is covering the whole customer shell.
     final route = ModalRoute.of(context);

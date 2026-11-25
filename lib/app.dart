@@ -6,6 +6,7 @@ import 'core/network/api_client.dart';
 import 'core/services/app_rating_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/coverage_controller.dart';
+import 'core/services/order_pressure_controller.dart';
 import 'core/services/user_profile_service.dart';
 import 'core/services/fcm_service.dart';
 import 'core/theme/app_theme.dart';
@@ -61,6 +62,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       final storage = getIt<StorageService>();
       if (!storage.isLoggingOut && storage.getUserRole() == 'driver') {
         getIt<DriverSessionCubit>().refreshNow();
+      } else if (!storage.isLoggingOut && storage.getUserRole() == 'customer') {
+        getIt<OrderPressureController>().refresh(force: true);
       }
     }
   }

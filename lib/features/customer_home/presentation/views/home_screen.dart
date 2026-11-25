@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/widgets/order_pressure_banner.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
@@ -123,6 +125,8 @@ class _HomeScreenState extends State<HomeScreen>
               context.read<HomeCubit>().loadRecentActivities(),
               context.read<AdsCubit>().reload(),
               _offersKey.currentState?.reload() ?? Future.value(),
+              if (getIt.isRegistered<OrderPressureController>())
+                getIt<OrderPressureController>().refresh(force: true),
             ]);
           },
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -132,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const CustomerLandingHeader(),
+                  const OrderPressureBanner(margin: EdgeInsets.only(top: 8)),
                   const SizedBox(height: 8),
                   HomeOffersSection(key: _offersKey),
                   const SizedBox(height: 20),
