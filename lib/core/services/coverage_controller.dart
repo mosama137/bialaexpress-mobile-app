@@ -268,7 +268,7 @@ class CoverageController extends ChangeNotifier {
     // starts location work.
     if (_settingsPending) {
       _settingsPending = false;
-      unawaited(check());
+      unawaited(check(fresh: true));
     }
   }
 
@@ -363,6 +363,7 @@ class CoverageController extends ChangeNotifier {
         decision = await _awaitSettingsResolution(decision.generation);
       }
       ensureCurrent(decision);
+      await _awaitOrderConfirmation(decision.generation);
       _lastOrderSucceeded = true;
       return decision;
     } finally {
@@ -542,6 +543,8 @@ class CoverageController extends ChangeNotifier {
         unawaited(_storage.saveDailyCoverageSuccess(
           location: status == CoverageStatus.available ? location : null,
         ));
+      } else if (status == CoverageStatus.outside) {
+        unawaited(_storage.clearDailyCoverage());
       }
       _set(status);
       return decision;

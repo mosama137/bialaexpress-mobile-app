@@ -583,7 +583,7 @@ class _CoverageCheckScreenState extends State<CoverageCheckScreen> {
                               child: Text(
                                 allowed
                                     ? (ordering
-                                          ? 'تأكيد وإرسال الطلب'
+                                          ? 'تم'
                                           : 'ابدأ التصفح والطلب')
                                     : dismissOnly
                                     ? (ordering

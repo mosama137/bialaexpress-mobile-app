@@ -148,6 +148,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
     _lastStatus = status;
     if (!_eligible) _minimumCheckTimer?.cancel();
     if (!controller.isCustomer ||
+        controller.promptingLocationUpdate ||
         status == CoverageStatus.idle ||
         (status == CoverageStatus.disabled && !controller.orderFlowActive) ||
         (status == CoverageStatus.available && orderSuccess && !controller.orderFlowActive) ||
@@ -210,7 +211,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                 ],
               ),
               content: const Text(
-                'تم التحقق من موقعك اليوم. هل تريد تحديث موقعك قبل إتمام الطلب؟',
+                'هل تريد تحديث موقعك قبل إتمام الطلب؟',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 14,
@@ -220,35 +221,46 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
               ),
               actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               actions: [
-                OutlinedButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    side: const BorderSide(color: AppColors.primary),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primaryDark,
+                          side: const BorderSide(color: AppColors.primary),
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text('نعم'),
+                      ),
                     ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w700,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.primaryDeep,
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        child: const Text('لا، كمل الطلب'),
+                      ),
                     ),
-                  ),
-                  child: const Text('نعم، تحديث الموقع'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.primaryDeep,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: const Text('لا، أكمل الطلب'),
+                  ],
                 ),
               ],
             ),
@@ -294,9 +306,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   }
 
   void _continue() {
-    final controller = widget.controller;
-    if (controller.orderFlowActive && !controller.confirmingOrder) return;
-    controller.confirmOrderSubmission();
+    widget.controller.confirmOrderSubmission();
     _dismiss();
   }
 
