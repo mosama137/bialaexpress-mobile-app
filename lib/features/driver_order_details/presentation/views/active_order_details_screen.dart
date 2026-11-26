@@ -1150,8 +1150,9 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
     final buffer = StringBuffer();
     buffer.writeln('ع السريع بيلا ${order.formattedOrderId}');
+    buffer.writeln('------------------------');
     for (final item in shop.items) {
-      buffer.writeln('• ${item.itemName} (${_formatQuantity(item.quantity)} ${item.unit})');
+      buffer.writeln('• ${_formatQuantity(item.quantity)}x ${item.itemName}');
     }
     final text = buffer.toString().trim();
     final url = Uri.parse('https://wa.me/$international?text=${Uri.encodeComponent(text)}');
