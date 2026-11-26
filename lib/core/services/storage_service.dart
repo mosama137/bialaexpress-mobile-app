@@ -37,6 +37,9 @@ class StorageService extends ChangeNotifier {
   static const int _shippingRecipientsLimit = 8;
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
+  static const String _dailyCoverageDateKey = 'daily_coverage_check_date';
+  static const String _dailyCoverageLocationKey =
+      'daily_coverage_check_location';
   static final _deviceIdPattern = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
   );
@@ -240,6 +243,52 @@ class StorageService extends ChangeNotifier {
   String? getCustomerServicePhone() =>
       _prefs.getString(_customerServicePhoneKey);
 
+  static String _todayDateString([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    return '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+  }
+
+  /// Whether the customer has already completed a successful coverage check today.
+  bool hasCompletedDailyCoverageToday([DateTime? now]) {
+    return _prefs.getString(_dailyCoverageDateKey) == _todayDateString(now);
+  }
+
+  /// Returns today's verified location map if the daily check succeeded today.
+  Map<String, dynamic>? getDailyCoverageLocation([DateTime? now]) {
+    if (!hasCompletedDailyCoverageToday(now)) return null;
+    final raw = _prefs.getString(_dailyCoverageLocationKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Persists today's successful coverage verification and optional coordinates.
+  Future<void> saveDailyCoverageSuccess({
+    Map<String, dynamic>? location,
+    DateTime? now,
+  }) async {
+    await _prefs.setString(_dailyCoverageDateKey, _todayDateString(now));
+    if (location != null) {
+      await _prefs.setString(_dailyCoverageLocationKey, jsonEncode(location));
+    } else {
+      await _prefs.remove(_dailyCoverageLocationKey);
+    }
+  }
+
+  /// Clears stored daily coverage verification (e.g. on logout).
+  Future<void> clearDailyCoverage() async {
+    await Future.wait([
+      _prefs.remove(_dailyCoverageDateKey),
+      _prefs.remove(_dailyCoverageLocationKey),
+    ]);
+  }
+
   /// Stable opaque install ID for the server-side OTP resend cooldown. It is
   /// generated once, survives app restarts, and is intentionally preserved by
   /// [clearSession] and logout — rotating it (reinstall/clear-data) starts a
@@ -284,6 +333,8 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),
       _prefs.remove(_phoneNumberKey),
+      _prefs.remove(_dailyCoverageDateKey),
+      _prefs.remove(_dailyCoverageLocationKey),
     ]);
     notifyListeners();
     return results.every((removed) => removed);

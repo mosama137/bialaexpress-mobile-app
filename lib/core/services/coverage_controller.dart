@@ -194,10 +194,16 @@ class CoverageController extends ChangeNotifier {
   CoverageDecision? _lastDecision;
   Completer<CoverageDecision>? _orderResolution;
   Completer<void>? _orderConfirmation;
+  Completer<bool>? _locationUpdatePrompt;
   bool _orderActive = false;
   bool get orderFlowActive => _orderActive;
   bool get confirmingOrder =>
       _orderConfirmation != null && !_orderConfirmation!.isCompleted;
+  bool get promptingLocationUpdate =>
+      _locationUpdatePrompt != null && !_locationUpdatePrompt!.isCompleted;
+  bool get hasDailyCoverageToday => _storage.hasCompletedDailyCoverageToday();
+  Map<String, dynamic>? get currentLocation =>
+      _lastDecision?.location ?? _storage.getDailyCoverageLocation();
   bool _lastOrderSucceeded = false;
   bool get lastOrderSucceeded => _lastOrderSucceeded;
   bool consumeOrderSuccess() {
@@ -308,9 +314,17 @@ class CoverageController extends ChangeNotifier {
     }
   }
 
-  /// Runs the fresh order check and keeps the submission pending until the
-  /// user confirms sending it. Settings-driven failures stay pending so the
-  /// same order can continue after the user enables location/permission.
+  /// Triggers the once-per-day startup coverage & location check if not yet
+  /// completed today.
+  Future<CoverageDecision?> checkDailyIfNeeded() async {
+    if (!isCustomer || !_foreground || !_checksEnabled) return null;
+    if (hasDailyCoverageToday) return null;
+    return check(fresh: true, prompt: true);
+  }
+
+  /// Runs the fresh order check or, when today's daily check already succeeded,
+  /// asks whether the user wants to update their location before completing
+  /// the order.
   Future<CoverageDecision> checkForOrder() async {
     final generation = _storage.sessionGeneration;
     if (!_current(generation)) {
@@ -322,6 +336,25 @@ class CoverageController extends ChangeNotifier {
     _orderActive = true;
     if (!_disposed) notifyListeners();
     try {
+      if (hasDailyCoverageToday) {
+        final shouldUpdate = await _awaitLocationUpdatePrompt(generation);
+        if (!_current(generation)) {
+          throw const CoverageBlocked(CoverageStatus.sessionEnded);
+        }
+        if (!shouldUpdate) {
+          final savedLocation = _storage.getDailyCoverageLocation();
+          final decision = CoverageDecision(
+            savedLocation != null
+                ? CoverageStatus.available
+                : CoverageStatus.disabled,
+            generation,
+            savedLocation,
+          );
+          _lastDecision = decision;
+          _lastOrderSucceeded = true;
+          return decision;
+        }
+      }
       var decision = await check(fresh: true, prompt: true);
       if (!_current(decision.generation)) {
         throw const CoverageBlocked(CoverageStatus.sessionEnded);
@@ -423,6 +456,30 @@ class CoverageController extends ChangeNotifier {
     });
   }
 
+  Future<bool> _awaitLocationUpdatePrompt(int generation) {
+    if (!_current(generation)) {
+      throw const CoverageBlocked(CoverageStatus.sessionEnded);
+    }
+    final completer = Completer<bool>();
+    _locationUpdatePrompt = completer;
+    if (!_disposed) notifyListeners();
+    return completer.future.whenComplete(() {
+      if (identical(_locationUpdatePrompt, completer)) {
+        _locationUpdatePrompt = null;
+      }
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  /// Resolves the "update location?" order dialog: true = re-check location,
+  /// false = keep today's verified location and complete order.
+  bool resolveLocationUpdatePrompt(bool updateLocation) {
+    final completer = _locationUpdatePrompt;
+    if (completer == null || completer.isCompleted) return false;
+    completer.complete(updateLocation);
+    return true;
+  }
+
   bool confirmOrderSubmission() {
     final completer = _orderConfirmation;
     if (completer == null || completer.isCompleted) return false;
@@ -432,6 +489,10 @@ class CoverageController extends ChangeNotifier {
 
   void cancelOrder() {
     _cancelAutoRetry();
+    final prompt = _locationUpdatePrompt;
+    if (prompt != null && !prompt.isCompleted) {
+      prompt.completeError(const CoverageOrderCancelled());
+    }
     final resolution = _orderResolution;
     if (resolution != null && !resolution.isCompleted) {
       resolution.completeError(const CoverageOrderCancelled());
@@ -444,6 +505,11 @@ class CoverageController extends ChangeNotifier {
 
   void _cancelOrderWaiters() {
     _cancelAutoRetry();
+    final prompt = _locationUpdatePrompt;
+    if (prompt != null && !prompt.isCompleted) {
+      prompt.completeError(const CoverageOrderCancelled());
+    }
+    _locationUpdatePrompt = null;
     final resolution = _orderResolution;
     if (resolution != null && !resolution.isCompleted) {
       resolution.completeError(const CoverageOrderCancelled());
@@ -471,6 +537,12 @@ class CoverageController extends ChangeNotifier {
       }
       final decision = CoverageDecision(status, generation, location);
       _lastDecision = decision;
+      if (status == CoverageStatus.available ||
+          status == CoverageStatus.disabled) {
+        unawaited(_storage.saveDailyCoverageSuccess(
+          location: status == CoverageStatus.available ? location : null,
+        ));
+      }
       _set(status);
       return decision;
     }

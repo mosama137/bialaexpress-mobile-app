@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../network/maintenance_notifier.dart';
 import '../network/update_required_notifier.dart';
 import '../services/coverage_controller.dart';
+import '../theme/app_colors.dart';
 import '../tour/app_tour_controller.dart';
 import 'app_snackbar.dart';
 import 'coverage_check_screen.dart';
@@ -58,6 +59,8 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
   bool _requested = false;
   bool _scheduled = false;
   bool _routerCanPop = false;
+  bool _updateDialogOpen = false;
+  bool _dailyTriggered = false;
 
   bool get _eligible {
     final path = widget.router.routerDelegate.currentConfiguration.uri.path;
@@ -91,18 +94,38 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
           lifecycle != AppLifecycleState.hidden &&
           lifecycle != AppLifecycleState.detached,
     );
+    _maybeTriggerDailyCheck();
     _coverageChanged();
+  }
+
+  void _maybeTriggerDailyCheck() {
+    if (_dailyTriggered || !_eligible) return;
+    if (!widget.controller.hasDailyCoverageToday &&
+        widget.controller.status == CoverageStatus.idle) {
+      _dailyTriggered = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_eligible) return;
+        unawaited(widget.controller.checkDailyIfNeeded());
+      });
+    }
   }
 
   void _routeChanged() {
     if (!_eligible) _minimumCheckTimer?.cancel();
     widget.controller.setChecksEnabled(_eligible);
+    _maybeTriggerDailyCheck();
     _scheduleRefresh();
   }
 
   void _coverageChanged() {
     final controller = widget.controller;
+    if (!controller.isCustomer) _dailyTriggered = false;
     if (!_eligible) controller.setChecksEnabled(false);
+    if (_eligible &&
+        controller.promptingLocationUpdate &&
+        !_updateDialogOpen) {
+      _showLocationUpdateDialog();
+    }
     final status = controller.status;
     if (status == CoverageStatus.checking) _dismissedStatus = null;
     if (status == _dismissedStatus) {
@@ -135,6 +158,112 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
       _requested = true;
     }
     _scheduleRefresh();
+  }
+
+  void _showLocationUpdateDialog() {
+    _updateDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _updateDialogOpen = false;
+        return;
+      }
+      final navContext =
+          widget.router.routerDelegate.navigatorKey.currentContext ?? context;
+      bool? shouldUpdate;
+      try {
+        shouldUpdate = await showDialog<bool>(
+          context: navContext,
+          barrierDismissible: true,
+          builder: (dialogContext) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              backgroundColor: AppColors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryFaintTint,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.edit_location_alt_rounded,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'تحديث موقعك؟',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: const Text(
+                'تم التحقق من موقعك اليوم. هل تريد تحديث موقعك قبل إتمام الطلب؟',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 14,
+                  height: 1.6,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              actions: [
+                OutlinedButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryDark,
+                    side: const BorderSide(color: AppColors.primary),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('نعم، تحديث الموقع'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.primaryDeep,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('لا، أكمل الطلب'),
+                ),
+              ],
+            ),
+          ),
+        );
+      } finally {
+        _updateDialogOpen = false;
+      }
+      if (!mounted) return;
+      if (shouldUpdate == null) {
+        widget.controller.cancelOrder();
+      } else {
+        widget.controller.resolveLocationUpdatePrompt(shouldUpdate);
+      }
+    });
   }
 
   void _scheduleRefresh() {
@@ -225,21 +354,27 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
           Positioned.fill(
             child: ScaffoldMessenger(
               child: Builder(
-                builder: (screenContext) => CoverageCheckScreen(
-                  status: _presentedStatus,
-                  ordering: widget.controller.orderFlowActive,
-                  onContinue: _continue,
-                  onRetry: () async {
-                    final handled = await widget.controller.retry();
-                    if (!handled && screenContext.mounted && _eligible) {
-                      AppSnackbar.error(
-                        screenContext,
-                        'تعذر فتح الإعدادات. افتح إعدادات الموقع للتطبيق يدوياً ثم أعد التحقق.',
-                      );
-                    }
-                  },
-                  onLeave: _cancelAndDismiss,
-                ),
+                builder: (screenContext) {
+                  final loc = widget.controller.currentLocation;
+                  return CoverageCheckScreen(
+                    status: _presentedStatus,
+                    ordering: widget.controller.orderFlowActive,
+                    latitude: (loc?['latitude'] as num?)?.toDouble(),
+                    longitude: (loc?['longitude'] as num?)?.toDouble(),
+                    accuracy: (loc?['accuracy'] as num?)?.toDouble(),
+                    onContinue: _continue,
+                    onRetry: () async {
+                      final handled = await widget.controller.retry();
+                      if (!handled && screenContext.mounted && _eligible) {
+                        AppSnackbar.error(
+                          screenContext,
+                          'تعذر فتح الإعدادات. افتح إعدادات الموقع للتطبيق يدوياً ثم أعد التحقق.',
+                        );
+                      }
+                    },
+                    onLeave: _cancelAndDismiss,
+                  );
+                },
               ),
             ),
           ),
