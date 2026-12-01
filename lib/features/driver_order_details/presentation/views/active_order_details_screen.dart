@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_content.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../../driver_home/data/collected_shops_store.dart';
@@ -914,6 +915,20 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               ],
             ),
           ),
+          if (hasImage)
+            IconButton(
+              tooltip: 'مشاركة الصورة',
+              icon: const Icon(
+                Icons.share_outlined,
+                color: AppColors.primaryDark,
+                size: 20,
+              ),
+              onPressed: () => shareNetworkImageFile(
+                context,
+                item.imgUrl!,
+                title: item.itemName,
+              ),
+            ),
         ],
       ),
     );

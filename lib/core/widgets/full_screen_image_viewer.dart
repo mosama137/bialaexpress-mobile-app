@@ -1,7 +1,29 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../theme/app_colors.dart';
+import 'app_snackbar.dart';
+
+Future<void> shareNetworkImageFile(
+  BuildContext context,
+  String imageUrl, {
+  String? title,
+}) async {
+  try {
+    final file = await DefaultCacheManager().getSingleFile(imageUrl);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'image/webp')],
+        text: title,
+      ),
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    AppSnackbar.error(context, 'تعذر تحميل الصورة للمشاركة، حاول مرة أخرى');
+  }
+}
 
 Future<void> showFullScreenImage(
   BuildContext context,
@@ -37,6 +59,7 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
   final _transformationController = TransformationController();
   Offset? _doubleTapDetailsPosition;
   int _retryVersion = 0;
+  bool _isSharing = false;
 
   @override
   void dispose() {
@@ -71,6 +94,18 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
     setState(() => _retryVersion++);
   }
 
+  Future<void> _shareImage() async {
+    if (_isSharing) return;
+    setState(() => _isSharing = true);
+    await shareNetworkImageFile(
+      context,
+      widget.imageUrl,
+      title: widget.title,
+    );
+    if (!mounted) return;
+    setState(() => _isSharing = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -98,6 +133,23 @@ class _FullScreenImageViewerState extends State<FullScreenImageViewer> {
             icon: const Icon(Icons.close_rounded),
             onPressed: () => Navigator.of(context).pop(),
           ),
+          actions: [
+            if (_isSharing)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'مشاركة الصورة',
+                icon: const Icon(Icons.share_rounded),
+                onPressed: _shareImage,
+              ),
+          ],
         ),
         body: SafeArea(
           child: Center(
