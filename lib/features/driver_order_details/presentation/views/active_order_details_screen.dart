@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
@@ -23,6 +23,7 @@ import '../../../driver_home/presentation/cubit/driver_session_state.dart';
 import '../widgets/captain_shipments_card.dart';
 
 CaptainStoreLookup? _captainStoreLookupOverride;
+const _whatsappShareChannel = MethodChannel('com.express.biala/whatsapp_share');
 
 CaptainStoreLookup _captainStoreLookup() {
   return _captainStoreLookupOverride ?? const CaptainStoreLookupImpl();
@@ -1187,20 +1188,22 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     if (prescriptionUrl != null) {
       try {
         final file = await DefaultCacheManager().getSingleFile(prescriptionUrl);
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path, mimeType: 'image/webp')],
-            text: text,
-          ),
-        );
+        await _whatsappShareChannel.invokeMethod<void>('sharePrescription', {
+          'phoneNumber': international,
+          'imagePath': file.path,
+          'text': text,
+        });
         return;
       } catch (_) {
-        // Fallback to WhatsApp text + link if downloading the image fails.
+        // Fall back to the store chat with the prescription link if direct
+        // WhatsApp image sharing is unavailable on this platform/device.
       }
     }
 
     final fallbackText = prescriptionUrl != null ? '$text\n$prescriptionUrl' : text;
-    final url = Uri.parse('https://wa.me/$international?text=${Uri.encodeComponent(fallbackText)}');
+    final url = Uri.parse(
+      'https://wa.me/$international?text=${Uri.encodeComponent(fallbackText)}',
+    );
     await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
