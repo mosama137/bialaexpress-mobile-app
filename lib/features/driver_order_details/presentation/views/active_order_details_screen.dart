@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
@@ -10,7 +12,6 @@ import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_content.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
-import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../customer_products/presentation/widgets/product_thumbnail.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../../driver_home/data/collected_shops_store.dart';
@@ -915,20 +916,6 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
               ],
             ),
           ),
-          if (hasImage)
-            IconButton(
-              tooltip: 'مشاركة الصورة',
-              icon: const Icon(
-                Icons.share_outlined,
-                color: AppColors.primaryDark,
-                size: 20,
-              ),
-              onPressed: () => shareNetworkImageFile(
-                context,
-                item.imgUrl!,
-                title: item.itemName,
-              ),
-            ),
         ],
       ),
     );
@@ -1184,11 +1171,36 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
     final buffer = StringBuffer();
     buffer.writeln('ع السريع بيلا ${order.formattedOrderId}');
     buffer.writeln('------------------------');
+    String? prescriptionUrl;
     for (final item in shop.items) {
       buffer.writeln('• ${_formatQuantity(item.quantity)}x ${item.itemName}');
+      final url = item.imgUrl?.trim();
+      final isPrescription =
+          item.itemName == 'شراء الأدوية حسب الروشتة' ||
+          (url?.contains('/temp-prescriptions/') ?? false);
+      if (isPrescription && url != null && url.isNotEmpty) {
+        prescriptionUrl ??= url;
+      }
     }
     final text = buffer.toString().trim();
-    final url = Uri.parse('https://wa.me/$international?text=${Uri.encodeComponent(text)}');
+
+    if (prescriptionUrl != null) {
+      try {
+        final file = await DefaultCacheManager().getSingleFile(prescriptionUrl);
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path, mimeType: 'image/webp')],
+            text: text,
+          ),
+        );
+        return;
+      } catch (_) {
+        // Fallback to WhatsApp text + link if downloading the image fails.
+      }
+    }
+
+    final fallbackText = prescriptionUrl != null ? '$text\n$prescriptionUrl' : text;
+    final url = Uri.parse('https://wa.me/$international?text=${Uri.encodeComponent(fallbackText)}');
     await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
