@@ -35,6 +35,7 @@ class ApiEndpoints {
   // Note: 'cusomer' typo matches the live backend route exactly — do not "fix" it here.
   static const String customerService = '/client/cusomer-service';
   static const String clientBusyStatus = '/client/busy-status';
+  static const String clientUploadPrescription = '/client/upload-prescription';
 
   // Orders — client
   static const String orderClient = '/order/client';

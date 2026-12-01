@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -14,6 +16,7 @@ import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
+import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/product_search.dart';
@@ -83,6 +86,7 @@ class ShopItemEntryScreen extends StatefulWidget {
 
   final ProductCatalogCubit Function()? productCatalogFactory;
   final ShopEntryMode? initialEntryMode;
+  final Future<String?> Function(ImageSource source)? pickPrescriptionImage;
 
   const ShopItemEntryScreen({
     super.key,
@@ -92,6 +96,7 @@ class ShopItemEntryScreen extends StatefulWidget {
     this.existingPlaceCategory,
     this.productCatalogFactory,
     this.initialEntryMode,
+    this.pickPrescriptionImage,
   });
 
   @override
@@ -123,6 +128,8 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   int _visibleProductCount = 30;
   Timer? _searchDebounce;
   String _debouncedSearchQuery = '';
+  bool _isUploadingPrescription = false;
+  String? _pendingPrescriptionUrl;
 
   final _storePickerKey = GlobalKey();
   final _storeBannerKey = GlobalKey();
@@ -138,6 +145,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       widget.category == 'محلات اخرى' &&
       _selectedStoreName == null &&
       widget.existingPlaceName == null;
+  bool get _isPharmacy => widget.category == 'صيدلية';
   bool get _isEditingExistingPlace => widget.existingItems != null;
 
   List<String> get _units =>
@@ -147,9 +155,37 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   void initState() {
     super.initState();
     _selectedStoreName = widget.existingPlaceName;
+    final shopCubit = context.read<ShopCubit>();
+    if (_isPharmacy) {
+      _pendingPrescriptionUrl = shopCubit.getPrescriptionDraftUrl();
+      if (_pendingPrescriptionUrl != null && _selectedStoreName != null) {
+        final storeNames = context
+            .read<ShopStoresCubit>()
+            .state
+            .namesFor(_categoryMeta?.apiCategory);
+        if (storeNames.isEmpty || storeNames.contains(_selectedStoreName)) {
+          shopCubit.setPrescriptionForPlace(
+            _selectedStoreName!,
+            _pendingPrescriptionUrl!,
+            category: widget.category,
+          );
+          _pendingPrescriptionUrl = null;
+          unawaited(shopCubit.clearPrescriptionDraft());
+        }
+      }
+    }
+
+    final hasCartRx = _isPharmacy &&
+        ((widget.existingItems?.any((item) => item.isPrescription) ?? false) ||
+            shopCubit.state.cart.any(
+              (p) =>
+                  (p.category == widget.category || p.name == (_selectedStoreName ?? widget.category)) &&
+                  p.items.any((item) => item.isPrescription),
+            ));
+
     if (widget.initialEntryMode != null) {
       _entryMode = widget.initialEntryMode!;
-    } else if (_isOther) {
+    } else if (_isOther || (_isPharmacy && (hasCartRx || _pendingPrescriptionUrl != null))) {
       _entryMode = ShopEntryMode.freeOrder;
     }
     _productCatalog =
@@ -612,27 +648,50 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   String? get _existingPlaceLookupCategory => widget.existingPlaceCategory;
 
+  ({String name, String? category})? _activeCartPlaceKey(
+    List<String> storeNames,
+  ) {
+    if (_isOther) {
+      if (!_isEditingExistingPlace) return null;
+      return (name: _existingPlaceLookupName, category: _existingPlaceLookupCategory);
+    }
+    if (storeNames.isNotEmpty) {
+      final selected = _effectiveSelectedStore(storeNames);
+      if (selected == null) return null;
+      return (name: selected, category: widget.category);
+    }
+    if (_isEditingExistingPlace) {
+      return (name: _existingPlaceLookupName, category: _existingPlaceLookupCategory);
+    }
+    return (name: widget.category, category: null);
+  }
+
   /// Reads the place's items straight from the live cart (instead of the
   /// [widget.existingItems] snapshot) so a removal here is reflected
   /// immediately, and so the list stays correct if the cart changed
   /// elsewhere while this screen was open.
   List<ShopItem> _liveExistingItems(BuildContext context) {
-    if (!_isEditingExistingPlace) return const [];
+    final storeNames = context.watch<ShopStoresCubit>().state.namesFor(
+          _categoryMeta?.apiCategory,
+        );
+    final placeKey = _activeCartPlaceKey(storeNames);
+    if (placeKey == null) return const [];
     final cart = context.watch<ShopCubit>().state.cart;
     final placeIndex = cart.indexWhere(
-      (p) =>
-          p.name == _existingPlaceLookupName &&
-          p.category == _existingPlaceLookupCategory,
+      (p) => p.name == placeKey.name && p.category == placeKey.category,
     );
     return placeIndex >= 0 ? cart[placeIndex].items : const [];
   }
 
   void _removeExistingItem(BuildContext context, int itemIndex) {
+    final storeNames = context.read<ShopStoresCubit>().state.namesFor(
+          _categoryMeta?.apiCategory,
+        );
+    final placeKey = _activeCartPlaceKey(storeNames);
+    if (placeKey == null) return;
     final cart = context.read<ShopCubit>().state.cart;
     final placeIndex = cart.indexWhere(
-      (p) =>
-          p.name == _existingPlaceLookupName &&
-          p.category == _existingPlaceLookupCategory,
+      (p) => p.name == placeKey.name && p.category == placeKey.category,
     );
     if (placeIndex < 0) return;
     context.read<ShopCubit>().removeItem(placeIndex, itemIndex);
@@ -643,11 +702,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     int itemIndex,
     int direction,
   ) {
+    final storeNames = context.read<ShopStoresCubit>().state.namesFor(
+          _categoryMeta?.apiCategory,
+        );
+    final placeKey = _activeCartPlaceKey(storeNames);
+    if (placeKey == null) return;
     final cart = context.read<ShopCubit>().state.cart;
     final placeIndex = cart.indexWhere(
-      (p) =>
-          p.name == _existingPlaceLookupName &&
-          p.category == _existingPlaceLookupCategory,
+      (p) => p.name == placeKey.name && p.category == placeKey.category,
     );
     if (placeIndex < 0) return;
     context.read<ShopCubit>().updateItemQuantity(
@@ -658,13 +720,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   Future<void> _addToCart(BuildContext context) async {
-    if (_draftItems.isEmpty) {
-      context.push('/customer/shop/cart');
-      return;
-    }
     final storeNames = context.read<ShopStoresCubit>().state.namesFor(
       _categoryMeta?.apiCategory,
     );
+    final shopCubit = context.read<ShopCubit>();
+    if (_draftItems.isEmpty && _pendingPrescriptionUrl == null) {
+      context.push('/customer/shop/cart');
+      return;
+    }
     final String placeName;
     final String? placeCategory;
 
@@ -704,11 +767,26 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           : null;
     }
 
-    context.read<ShopCubit>().addOrMergePlace(
-      placeName,
-      List.of(_draftItems),
-      category: placeCategory,
-    );
+    if (_isPharmacy && _pendingPrescriptionUrl != null) {
+      shopCubit.setPrescriptionForPlace(
+        placeName,
+        _pendingPrescriptionUrl!,
+        category: placeCategory,
+      );
+      _pendingPrescriptionUrl = null;
+      unawaited(shopCubit.clearPrescriptionDraft());
+    }
+
+    if (_draftItems.isNotEmpty) {
+      shopCubit.addOrMergePlace(
+        placeName,
+        List.of(_draftItems),
+        category: placeCategory,
+      );
+    } else {
+      context.push('/customer/shop/cart');
+      return;
+    }
     final goToCart = await AppDialog.confirm(
       context,
       title: 'تم إضافة المنتجات إلى السلة',
@@ -933,8 +1011,17 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                                 existingItems,
                                 isStoreOpen: _isCurrentStoreOpen(storesState),
                               )
-                            else
+                            else ...[
+                              if (_isPharmacy) ...[
+                                _buildPrescriptionCard(
+                                  existingItems,
+                                  storesState,
+                                  storeNames,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               _buildProductCard(),
+                            ],
                           ],
                         );
                       },
@@ -1161,11 +1248,402 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       _catalogSearchController.clear();
       _debouncedSearchQuery = '';
     });
+    if (_isPharmacy && _pendingPrescriptionUrl != null && name != null) {
+      final shopCubit = context.read<ShopCubit>();
+      shopCubit.setPrescriptionForPlace(
+        name,
+        _pendingPrescriptionUrl!,
+        category: widget.category,
+      );
+      _pendingPrescriptionUrl = null;
+      unawaited(shopCubit.clearPrescriptionDraft());
+    }
     final apiCategory = _categoryMeta?.apiCategory;
     if (apiCategory != null) {
       final storeId = context.read<ShopStoresCubit>().state.storeIdFor(apiCategory, name);
       unawaited(_productCatalog.load(apiCategory, storeId: storeId));
     }
+  }
+
+  String? _activePrescriptionUrl(List<ShopItem> existingItems) {
+    for (final item in existingItems) {
+      if (item.isPrescription && (item.imgUrl?.trim().isNotEmpty ?? false)) {
+        return item.imgUrl!.trim();
+      }
+    }
+    return _pendingPrescriptionUrl;
+  }
+
+  Future<void> _showPrescriptionSourceSheet() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'اختر طريقة إرفاق الروشتة',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  leading: const Icon(Icons.camera_alt_outlined, color: AppColors.primaryDark),
+                  title: const Text(
+                    'التقاط صورة بالكاميرا',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined, color: AppColors.primaryDark),
+                  title: const Text(
+                    'اختيار من المعرض',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    await _pickAndUploadPrescription(source);
+  }
+
+  Future<void> _pickAndUploadPrescription(ImageSource source) async {
+    if (_isUploadingPrescription) return;
+    final storesState = context.read<ShopStoresCubit>().state;
+    if (!_isCurrentStoreOpen(storesState)) {
+      AppSnackbar.error(context, 'المتجر مغلق حالياً ولا يمكن إضافة طلبات');
+      return;
+    }
+
+    String? pickedPath;
+    try {
+      if (widget.pickPrescriptionImage != null) {
+        pickedPath = await widget.pickPrescriptionImage!(source);
+      } else {
+        final picker = ImagePicker();
+        final file = await picker.pickImage(
+          source: source,
+          imageQuality: 88,
+          maxWidth: 1920,
+          maxHeight: 1920,
+        );
+        pickedPath = file?.path;
+      }
+    } on PlatformException {
+      if (!mounted) return;
+      AppSnackbar.error(context, 'يرجى السماح بصلاحية الوصول للكاميرا أو الصور');
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackbar.error(context, 'تعذر فتح الكاميرا أو معرض الصور');
+      return;
+    }
+
+    if (pickedPath == null || pickedPath.trim().isEmpty || !mounted) return;
+
+    setState(() => _isUploadingPrescription = true);
+    final shopCubit = context.read<ShopCubit>();
+    final result = await shopCubit.uploadPrescriptionImage(pickedPath);
+    if (!mounted) return;
+    setState(() => _isUploadingPrescription = false);
+
+    switch (result) {
+      case Failure(message: final message):
+        AppSnackbar.error(context, message);
+      case Success(data: final imgUrl):
+        unawaited(precacheProductImage(imgUrl));
+        final storeNames = context.read<ShopStoresCubit>().state.namesFor(
+              _categoryMeta?.apiCategory,
+            );
+        final placeKey = _activeCartPlaceKey(storeNames);
+        if (placeKey != null) {
+          shopCubit.setPrescriptionForPlace(
+            placeKey.name,
+            imgUrl,
+            category: placeKey.category,
+          );
+          setState(() => _pendingPrescriptionUrl = null);
+          unawaited(shopCubit.clearPrescriptionDraft());
+          AppSnackbar.success(context, 'تم رفع صورة الروشتة وحفظها في السلة');
+        } else {
+          setState(() => _pendingPrescriptionUrl = imgUrl);
+          unawaited(shopCubit.savePrescriptionDraftUrl(imgUrl));
+          AppSnackbar.success(context, 'تم رفع صورة الروشتة بنجاح');
+        }
+    }
+  }
+
+  void _removePrescription(List<String> storeNames) {
+    final shopCubit = context.read<ShopCubit>();
+    final placeKey = _activeCartPlaceKey(storeNames);
+    if (placeKey != null) {
+      shopCubit.removePrescriptionForPlace(
+        placeKey.name,
+        category: placeKey.category,
+      );
+    }
+    if (_pendingPrescriptionUrl != null) {
+      setState(() => _pendingPrescriptionUrl = null);
+    }
+    unawaited(shopCubit.clearPrescriptionDraft());
+  }
+
+  Widget _buildPrescriptionCard(
+    List<ShopItem> existingItems,
+    ShopStoresState storesState,
+    List<String> storeNames,
+  ) {
+    final prescriptionUrl = _activePrescriptionUrl(existingItems);
+    return _ShopSectionCard(
+      title: 'إرفاق صورة الروشتة',
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.primaryFaintTint,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Text(
+          'اختياري',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            color: AppColors.primaryDark,
+          ),
+        ),
+      ),
+      children: [
+        if (_isUploadingPrescription)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            decoration: BoxDecoration(
+              color: AppColors.shopSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primaryMuted),
+            ),
+            child: const Column(
+              children: [
+                SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                SizedBox(height: 10),
+                Text(
+                  'جارٍ رفع صورة الروشتة...',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (prescriptionUrl != null) ...[
+          GestureDetector(
+            key: const Key('prescription_preview_image'),
+            onTap: () => showFullScreenImage(
+              context,
+              prescriptionUrl,
+              title: 'صورة الروشتة',
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Container(
+                    height: 180,
+                    width: double.infinity,
+                    color: AppColors.shopSurface,
+                    child: CachedNetworkImage(
+                      imageUrl: prescriptionUrl,
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      errorWidget: (context, url, error) => const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.broken_image_outlined, color: AppColors.textSecondary, size: 32),
+                            SizedBox(height: 6),
+                            Text(
+                              'تعذر تحميل المعاينة',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    color: Colors.black54,
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.zoom_in_rounded, color: Colors.white, size: 16),
+                        SizedBox(width: 6),
+                        Text(
+                          'تم إرفاق الروشتة — اضغط لتكبير الصورة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _showPrescriptionSourceSheet,
+                  icon: const Icon(Icons.photo_camera_back_outlined, size: 17),
+                  label: const Text(
+                    'تغيير الصورة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryDark,
+                    side: const BorderSide(color: AppColors.primaryDark),
+                    minimumSize: const Size.fromHeight(42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _removePrescription(storeNames),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                  label: const Text(
+                    'حذف الروشتة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                    minimumSize: const Size.fromHeight(42),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ] else ...[
+          const Text(
+            'يمكنك تصوير الروشتة أو اختيارها من المعرض، أو كتابة اسم الدواء بالأسفل.',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('prescription_camera_button'),
+                  onPressed: () => _pickAndUploadPrescription(ImageSource.camera),
+                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                  label: const Text(
+                    'الكاميرا',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryDark,
+                    backgroundColor: AppColors.primaryFaintTint,
+                    side: const BorderSide(color: AppColors.primaryMuted),
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('prescription_gallery_button'),
+                  onPressed: () => _pickAndUploadPrescription(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text(
+                    'المعرض',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryDark,
+                    backgroundColor: AppColors.primaryFaintTint,
+                    side: const BorderSide(color: AppColors.primaryMuted),
+                    minimumSize: const Size.fromHeight(44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _buildProductCard() {
@@ -1559,8 +2037,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   Widget _buildFooter(BuildContext context) {
+    final existingItems = _liveExistingItems(context);
     final canAdd = _isAddToCartEnabled ||
-        (_isEditingExistingPlace && _liveExistingItems(context).isNotEmpty);
+        existingItems.isNotEmpty ||
+        (_isPharmacy && _pendingPrescriptionUrl != null);
     final disabledHint = _draftItems.isEmpty
         ? 'أضف منتجًا واحدًا على الأقل للقائمة'
         : (_isOther ? 'اكتب اسم المكان أولًا' : 'اختر المتجر أولًا');

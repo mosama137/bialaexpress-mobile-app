@@ -513,18 +513,36 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen>
                         ProductThumbnail(
                           imageUrl: item.imgUrl,
                           category: place.category ?? place.name,
-                          size: 34,
+                          size: item.isPrescription ? 46 : 34,
                           borderRadius: 8,
+                          enableFullScreenOnTap: true,
+                          fullScreenTitle: item.name,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            '${item.name} — ${item.formattedQuantity} ${item.unit}',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 13,
-                              color: AppColors.textSecondary,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${item.name} — ${item.formattedQuantity} ${item.unit}',
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              if (item.isPrescription &&
+                                  (item.imgUrl?.trim().isNotEmpty ?? false))
+                                const Text(
+                                  'اضغط على الصورة للتكبير',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ],

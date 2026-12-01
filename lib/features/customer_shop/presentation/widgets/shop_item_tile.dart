@@ -60,7 +60,18 @@ class ShopItemTile extends StatelessWidget {
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  if (item.subtotal != null) ...[
+                  if (item.isPrescription) ...[
+                    const SizedBox(width: 8),
+                    const Text(
+                      '(اضغط على الصورة للتكبير)',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 10,
+                        color: AppColors.primaryDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ] else if (item.subtotal != null) ...[
                     const SizedBox(width: 8),
                     Text(
                       '(${item.subtotal!.toStringAsFixed(2)} ج.م)',
@@ -90,6 +101,8 @@ class ShopItemTile extends StatelessWidget {
           final thumbnail = ProductThumbnail(
             imageUrl: item.imgUrl,
             category: category,
+            enableFullScreenOnTap: true,
+            fullScreenTitle: item.name,
           );
           final remove = ShopCircleAction(
             icon: Icons.delete_outline_rounded,
@@ -98,23 +111,25 @@ class ShopItemTile extends StatelessWidget {
             backgroundColor: AppColors.error.withValues(alpha: 0.08),
             foregroundColor: AppColors.error,
           );
-          final controls = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ShopCircleAction(
-                icon: Icons.add_rounded,
-                tooltip: 'زيادة الكمية',
-                onPressed: onIncrement,
-              ),
-              const SizedBox(width: 4),
-              ShopCircleAction(
-                icon: Icons.remove_rounded,
-                tooltip: 'تقليل الكمية',
-                onPressed: onDecrement,
-              ),
-            ],
-          );
-          if (stacked) {
+          final controls = item.isPrescription
+              ? const SizedBox.shrink()
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ShopCircleAction(
+                      icon: Icons.add_rounded,
+                      tooltip: 'زيادة الكمية',
+                      onPressed: onIncrement,
+                    ),
+                    const SizedBox(width: 4),
+                    ShopCircleAction(
+                      icon: Icons.remove_rounded,
+                      tooltip: 'تقليل الكمية',
+                      onPressed: onDecrement,
+                    ),
+                  ],
+                );
+          if (stacked && !item.isPrescription) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

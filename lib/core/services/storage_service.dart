@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -35,6 +36,8 @@ class StorageService extends ChangeNotifier {
   static const String _productCatalogPrefix = 'product_catalog_v1_';
   static const String _shippingRecipientsPrefix = 'shipping_recipients_v1_';
   static const int _shippingRecipientsLimit = 8;
+  static const String _prescriptionDraftPrefix = 'prescription_draft_v1_';
+  static const Duration _prescriptionDraftTtl = Duration(hours: 24);
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
   static final _deviceIdPattern = RegExp(
@@ -173,6 +176,57 @@ class StorageService extends ChangeNotifier {
     await _prefs.remove(_cartKey);
   }
 
+  String get _prescriptionDraftKey =>
+      '$_prescriptionDraftPrefix${getUserId() ?? 'guest'}';
+
+  /// Persists a recently uploaded temporary prescription URL so it survives
+  /// app restarts even before being attached to a pharmacy place in the cart.
+  Future<void> savePrescriptionDraft(String imgUrl) async {
+    final trimmed = imgUrl.trim();
+    if (trimmed.isEmpty) {
+      await clearPrescriptionDraft();
+      return;
+    }
+    await _prefs.setString(
+      _prescriptionDraftKey,
+      jsonEncode({
+        'imgUrl': trimmed,
+        'savedAtMs': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
+  }
+
+  String? getPrescriptionDraftUrl() {
+    final raw = _prefs.getString(_prescriptionDraftKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        unawaited(clearPrescriptionDraft());
+        return null;
+      }
+      final url = decoded['imgUrl']?.toString().trim();
+      final savedAtMs = decoded['savedAtMs'];
+      if (url == null || url.isEmpty || savedAtMs is! int) {
+        unawaited(clearPrescriptionDraft());
+        return null;
+      }
+      final ageMs = DateTime.now().millisecondsSinceEpoch - savedAtMs;
+      if (ageMs < 0 || ageMs > _prescriptionDraftTtl.inMilliseconds) {
+        unawaited(clearPrescriptionDraft());
+        return null;
+      }
+      return url;
+    } catch (_) {
+      unawaited(clearPrescriptionDraft());
+      return null;
+    }
+  }
+
+  Future<void> clearPrescriptionDraft() async {
+    await _prefs.remove(_prescriptionDraftKey);
+  }
+
   static String _catalogKey(String category, [int? storeId]) =>
       storeId != null ? '$_productCatalogPrefix${category}_$storeId' : '$_productCatalogPrefix$category';
 
@@ -272,6 +326,7 @@ class StorageService extends ChangeNotifier {
     _sessionGeneration++;
     sessionInvalidation.notifyListeners();
     final recipientsKey = _shippingRecipientsKey;
+    final prescriptionDraftKey = _prescriptionDraftKey;
     final results = await Future.wait([
       _prefs.remove(_userRoleKey),
       _prefs.remove(_cartRecipientNameKey),
@@ -280,6 +335,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_cartRecipientNotesKey),
       _prefs.remove(_cartRecipientFallbackKey),
       _prefs.remove(recipientsKey),
+      _prefs.remove(prescriptionDraftKey),
       _prefs.remove(_addressKey),
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),

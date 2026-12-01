@@ -40,6 +40,9 @@ const kCategoryUnits = <String, List<String>>{
   'محلات اخرى': ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كيس', 'طلب'],
 };
 
+const String kPrescriptionItemName = 'شراء الأدوية حسب الروشتة';
+const String kPrescriptionItemUnit = 'طلب';
+
 class ShopItem extends Equatable {
   final String name;
   final double quantity;
@@ -58,6 +61,10 @@ class ShopItem extends Equatable {
     this.compareAtPrice,
     this.productId,
   });
+
+  bool get isPrescription =>
+      name == kPrescriptionItemName ||
+      (imgUrl?.contains('/temp-prescriptions/') ?? false);
 
   /// "2" for whole numbers, "0.5" for fractions — avoids "2.0".
   String get formattedQuantity => quantity == quantity.roundToDouble()

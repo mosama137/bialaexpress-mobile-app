@@ -4,6 +4,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
 
 final _productImageCacheManager = DefaultCacheManager();
@@ -29,6 +30,8 @@ class ProductThumbnail extends StatelessWidget {
   final double? height;
   final double borderRadius;
   final BoxFit fit;
+  final bool enableFullScreenOnTap;
+  final String? fullScreenTitle;
 
   const ProductThumbnail({
     super.key,
@@ -39,6 +42,8 @@ class ProductThumbnail extends StatelessWidget {
     this.height,
     this.borderRadius = 10,
     this.fit = BoxFit.contain,
+    this.enableFullScreenOnTap = false,
+    this.fullScreenTitle,
   });
 
   @override
@@ -49,7 +54,7 @@ class ProductThumbnail extends StatelessWidget {
     final targetWidth = width ?? size;
     final targetHeight = height ?? size;
 
-    return ClipRRect(
+    final child = ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Container(
         width: targetWidth,
@@ -66,6 +71,20 @@ class ProductThumbnail extends StatelessWidget {
               )
             : _fallback(targetWidth, targetHeight),
       ),
+    );
+
+    if (!hasImage || !enableFullScreenOnTap) {
+      return child;
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showFullScreenImage(
+        context,
+        url,
+        title: fullScreenTitle,
+      ),
+      child: child,
     );
   }
 

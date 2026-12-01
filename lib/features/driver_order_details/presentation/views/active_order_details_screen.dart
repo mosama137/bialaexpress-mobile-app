@@ -852,6 +852,10 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
   }
 
   Widget _buildShoppingItemTile(CaptainShopDetail shop, CaptainShopItem item) {
+    final hasImage = item.imgUrl != null && item.imgUrl!.trim().isNotEmpty;
+    final isPrescription =
+        item.itemName == 'شراء الأدوية حسب الروشتة' ||
+        (item.imgUrl?.contains('/temp-prescriptions/') ?? false);
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(8),
@@ -866,8 +870,10 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
           ProductThumbnail(
             imageUrl: item.imgUrl,
             category: shop.shopName,
-            size: 44,
+            size: isPrescription ? 56 : 44,
             borderRadius: 10,
+            enableFullScreenOnTap: true,
+            fullScreenTitle: item.itemName,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -893,6 +899,18 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (hasImage) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    isPrescription ? 'اضغط على صورة الروشتة للتكبير' : 'اضغط على الصورة للتكبير',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -144,6 +144,9 @@ class ApiClient {
               if (newAccessToken != null) {
                 e.requestOptions.extra[_retriedKey] = true;
                 e.requestOptions.headers['Authorization'] = 'Bearer $newAccessToken';
+                if (e.requestOptions.data is FormData) {
+                  e.requestOptions.data = (e.requestOptions.data as FormData).clone();
+                }
                 try {
                   final retryResponse = await dio.fetch(e.requestOptions);
                   return handler.resolve(retryResponse);
