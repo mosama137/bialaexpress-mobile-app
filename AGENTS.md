@@ -184,7 +184,8 @@ order submission) plus the 29 shop and 8 home responsive checks passed. The
 unrelated `internal_shipping_test.dart` failure above was not re-run. No full
 suite, native build, app publication or device E2E ran.
 
-October 21 coverage send confirmation: every order check now keeps the original
+October 21 coverage send confirmation (superseded December 1, 2026): every order
+check was documented as keeping the original
 submission pending until the user taps `تأكيد وإرسال الطلب`; the old 900 ms
 success auto-dismiss and implicit send are removed. `locationOff` and
 `deniedForever` stay pending through retry/settings return, while back/leave,
@@ -205,7 +206,17 @@ build, app publication or device E2E ran.
 - For future edit tasks, the user gives standing approval to commit and push the task's changes after implementation and required verification are complete, unless the user explicitly says otherwise. Do not commit after every individual file edit; commit the completed task. Inspect `git status`, `git diff` and `git log --oneline -10` before committing; stage only intended task changes and preserve unrelated work. Use a concise commit message matching the repository's style; check the current branch, remote and upstream before pushing; never force-push, amend commits or skip hooks. Dispatching workflows, signing, publishing or releasing still require separate explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.
 - This is an independent repository at `/home/ubuntu/apps/api/.related_apps/client-captain-app`. The live API is `/home/ubuntu/apps/api`, relative path `../..`; its guide is [../../AGENTS.md](../../AGENTS.md). The admin app is `../admin-app`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
 
-## Location / GPS Issue: Pending Review
+## Location / GPS Issue: Source Updated December 1, 2026
+
+The current source follows the approved 2.5 km / 15-minute client/API gate.
+The client listens for up to 60 seconds, ignores unusable stream fixes, shows
+street-facing-window/open-area guidance after 10 seconds, and retries a failed
+location acquisition after one second while the order is active. Cancellation
+stops native acquisition. A successful `AVAILABLE` check proceeds to the
+existing immediate order POST. Source changes are not a mobile publication.
+
+The October 24 notes below are historical context; their proposed solutions
+were subsequently selected and are represented by the current source above.
 
 October 24, 2026, source-only note; no app build or publication. This mirrors the
 API guide's [Location / GPS section](../../AGENTS.md#location--gps-issue-pending-review).
@@ -232,9 +243,8 @@ Already verified:
   the old `LOCATION_UNCERTAIN` code harmlessly, and its own accuracy >2000 m
   check still shows "نحتاج موقع أدق".
 
-Proposed solutions saved for later review (unimplemented; the user chose
-"API only now"). Present as options first; each needs explicit selection plus a
-manually distributed rebuild:
+Historical solution ideas listed below are superseded by the source update
+above. They are retained as context only, not as current implementation status:
 
 1. Two-stage fix (fast medium accuracy, then refine) instead of one 20 s wait.
 2. Accept the OS last-known fix with an "approximate location" warning instead of

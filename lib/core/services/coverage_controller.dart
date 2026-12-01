@@ -11,8 +11,9 @@ import '../network/api_endpoints.dart';
 import '../network/installed_app_headers.dart';
 import 'storage_service.dart';
 
-const _maxCoverageAccuracyMeters = 5000.0;
+const _maxCoverageAccuracyMeters = 2500.0;
 const _maxCoverageFixAge = Duration(minutes: 15);
+const _locationAcquisitionTimeout = Duration(minutes: 1);
 
 enum CoverageStatus {
   idle,
@@ -94,19 +95,22 @@ class ForegroundLocation {
   Future<LocationPermission> permission() => Geolocator.checkPermission();
   Future<LocationPermission> requestPermission() =>
       Geolocator.requestPermission();
-  Stream<Position> positions([LocationAccuracy accuracy = LocationAccuracy.high]) =>
-      Geolocator.getPositionStream(
-        locationSettings: LocationSettings(accuracy: accuracy),
-      );
+  Stream<Position> positions([
+    LocationAccuracy accuracy = LocationAccuracy.high,
+  ]) => Geolocator.getPositionStream(
+    locationSettings: LocationSettings(accuracy: accuracy),
+  );
 
-  Future<Position> current({Duration timeout = const Duration(seconds: 30)}) =>
-      _acquisition ??= _acquire(timeout, LocationAccuracy.high).whenComplete(() {
-        _acquisition = null;
-      });
+  Future<Position> current({Duration timeout = _locationAcquisitionTimeout}) =>
+      _acquisition ??= _acquire(timeout, LocationAccuracy.high).whenComplete(
+        () {
+          _acquisition = null;
+        },
+      );
 
   /// Best-effort OS-cached fix for the live-stream timeout fallback. Returns
   /// null when the platform holds nothing usable, or when the cached fix is
-  /// stale (>15 min) or inaccurate (>5000 m); never throws.
+  /// stale (>15 min) or inaccurate (>2500 m); never throws.
   Future<Position?> lastKnown() async {
     try {
       final position = await Geolocator.getLastKnownPosition();
@@ -145,10 +149,22 @@ class ForegroundLocation {
     try {
       subscription = positions(accuracy).listen(
         (position) {
-          if (!result.isCompleted) {
+          final age = DateTime.now().toUtc().difference(
+            position.timestamp.toUtc(),
+          );
+          final usable =
+              position.accuracy.isFinite &&
+              position.accuracy > 0 &&
+              position.accuracy <= _maxCoverageAccuracyMeters &&
+              age <= _maxCoverageFixAge &&
+              age >= const Duration(seconds: -30) &&
+              position.latitude.isFinite &&
+              position.latitude.abs() <= 90 &&
+              position.longitude.isFinite &&
+              position.longitude.abs() <= 180;
+          if (!result.isCompleted && usable) {
             stopwatch.stop();
             if (kDebugMode) {
-              final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
               debugPrint(
                 '[CoverageLocation] Acquired via stream (accuracy: ${position.accuracy}m, requested: $accuracy, age: ${age.inSeconds}s, duration: ${stopwatch.elapsedMilliseconds}ms)',
               );
@@ -196,11 +212,12 @@ class CoverageController extends ChangeNotifier {
   Future<CoverageDecision>? _pending;
   CoverageDecision? _lastDecision;
   Completer<CoverageDecision>? _orderResolution;
-  Completer<void>? _orderConfirmation;
   bool _orderActive = false;
+  bool _orderCancelled = false;
+  Timer? _locationGuidanceTimer;
+  bool _locationGuidanceVisible = false;
+  bool get locationGuidanceVisible => _locationGuidanceVisible;
   bool get orderFlowActive => _orderActive;
-  bool get confirmingOrder =>
-      _orderConfirmation != null && !_orderConfirmation!.isCompleted;
   bool _lastOrderSucceeded = false;
   bool get lastOrderSucceeded => _lastOrderSucceeded;
   bool consumeOrderSuccess() {
@@ -208,6 +225,7 @@ class CoverageController extends ChangeNotifier {
     _lastOrderSucceeded = false;
     return was;
   }
+
   int? _generation;
   int? _disabledGeneration;
   bool _foreground = true;
@@ -258,7 +276,10 @@ class CoverageController extends ChangeNotifier {
 
   void setForeground(bool foreground) {
     _foreground = foreground;
-    if (!foreground) _location.cancel();
+    if (!foreground) {
+      _location.cancel();
+      _stopLocationGuidance();
+    }
     if (!foreground || !isCustomer || !_checksEnabled) return;
     // Only re-check when the user explicitly opened settings from a failed
     // order check. Opening the app or returning from the background never
@@ -266,6 +287,10 @@ class CoverageController extends ChangeNotifier {
     if (_settingsPending) {
       _settingsPending = false;
       unawaited(check());
+    } else if (_orderActive &&
+        _orderResolution != null &&
+        _shouldAutoRetry(_status)) {
+      _scheduleAutoRetry(_generation ?? _storage.sessionGeneration);
     }
   }
 
@@ -311,9 +336,8 @@ class CoverageController extends ChangeNotifier {
     }
   }
 
-  /// Runs the fresh order check and keeps the submission pending until the
-  /// user confirms sending it. Settings-driven failures stay pending so the
-  /// same order can continue after the user enables location/permission.
+  /// Runs a fresh order check. After coverage allows it, the caller posts the
+  /// original order immediately. Recoverable location failures remain pending.
   Future<CoverageDecision> checkForOrder() async {
     final generation = _storage.sessionGeneration;
     if (!_current(generation)) {
@@ -323,9 +347,11 @@ class CoverageController extends ChangeNotifier {
       throw const CoverageBlocked(CoverageStatus.sessionEnded);
     }
     _orderActive = true;
+    _orderCancelled = false;
     if (!_disposed) notifyListeners();
     try {
       var decision = await check(fresh: true, prompt: true);
+      if (_orderCancelled) throw const CoverageOrderCancelled();
       if (!_current(decision.generation)) {
         throw const CoverageBlocked(CoverageStatus.sessionEnded);
       }
@@ -336,6 +362,7 @@ class CoverageController extends ChangeNotifier {
       _lastOrderSucceeded = true;
       return decision;
     } finally {
+      if (_orderCancelled) _set(CoverageStatus.idle);
       _orderActive = false;
       _cancelOrderWaiters();
       if (!_disposed) notifyListeners();
@@ -357,6 +384,8 @@ class CoverageController extends ChangeNotifier {
   void _scheduleAutoRetry(int generation) {
     if (_autoRetryTimer?.isActive == true ||
         !_orderActive ||
+        !_foreground ||
+        !_checksEnabled ||
         !_current(generation) ||
         _orderResolution == null ||
         _orderResolution!.isCompleted) {
@@ -367,7 +396,7 @@ class CoverageController extends ChangeNotifier {
     }
     final delay = _status == CoverageStatus.unavailable
         ? const Duration(seconds: 2)
-        : Duration.zero;
+        : const Duration(seconds: 1);
     _autoRetryTimer = Timer(delay, () async {
       _autoRetryTimer = null;
       if (!_disposed &&
@@ -421,35 +450,14 @@ class CoverageController extends ChangeNotifier {
     });
   }
 
-  Future<void> _awaitOrderConfirmation(int generation) {
-    if (!_current(generation)) {
-      throw const CoverageBlocked(CoverageStatus.sessionEnded);
-    }
-    final completer = Completer<void>();
-    _orderConfirmation = completer;
-    if (!_disposed) notifyListeners();
-    return completer.future.whenComplete(() {
-      if (identical(_orderConfirmation, completer)) _orderConfirmation = null;
-      if (!_disposed) notifyListeners();
-    });
-  }
-
-  bool confirmOrderSubmission() {
-    final completer = _orderConfirmation;
-    if (completer == null || completer.isCompleted) return false;
-    completer.complete();
-    return true;
-  }
-
   void cancelOrder() {
+    _orderCancelled = true;
+    _location.cancel();
+    _stopLocationGuidance();
     _cancelAutoRetry();
     final resolution = _orderResolution;
     if (resolution != null && !resolution.isCompleted) {
       resolution.completeError(const CoverageOrderCancelled());
-    }
-    final confirmation = _orderConfirmation;
-    if (confirmation != null && !confirmation.isCompleted) {
-      confirmation.completeError(const CoverageOrderCancelled());
     }
   }
 
@@ -460,11 +468,6 @@ class CoverageController extends ChangeNotifier {
       resolution.completeError(const CoverageOrderCancelled());
     }
     _orderResolution = null;
-    final confirmation = _orderConfirmation;
-    if (confirmation != null && !confirmation.isCompleted) {
-      confirmation.completeError(const CoverageOrderCancelled());
-    }
-    _orderConfirmation = null;
   }
 
   Future<CoverageDecision> _check(
@@ -546,7 +549,9 @@ class CoverageController extends ChangeNotifier {
         } catch (_) {}
         if (cached != null) {
           if (kDebugMode) {
-            final age = DateTime.now().toUtc().difference(cached.timestamp.toUtc());
+            final age = DateTime.now().toUtc().difference(
+              cached.timestamp.toUtc(),
+            );
             debugPrint(
               '[CoverageLocation] Instant fix from lastKnown (accuracy: ${cached.accuracy}m, age: ${age.inSeconds}s)',
             );
@@ -554,6 +559,7 @@ class CoverageController extends ChangeNotifier {
           return cached;
         }
         try {
+          if (_orderActive) _startLocationGuidance();
           return await _location.current();
         } on TimeoutException {
           Position? fallback;
@@ -569,12 +575,12 @@ class CoverageController extends ChangeNotifier {
           throw const CoverageBlocked(CoverageStatus.locationRequired);
         } catch (_) {
           throw const CoverageBlocked(CoverageStatus.locationRequired);
+        } finally {
+          _stopLocationGuidance();
         }
       }();
       guard();
-      if (position == null) {
-        return finish(CoverageStatus.locationRequired);
-      }
+      if (_orderCancelled) throw const CoverageOrderCancelled();
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
           position.accuracy > _maxCoverageAccuracyMeters) {
@@ -613,7 +619,9 @@ class CoverageController extends ChangeNotifier {
       guard();
       final status = _parse(response.data);
       if (kDebugMode) {
-        debugPrint('[CoverageLocation] Final coverage response status: $status');
+        debugPrint(
+          '[CoverageLocation] Final coverage response status: $status',
+        );
       }
       return finish(
         status,
@@ -631,6 +639,26 @@ class CoverageController extends ChangeNotifier {
       return finish(CoverageStatus.locationRequired);
     } catch (_) {
       return finish(CoverageStatus.unavailable);
+    }
+  }
+
+  void _startLocationGuidance() {
+    _locationGuidanceTimer?.cancel();
+    _locationGuidanceVisible = false;
+    _locationGuidanceTimer = Timer(const Duration(seconds: 10), () {
+      if (_orderActive && _foreground && !_orderCancelled && !_disposed) {
+        _locationGuidanceVisible = true;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _stopLocationGuidance() {
+    _locationGuidanceTimer?.cancel();
+    _locationGuidanceTimer = null;
+    if (_locationGuidanceVisible) {
+      _locationGuidanceVisible = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -759,6 +787,7 @@ class CoverageController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelAutoRetry();
+    _stopLocationGuidance();
     _location.cancel();
     _cancelOrderWaiters();
     _storage.sessionInvalidation.removeListener(_location.cancel);

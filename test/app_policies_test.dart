@@ -16,7 +16,6 @@ import 'package:package_info_plus_platform_interface/package_info_data.dart';
 import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
-import 'package:tawseel/core/models/client_service_area.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/installed_app_headers.dart';
 import 'package:tawseel/core/network/map_dio_error.dart';
@@ -97,7 +96,9 @@ class _StreamingLocation extends ForegroundLocation {
     onCancel: () => cancellations++,
   );
   @override
-  Stream<Position> positions([LocationAccuracy accuracy = LocationAccuracy.high]) => stream.stream;
+  Stream<Position> positions([
+    LocationAccuracy accuracy = LocationAccuracy.high,
+  ]) => stream.stream;
   @override
   Future<bool> isEnabled() async => true;
   @override
@@ -387,20 +388,6 @@ void main() {
     );
     await tester.pump();
     return router;
-  }
-
-  Future<void> confirmPendingOrder() async {
-    for (var i = 0; i < 50 && !controller.confirmingOrder; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 1));
-    }
-    if (controller.confirmingOrder) {
-      controller.confirmOrderSubmission();
-    }
-  }
-
-  Future<T> sendConfirmedOrder<T>(Future<T> submission) async {
-    await confirmPendingOrder();
-    return submission;
   }
 
   Future<void> settleCoverage(
@@ -784,7 +771,7 @@ void main() {
   }
 
   testWidgets(
-    'location-off order stays pending and sends only after confirmation',
+    'location-off order remains pending until location returns, then posts automatically',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       when(() => location.isEnabled()).thenAnswer((_) async => false);
@@ -844,6 +831,8 @@ void main() {
                 child: CoverageCheckScreen(
                   status: status,
                   ordering: ordering,
+                  showLocationGuidance:
+                      status == CoverageStatus.checking && ordering,
                   onRetry: () => retries++,
                   onContinue: () => continues++,
                 ),
@@ -866,6 +855,12 @@ void main() {
           expect(primary, findsNothing);
           if (ordering) {
             expect(secondary, findsOneWidget);
+            expect(
+              find.text(
+                'يرجى التوجه إلى نافذة تطل على الشارع أو إلى مكان مفتوح لتحسين دقة الموقع. سنواصل المحاولة.',
+              ),
+              findsOneWidget,
+            );
           } else {
             expect(secondary, findsNothing);
           }
@@ -880,6 +875,11 @@ void main() {
         final allowed =
             status == CoverageStatus.available ||
             status == CoverageStatus.disabled;
+        if (allowed && ordering) {
+          expect(tester.widget<FilledButton>(primary).onPressed, isNull);
+          expect(find.text('جارٍ إرسال الطلب...'), findsOneWidget);
+          continue;
+        }
         // Closed reception is dismiss-only: no retry button, the primary
         // button continues like the allowed states.
         final continuesOnly =
@@ -1075,7 +1075,7 @@ void main() {
       expect(server.requests.single.data, isEmpty);
       verifyNever(() => location.isEnabled());
       verifyNever(() => location.requestPermission());
-      await sendConfirmedOrder(orders.createOrder({'orderType': 'SHOPPING'}));
+      await orders.createOrder({'orderType': 'SHOPPING'});
       expect(server.orders.single.data.containsKey('location'), isFalse);
     },
   );
@@ -1133,7 +1133,7 @@ void main() {
           'orderType': type,
           'receiverName': 'Test',
         };
-        expect(await sendConfirmedOrder(orders.createOrder(form)), 7);
+        expect(await orders.createOrder(form), 7);
         expect(form.containsKey('location'), isFalse);
         final payload = server.orders.last.data as Map;
         expect(payload['orderType'], type);
@@ -1147,18 +1147,25 @@ void main() {
     },
   );
 
-  test('allowed order sends immediately without waiting for confirmation', () async {
-    server.disabled = true;
-    final submission = orders.createOrder({'orderType': 'SHOPPING'});
-    expect(await submission, 7);
-    expect(controller.orderFlowActive, isFalse);
-    expect(server.orders, hasLength(1));
-  });
+  test(
+    'allowed order sends immediately without waiting for confirmation',
+    () async {
+      server.disabled = true;
+      final submission = orders.createOrder({'orderType': 'SHOPPING'});
+      expect(await submission, 7);
+      expect(controller.orderFlowActive, isFalse);
+      expect(server.orders, hasLength(1));
+    },
+  );
 
   test('cancelling a pending order aborts before the POST', () async {
     when(() => location.isEnabled()).thenAnswer((_) async => false);
     final submission = orders.createOrder({'orderType': 'SHOPPING'});
-    for (var i = 0; i < 1000 && controller.status != CoverageStatus.locationOff; i++) {
+    for (
+      var i = 0;
+      i < 1000 && controller.status != CoverageStatus.locationOff;
+      i++
+    ) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     expect(controller.orderFlowActive, isTrue);
@@ -1179,9 +1186,7 @@ void main() {
             ++fixes == 1 ? pending.future : Future.value(_fix(longitude: 32)),
       );
       final login = controller.check();
-      final submit = sendConfirmedOrder(
-        orders.createOrder({'orderType': 'SHIPPING'}),
-      );
+      final submit = orders.createOrder({'orderType': 'SHIPPING'});
       await Future<void>.delayed(const Duration(milliseconds: 10));
       pending.complete(_fix(longitude: 31));
       await login;
@@ -1252,7 +1257,7 @@ void main() {
       when(() => location.isEnabled()).thenAnswer((_) async => true);
       when(
         () => location.current(),
-      ).thenAnswer((_) async => _fix(accuracy: 5001));
+      ).thenAnswer((_) async => _fix(accuracy: 2501));
       expect((await controller.check()).status, CoverageStatus.uncertain);
       for (final time in [
         DateTime.now().subtract(const Duration(minutes: 16)),
@@ -1275,7 +1280,7 @@ void main() {
 
       when(() => location.current()).thenAnswer(
         (_) async => _fix(
-          accuracy: 5000,
+          accuracy: 2500,
           timestamp: DateTime.now().subtract(
             const Duration(minutes: 14, seconds: 59),
           ),
@@ -1292,11 +1297,9 @@ void main() {
       when(() => location.lastKnown()).thenAnswer((_) async => _fix());
       expect((await controller.check()).status, CoverageStatus.available);
       // A cached fix near both API limits is accepted by the client.
-      when(
-        () => location.lastKnown(),
-      ).thenAnswer(
+      when(() => location.lastKnown()).thenAnswer(
         (_) async => _fix(
-          accuracy: 5000,
+          accuracy: 2500,
           timestamp: DateTime.now().subtract(
             const Duration(minutes: 14, seconds: 59),
           ),
@@ -1306,7 +1309,7 @@ void main() {
       // Accuracy beyond the API limit still rejects locally.
       when(
         () => location.lastKnown(),
-      ).thenAnswer((_) async => _fix(accuracy: 5001));
+      ).thenAnswer((_) async => _fix(accuracy: 2501));
       expect((await controller.check()).status, CoverageStatus.uncertain);
       // A stale cached fix still rejects instead of sending old coordinates.
       when(() => location.lastKnown()).thenAnswer(
@@ -1342,7 +1345,11 @@ void main() {
       when(() => location.lastKnown()).thenAnswer((_) async => null);
       controller.start();
       final submit = orders.createOrder({'orderType': 'SHOPPING'});
-      for (var i = 0; i < 1000 && controller.status == CoverageStatus.checking; i++) {
+      for (
+        var i = 0;
+        i < 1000 && controller.status == CoverageStatus.checking;
+        i++
+      ) {
         await Future<void>.delayed(const Duration(milliseconds: 1));
       }
       expect(controller.status, CoverageStatus.locationRequired);
@@ -1354,14 +1361,8 @@ void main() {
       final order = await submit;
       expect(order, isNotNull);
       expect(server.orders, hasLength(1));
-      expect(
-        server.orders.first.data['location']['latitude'],
-        31.0,
-      );
-      expect(
-        server.orders.first.data['location']['longitude'],
-        31.0,
-      );
+      expect(server.orders.first.data['location']['latitude'], 31.0);
+      expect(server.orders.first.data['location']['longitude'], 31.0);
     },
   );
 
@@ -1383,14 +1384,8 @@ void main() {
       expect(order, isNotNull);
       expect(attempts, 2);
       expect(server.orders, hasLength(1));
-      expect(
-        server.orders.first.data['location']['latitude'],
-        31.0,
-      );
-      expect(
-        server.orders.first.data['location']['longitude'],
-        31.0,
-      );
+      expect(server.orders.first.data['location']['latitude'], 31.0);
+      expect(server.orders.first.data['location']['longitude'], 31.0);
     },
   );
 
@@ -1625,7 +1620,7 @@ void main() {
   );
 
   test(
-    'native acquisition cancels its stream after a fix and after an error',
+    'native acquisition ignores inaccurate fixes until a valid fix, then cancels',
     () async {
       for (final fail in [false, true]) {
         final native = _StreamingLocation();
@@ -1637,7 +1632,8 @@ void main() {
         if (fail) {
           native.stream.addError(StateError('test location error'));
         } else {
-          native.stream.add(_fix());
+          native.stream.add(_fix(accuracy: 3000));
+          native.stream.add(_fix(accuracy: 2500));
         }
         await assertion;
         expect(native.cancellations, 1);

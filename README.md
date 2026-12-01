@@ -233,7 +233,8 @@ Native Android/iOS device behavior has not been verified for this change.
 - Each check first POSTs `{}` to `/client/coverage-check`. `DISABLED` allows
   ordering without requesting location permission. Only `400 LOCATION_REQUIRED`
   proceeds to foreground permission and a bounded position-stream subscription.
-  The subscription is cancelled after the first fix, error, 30-second deadline,
+  The subscription ignores unusable fixes and is cancelled after the first
+  valid fix, error, 60-second deadline,
   session invalidation, disposal or backgrounding, invoking native location stop
   rather than merely timing out a Dart future. Permission-dialog `inactive`
   transitions do not cancel acquisition; paused/hidden/detached states do.
@@ -243,7 +244,7 @@ Native Android/iOS device behavior has not been verified for this change.
   obtains its own fresh fix and coverage check, then adds `location` containing
   `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never reuses the banner's
   previous fix; only a live-stream timeout takes one best-effort OS last-known
-  read, still under the same gates. Local checks accept accuracy up to 5 km and
+  read, still under the same gates. Local checks accept accuracy up to 2.5 km and
   fixes up to 15 minutes old, matching the API; they still reject nonpositive
   accuracy, malformed coordinates and fixes over 30 seconds in the future.
   Server geometry/accuracy and final order enforcement remain authoritative.
@@ -253,8 +254,12 @@ Native Android/iOS device behavior has not been verified for this change.
   outside coverage, uncertainty, denied permission, location disabled, offline and
   service failure, with retry/settings actions. Returning from settings after an
   explicit retry checks once. For an order submission the original request stays
-  pending across that retry/settings return and is sent only after the user taps
-  `تأكيد وإرسال الطلب`; browsing retries never replay an order. For iOS
+  pending during location acquisition; after the API confirms `AVAILABLE`, the
+  existing data source sends it immediately. Back, leave or cancellation stops
+  the active location stream and prevents the POST; browsing retries never
+  replay an order. After 10 seconds of a live acquisition, the screen advises
+  the customer to move toward a street-facing window or open area. Location
+  retries repeat with a one-second pause until success or cancellation. For iOS
   global Location Services being off, the banner gives the manual path Settings >
   Privacy & Security > Location Services and no misleading switch button. Per-app
   permission settings retain their own settings button.
@@ -274,13 +279,11 @@ Native Android/iOS device behavior has not been verified for this change.
   Permission denial, location services off, poor accuracy, connection failures
   and outside coverage have distinct messages and retry/settings guidance.
 - An order check (`CoverageController.checkForOrder`) keeps the original
-  submission pending. On success the screen remains open until the user taps
-  `تأكيد وإرسال الطلب`; only that tap completes the check and sends the same
-  order. `LOCATION_REQUIRED`/location off and permanent permission denial also
-  keep it pending across retry/settings return, so the order is not lost. Back,
-  browse/leave or session invalidation cancels it before any POST and the form
-  receives `CoverageOrderCancelled`; the user must submit again explicitly.
-  There is no success auto-dismiss.
+  submission pending during location/coverage verification. On `AVAILABLE`,
+  the existing data source sends the order immediately. `LOCATION_REQUIRED`
+  retries continue until success or cancellation. Back, leave or session
+  invalidation cancels it before any POST and the form receives
+  `CoverageOrderCancelled`.
 - Coverage checks that do not belong to an order only update the banner/screen;
   they never replay an order. Failure screens can be dismissed to browse or
   return to the unchanged form. The router stays mounted; ordinary and

@@ -127,7 +127,9 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
     if (!controller.isCustomer ||
         status == CoverageStatus.idle ||
         (status == CoverageStatus.disabled && !controller.orderFlowActive) ||
-        (status == CoverageStatus.available && orderSuccess && !controller.orderFlowActive) ||
+        (status == CoverageStatus.available &&
+            orderSuccess &&
+            !controller.orderFlowActive) ||
         status == CoverageStatus.sessionEnded) {
       _minimumCheckTimer?.cancel();
       _requested = false;
@@ -166,8 +168,7 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
 
   void _continue() {
     final controller = widget.controller;
-    if (controller.orderFlowActive && !controller.confirmingOrder) return;
-    controller.confirmOrderSubmission();
+    if (controller.orderFlowActive) return;
     _dismiss();
   }
 
@@ -228,6 +229,8 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                 builder: (screenContext) => CoverageCheckScreen(
                   status: _presentedStatus,
                   ordering: widget.controller.orderFlowActive,
+                  showLocationGuidance:
+                      widget.controller.locationGuidanceVisible,
                   onContinue: _continue,
                   onRetry: () async {
                     final handled = await widget.controller.retry();

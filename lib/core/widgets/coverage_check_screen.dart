@@ -17,6 +17,7 @@ class CoverageCheckScreen extends StatelessWidget {
     required this.onContinue,
     this.onLeave,
     this.ordering = false,
+    this.showLocationGuidance = false,
   });
 
   final CoverageStatus status;
@@ -24,6 +25,7 @@ class CoverageCheckScreen extends StatelessWidget {
   final VoidCallback onContinue;
   final VoidCallback? onLeave;
   final bool ordering;
+  final bool showLocationGuidance;
 
   static Future<LottieComposition> _decodeLocationAnimation(
     List<int> bytes,
@@ -38,6 +40,7 @@ class CoverageCheckScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = this.status;
     final ordering = this.ordering;
+    final showLocationGuidance = this.showLocationGuidance;
     final onRetry = this.onRetry;
     final onContinue = this.onContinue;
     final onLeave = this.onLeave;
@@ -48,7 +51,7 @@ class CoverageCheckScreen extends StatelessWidget {
     // it, so only the dismiss button stays.
     final dismissOnly = status == CoverageStatus.receptionClosed;
     final leave = onLeave ?? onContinue;
-    final (title, message, icon) = switch (status) {
+    final (title, baseMessage, icon) = switch (status) {
       CoverageStatus.idle => (
         'الخدمة عندك؟',
         'نتأكد من موقعك قبل إرسال الطلب.',
@@ -131,6 +134,10 @@ class CoverageCheckScreen extends StatelessWidget {
         Icons.account_circle_outlined,
       ),
     };
+    final message =
+        status == CoverageStatus.checking && ordering && showLocationGuidance
+        ? 'يرجى التوجه إلى نافذة تطل على الشارع أو إلى مكان مفتوح لتحسين دقة الموقع. سنواصل المحاولة.'
+        : baseMessage;
     final accent = allowed || busy || status == CoverageStatus.idle
         ? AppColors.primaryDark
         : AppColors.busy;
@@ -267,58 +274,56 @@ class CoverageCheckScreen extends StatelessWidget {
                         ] else if (!busy) ...[
                           const SizedBox(height: 24),
                           FilledButton(
-                              onPressed: allowed
-                                  ? onContinue
-                                  : dismissOnly
-                                  ? leave
-                                  : onRetry,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: AppColors.primaryDeep,
-                                minimumSize: const Size(0, 52),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 12,
-                                ),
-                                textStyle: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
+                            onPressed: allowed
+                                ? (ordering ? null : onContinue)
+                                : dismissOnly
+                                ? leave
+                                : onRetry,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: AppColors.primaryDeep,
+                              minimumSize: const Size(0, 52),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 12,
                               ),
-                              child: Text(
-                                allowed
-                                    ? (ordering
-                                          ? 'تأكيد وإرسال الطلب'
-                                          : 'متابعة التصفح')
-                                    : dismissOnly
-                                    ? (ordering
-                                          ? 'العودة إلى الطلب'
-                                          : 'متابعة التصفح')
-                                    : 'إعادة المحاولة',
-                                textAlign: TextAlign.center,
+                              textStyle: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            if (!allowed && !dismissOnly)
-                              TextButton(
-                                onPressed: leave,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: AppColors.textSecondary,
-                                  minimumSize: const Size(0, 48),
-                                ),
-                                child: Text(
-                                  ordering
-                                      ? 'العودة إلى الطلب'
-                                      : 'متابعة التصفح',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(fontFamily: 'Cairo'),
-                                ),
+                            child: Text(
+                              allowed
+                                  ? (ordering
+                                        ? 'جارٍ إرسال الطلب...'
+                                        : 'متابعة التصفح')
+                                  : dismissOnly
+                                  ? (ordering
+                                        ? 'العودة إلى الطلب'
+                                        : 'متابعة التصفح')
+                                  : 'إعادة المحاولة',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          if (!allowed && !dismissOnly)
+                            TextButton(
+                              onPressed: leave,
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.textSecondary,
+                                minimumSize: const Size(0, 48),
                               ),
-                          ],
+                              child: Text(
+                                ordering ? 'العودة إلى الطلب' : 'متابعة التصفح',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
                         ],
+                      ],
                     ),
                   ),
                 ),
