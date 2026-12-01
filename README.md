@@ -233,7 +233,7 @@ Native Android/iOS device behavior has not been verified for this change.
 - Each check first POSTs `{}` to `/client/coverage-check`. `DISABLED` allows
   ordering without requesting location permission. Only `400 LOCATION_REQUIRED`
   proceeds to foreground permission and a bounded position-stream subscription.
-  The subscription is cancelled after the first fix, error, 20-second deadline,
+  The subscription is cancelled after the first fix, error, 30-second deadline,
   session invalidation, disposal or backgrounding, invoking native location stop
   rather than merely timing out a Dart future. Permission-dialog `inactive`
   transitions do not cancel acquisition; paused/hidden/detached states do.
@@ -243,8 +243,9 @@ Native Android/iOS device behavior has not been verified for this change.
   obtains its own fresh fix and coverage check, then adds `location` containing
   `latitude`, `longitude`, `accuracy`, UTC `capturedAt`. It never reuses the banner's
   previous fix; only a live-stream timeout takes one best-effort OS last-known
-  read, still under the same gates. Local checks reject accuracy over 2 km,
-  nonpositive accuracy, fixes older than five minutes or over 30 seconds in the future.
+  read, still under the same gates. Local checks accept accuracy up to 5 km and
+  fixes up to 15 minutes old, matching the API; they still reject nonpositive
+  accuracy, malformed coordinates and fixes over 30 seconds in the future.
   Server geometry/accuracy and final order enforcement remain authoritative.
 - Only NEW order submission is blocked. Browsing, checkout forms, existing orders,
   cancellation, support, profile and logout remain available. The checkout banner

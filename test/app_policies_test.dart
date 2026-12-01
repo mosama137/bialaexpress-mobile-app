@@ -1245,17 +1245,17 @@ void main() {
   }
 
   test(
-    'location off, poor accuracy, stale/future fixes and timeout are not outside coverage',
+    'location off, fixes over API limits, future fixes and timeout are not outside coverage',
     () async {
       when(() => location.isEnabled()).thenAnswer((_) async => false);
       expect((await controller.check()).status, CoverageStatus.locationOff);
       when(() => location.isEnabled()).thenAnswer((_) async => true);
       when(
         () => location.current(),
-      ).thenAnswer((_) async => _fix(accuracy: 2001));
+      ).thenAnswer((_) async => _fix(accuracy: 5001));
       expect((await controller.check()).status, CoverageStatus.uncertain);
       for (final time in [
-        DateTime.now().subtract(const Duration(minutes: 6)),
+        DateTime.now().subtract(const Duration(minutes: 16)),
         DateTime.now().add(const Duration(minutes: 1)),
       ]) {
         when(
@@ -1272,6 +1272,16 @@ void main() {
         (await controller.check()).status,
         CoverageStatus.locationRequired,
       );
+
+      when(() => location.current()).thenAnswer(
+        (_) async => _fix(
+          accuracy: 5000,
+          timestamp: DateTime.now().subtract(
+            const Duration(minutes: 14, seconds: 59),
+          ),
+        ),
+      );
+      expect((await controller.check()).status, CoverageStatus.available);
     },
   );
 
@@ -1281,11 +1291,23 @@ void main() {
       when(() => location.current()).thenThrow(TimeoutException('test'));
       when(() => location.lastKnown()).thenAnswer((_) async => _fix());
       expect((await controller.check()).status, CoverageStatus.available);
-      // A 1500 m cached fix is accepted under the 2 km gate.
+      // A cached fix near both API limits is accepted by the client.
       when(
         () => location.lastKnown(),
-      ).thenAnswer((_) async => _fix(accuracy: 1500));
+      ).thenAnswer(
+        (_) async => _fix(
+          accuracy: 5000,
+          timestamp: DateTime.now().subtract(
+            const Duration(minutes: 14, seconds: 59),
+          ),
+        ),
+      );
       expect((await controller.check()).status, CoverageStatus.available);
+      // Accuracy beyond the API limit still rejects locally.
+      when(
+        () => location.lastKnown(),
+      ).thenAnswer((_) async => _fix(accuracy: 5001));
+      expect((await controller.check()).status, CoverageStatus.uncertain);
       // A stale cached fix still rejects instead of sending old coordinates.
       when(() => location.lastKnown()).thenAnswer(
         (_) async => _fix(

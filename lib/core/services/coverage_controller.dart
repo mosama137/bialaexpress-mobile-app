@@ -11,6 +11,9 @@ import '../network/api_endpoints.dart';
 import '../network/installed_app_headers.dart';
 import 'storage_service.dart';
 
+const _maxCoverageAccuracyMeters = 5000.0;
+const _maxCoverageFixAge = Duration(minutes: 15);
+
 enum CoverageStatus {
   idle,
   checking,
@@ -110,11 +113,11 @@ class ForegroundLocation {
       if (position == null) return null;
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 2000) {
+          position.accuracy > _maxCoverageAccuracyMeters) {
         return null;
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 5) ||
+      if (age > _maxCoverageFixAge ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
@@ -574,7 +577,7 @@ class CoverageController extends ChangeNotifier {
       }
       if (!position.accuracy.isFinite ||
           position.accuracy <= 0 ||
-          position.accuracy > 2000) {
+          position.accuracy > _maxCoverageAccuracyMeters) {
         if (kDebugMode) {
           debugPrint(
             '[CoverageLocation] Position accuracy insufficient: ${position.accuracy}m',
@@ -583,7 +586,7 @@ class CoverageController extends ChangeNotifier {
         return finish(CoverageStatus.uncertain);
       }
       final age = DateTime.now().toUtc().difference(position.timestamp.toUtc());
-      if (age > const Duration(minutes: 5) ||
+      if (age > _maxCoverageFixAge ||
           age < const Duration(seconds: -30) ||
           !position.latitude.isFinite ||
           position.latitude.abs() > 90 ||
