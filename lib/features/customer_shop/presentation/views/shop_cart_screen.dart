@@ -618,7 +618,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                 color: AppColors.textSecondary,
                               ),
                             ),
-                            if (isPricingLoading)
+                            if (isPricingLoading || pricingFailed)
                               const SizedBox(
                                 width: 16,
                                 height: 16,
@@ -626,19 +626,6 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                                   color: AppColors.primaryDark,
                                   size: 16,
                                   strokeWidth: 2,
-                                ),
-                              )
-                            else if (pricingFailed)
-                              TextButton(
-                                onPressed: () =>
-                                    context.read<PricingCubit>().load(),
-                                child: const Text(
-                                  'فشل التحميل، أعد المحاولة',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: AppColors.error,
-                                  ),
                                 ),
                               )
                             else

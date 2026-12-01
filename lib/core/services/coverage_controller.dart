@@ -346,6 +346,11 @@ class CoverageController extends ChangeNotifier {
 
   Timer? _autoRetryTimer;
 
+  bool _shouldAutoRetry(CoverageStatus status) =>
+      status == CoverageStatus.locationRequired ||
+      status == CoverageStatus.uncertain ||
+      status == CoverageStatus.unavailable;
+
   void _scheduleAutoRetry(int generation) {
     if (_autoRetryTimer?.isActive == true ||
         !_orderActive ||
@@ -354,17 +359,20 @@ class CoverageController extends ChangeNotifier {
         _orderResolution!.isCompleted) {
       return;
     }
-    if (_status != CoverageStatus.locationRequired) {
+    if (!_shouldAutoRetry(_status)) {
       return;
     }
-    _autoRetryTimer = Timer(Duration.zero, () async {
+    final delay = _status == CoverageStatus.unavailable
+        ? const Duration(seconds: 2)
+        : Duration.zero;
+    _autoRetryTimer = Timer(delay, () async {
       _autoRetryTimer = null;
       if (!_disposed &&
           _orderActive &&
           _current(generation) &&
           _orderResolution != null &&
           !_orderResolution!.isCompleted &&
-          _status == CoverageStatus.locationRequired) {
+          _shouldAutoRetry(_status)) {
         try {
           await check(fresh: true, prompt: true);
         } catch (_) {}
@@ -396,7 +404,7 @@ class CoverageController extends ChangeNotifier {
         completer.complete(decision);
         return;
       }
-      if (_status == CoverageStatus.locationRequired) {
+      if (_shouldAutoRetry(_status)) {
         _scheduleAutoRetry(generation);
       }
     }

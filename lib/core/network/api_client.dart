@@ -53,18 +53,18 @@ class ApiClient {
           // forever — the caller's `await` never resolves, so e.g. the
           // login button's spinner never stops. Every call now fails
           // through to a normal DioException instead.
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(seconds: 15),
-          sendTimeout: const Duration(seconds: 15),
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 30),
         ),
       ) {
     _refreshDio = Dio(
       BaseOptions(
         baseUrl: ApiConfig.baseUrl,
         headers: {'Content-Type': 'application/json', 'x-app-token': dotenv.env['APP_TOKEN'] ?? ''},
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-        sendTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 30),
       ),
     );
     final installedAppHeaders = InstalledAppHeaders();

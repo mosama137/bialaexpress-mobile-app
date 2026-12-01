@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/network/result.dart';
+import '../../../../core/widgets/list_skeleton.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -2496,13 +2497,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     List<ShopItem> liveExisting, {
     bool isStoreOpen = true,
   }) {
-    if (catalogState.status == ProductCatalogStatus.loading &&
+    if ((catalogState.status == ProductCatalogStatus.loading ||
+            catalogState.status == ProductCatalogStatus.failed) &&
         catalogState.products.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(32),
-        alignment: Alignment.center,
-        child: const CircularProgressIndicator(strokeWidth: 2),
-      );
+      return const ListSkeleton();
     }
 
     // Extract unique subcategories while preserving first-seen order

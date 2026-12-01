@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/widgets/list_skeleton.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -380,8 +381,9 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
                   }
                 },
                 builder: (context, state) {
-                  if (state.status == ShopStoresStatus.loading) {
-                    return const Center(child: CircularProgressIndicator());
+                  if (state.status == ShopStoresStatus.loading ||
+                      state.status == ShopStoresStatus.failed) {
+                    return const ListSkeleton();
                   }
 
                   final allStores = state.storesFor(apiCategory);

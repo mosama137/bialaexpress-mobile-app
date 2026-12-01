@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +19,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
   String? _inFlightCategory;
   int? _inFlightStoreId;
   int _requestGeneration = 0;
+  Timer? _retryTimer;
 
   ProductCatalogCubit(this._getProductsUseCase, this._storageService)
       : super(const ProductCatalogState());
@@ -177,6 +179,12 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
               errorMessage: message,
             ),
           );
+          _retryTimer?.cancel();
+          _retryTimer = Timer(const Duration(seconds: 2), () {
+            if (!isClosed && generation == _requestGeneration) {
+              load(category, storeId: storeId, forceRefresh: true);
+            }
+          });
         }
     }
   }
