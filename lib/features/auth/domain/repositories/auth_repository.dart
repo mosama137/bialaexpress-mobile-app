@@ -8,7 +8,9 @@ abstract class AuthRepository {
   Future<Result<AuthUser>> completeRegistration(
     String registrationToken,
     String fullName,
-    String address,
-  );
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  });
   Future<Result<void>> deleteAccount();
 }

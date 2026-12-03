@@ -7,6 +7,17 @@ import '../repositories/auth_repository.dart';
 class CompleteRegistrationUseCase {
   final AuthRepository _repository;
   CompleteRegistrationUseCase(this._repository);
-  Future<Result<AuthUser>> call(String token, String name, String address) =>
-      _repository.completeRegistration(token, name, address);
+  Future<Result<AuthUser>> call(
+    String token,
+    String name,
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  }) => _repository.completeRegistration(
+    token,
+    name,
+    address,
+    serviceAreaId: serviceAreaId,
+    suggestedAreaName: suggestedAreaName,
+  );
 }

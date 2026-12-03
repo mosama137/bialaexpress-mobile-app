@@ -123,6 +123,8 @@ class CaptainOrderModel {
   final double deliveryCost;
   final double collectedPrice;
   final String? address;
+  final String? serviceAreaId;
+  final String? serviceAreaName;
   final String? from;
   final String? to;
   final String receiverPhone;
@@ -147,6 +149,8 @@ class CaptainOrderModel {
     required this.deliveryCost,
     this.collectedPrice = 0,
     this.address,
+    this.serviceAreaId,
+    this.serviceAreaName,
     this.from,
     this.to,
     required this.receiverPhone,
@@ -194,6 +198,8 @@ class CaptainOrderModel {
           (rawShoppingDetails is Map<String, dynamic>
               ? rawShoppingDetails['address'] as String?
               : null),
+      serviceAreaId: json['serviceAreaId']?.toString(),
+      serviceAreaName: json['serviceAreaName']?.toString(),
       from: json['from'] as String?,
       to: json['to'] as String?,
       receiverPhone: json['receiverPhone'] as String? ?? '',
@@ -257,6 +263,8 @@ class CaptainOrderModel {
     deliveryCost: deliveryCost,
     collectedPrice: collectedPrice,
     address: address,
+    serviceAreaId: serviceAreaId,
+    serviceAreaName: serviceAreaName,
     from: from,
     to: to,
     receiverPhone: receiverPhone,

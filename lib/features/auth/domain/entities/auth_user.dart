@@ -7,6 +7,9 @@ class AuthUser extends Equatable {
   final String fullName;
   final String phoneNumber;
   final String? address;
+  final String? serviceAreaId;
+  final String? serviceAreaName;
+  final String? suggestedAreaName;
   final String role;
   final String fcmToken;
   final bool isActive;
@@ -19,6 +22,9 @@ class AuthUser extends Equatable {
     required this.fullName,
     required this.phoneNumber,
     this.address,
+    this.serviceAreaId,
+    this.serviceAreaName,
+    this.suggestedAreaName,
     required this.role,
     required this.fcmToken,
     required this.isActive,
@@ -33,6 +39,9 @@ class AuthUser extends Equatable {
     fullName,
     phoneNumber,
     address,
+    serviceAreaId,
+    serviceAreaName,
+    suggestedAreaName,
     role,
     fcmToken,
     isActive,

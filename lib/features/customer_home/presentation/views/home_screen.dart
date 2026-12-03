@@ -9,7 +9,12 @@ import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/widgets/order_pressure_banner.dart';
+import '../../../../core/widgets/service_area_picker.dart';
+import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
+import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
@@ -137,6 +142,41 @@ class _HomeScreenState extends State<HomeScreen>
                 children: [
                   const OrderPressureBanner(
                     margin: EdgeInsets.only(top: 8, bottom: 4),
+                  ),
+                  BlocBuilder<PricingCubit, PricingState>(
+                    bloc: getIt<PricingCubit>(),
+                    builder: (context, pricingState) {
+                      final storage = getIt<StorageService>();
+                      final unavailable =
+                          storage.isOtherServiceArea ||
+                          (pricingState is PricingLoaded &&
+                              pricingState.pricing.serviceUnavailable);
+                      if (!unavailable) return const SizedBox.shrink();
+                      final msg = pricingState is PricingLoaded &&
+                              pricingState.pricing.message != null
+                          ? pricingState.pricing.message!
+                          : 'نعمل على التواجد في منطقتك قريباً، شكراً';
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        child: AreaUnavailableBanner(
+                          message: msg,
+                          onChangeArea: () async {
+                            final picked = await showServiceAreaPickerDialog(
+                              context,
+                              initialAreaId: storage.getServiceAreaId(),
+                              initialSuggestedName: storage.getSuggestedAreaName(),
+                            );
+                            if (picked != null) {
+                              await getIt<UserProfileService>().update(
+                                serviceAreaId: picked.serviceAreaId,
+                                suggestedAreaName: picked.suggestedAreaName,
+                              );
+                              await getIt<PricingCubit>().load(force: true);
+                            }
+                          },
+                        ),
+                      );
+                    },
                   ),
                   const CustomerLandingHeader(),
                   HomeOffersSection(key: _offersKey),

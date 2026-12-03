@@ -22,7 +22,9 @@ import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
+import '../../../../core/models/client_service_area.dart';
 import '../../../../core/widgets/order_pressure_banner.dart';
+import '../../../../core/widgets/service_area_picker.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
@@ -365,7 +367,16 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                     pricingState is PricingInitial ||
                     pricingState is PricingLoading;
                 final pricingFailed = pricingState is PricingError;
-                final canSubmit = cart.isNotEmpty && !isLoading;
+                final areaUnavailable =
+                    getIt<StorageService>().isOtherServiceArea ||
+                    (pricingState is PricingLoaded &&
+                        pricingState.pricing.serviceUnavailable);
+                final unavailableMsg = pricingState is PricingLoaded &&
+                        pricingState.pricing.message != null
+                    ? pricingState.pricing.message!
+                    : kAreaUnavailableMessage;
+                final canSubmit =
+                    cart.isNotEmpty && !isLoading && !areaUnavailable;
 
                 if (cart.isEmpty) {
                   return Center(
@@ -603,6 +614,27 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                           ),
                           const SizedBox(height: 6),
                         ],
+                        if (areaUnavailable)
+                          AreaUnavailableBanner(
+                            message: unavailableMsg,
+                            onChangeArea: () async {
+                              final storage = getIt<StorageService>();
+                              final picked = await showServiceAreaPickerDialog(
+                                context,
+                                initialAreaId: storage.getServiceAreaId(),
+                                initialSuggestedName:
+                                    storage.getSuggestedAreaName(),
+                              );
+                              if (picked != null) {
+                                await getIt<UserProfileService>().update(
+                                  serviceAreaId: picked.serviceAreaId,
+                                  suggestedAreaName: picked.suggestedAreaName,
+                                );
+                                await getIt<PricingCubit>().load(force: true);
+                              }
+                            },
+                          )
+                        else
                         Wrap(
                           alignment: WrapAlignment.spaceBetween,
                           crossAxisAlignment: WrapCrossAlignment.center,

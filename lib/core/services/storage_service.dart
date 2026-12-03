@@ -18,6 +18,11 @@ class StorageService extends ChangeNotifier {
   static const String _fullNameKey = 'user_full_name';
   static const String _phoneNumberKey = 'user_phone_number';
   static const String _addressKey = 'user_address';
+  static const String _serviceAreaIdKey = 'user_service_area_id';
+  static const String _serviceAreaNameKey = 'user_service_area_name';
+  static const String _suggestedAreaNameKey = 'user_suggested_area_name';
+  bool _profileSyncedThisSession = false;
+  bool get profileSyncedThisSession => _profileSyncedThisSession;
   int _sessionGeneration = 0;
   // Invalidates native work immediately, before asynchronous profile writes
   // finish and the role is ready to trigger checks for the next session.
@@ -88,10 +93,16 @@ class StorageService extends ChangeNotifier {
     required String fullName,
     required String phoneNumber,
     String? address,
+    String? serviceAreaId,
+    bool updateServiceArea = false,
+    String? serviceAreaName,
+    String? suggestedAreaName,
+    bool markSynced = false,
   }) async {
     if (_isLoggingOut) return;
     if (getUserId() != userId) {
       _sessionGeneration++;
+      _profileSyncedThisSession = false;
       sessionInvalidation.notifyListeners();
       final generation = _sessionGeneration;
       await clearCartRecipientInfo();
@@ -109,12 +120,38 @@ class StorageService extends ChangeNotifier {
     } else {
       await _prefs.setString(_addressKey, address);
     }
+    if (!isCurrentSession(generation)) return;
+    if (updateServiceArea) {
+      if (serviceAreaId == null || serviceAreaId.isEmpty) {
+        await _prefs.remove(_serviceAreaIdKey);
+        await _prefs.remove(_serviceAreaNameKey);
+        await _prefs.remove(_suggestedAreaNameKey);
+      } else {
+        await _prefs.setString(_serviceAreaIdKey, serviceAreaId);
+        if (serviceAreaName == null || serviceAreaName.isEmpty) {
+          await _prefs.remove(_serviceAreaNameKey);
+        } else {
+          await _prefs.setString(_serviceAreaNameKey, serviceAreaName);
+        }
+        if (suggestedAreaName == null || suggestedAreaName.isEmpty) {
+          await _prefs.remove(_suggestedAreaNameKey);
+        } else {
+          await _prefs.setString(_suggestedAreaNameKey, suggestedAreaName);
+        }
+      }
+    }
+    if (markSynced) _profileSyncedThisSession = true;
+    notifyListeners();
   }
 
   int? getUserId() => _prefs.getInt(_userIdKey);
   String? getFullName() => _prefs.getString(_fullNameKey);
   String? getPhoneNumber() => _prefs.getString(_phoneNumberKey);
   String? getAddress() => _prefs.getString(_addressKey);
+  String? getServiceAreaId() => _prefs.getString(_serviceAreaIdKey);
+  String? getServiceAreaName() => _prefs.getString(_serviceAreaNameKey);
+  String? getSuggestedAreaName() => _prefs.getString(_suggestedAreaNameKey);
+  bool get isOtherServiceArea => getServiceAreaId() == 'OTHER';
 
   /// Recent shipping recipients for the store quick-add flow. Scoped to the
   /// signed-in account so switching users never leaks recipients.
@@ -324,6 +361,7 @@ class StorageService extends ChangeNotifier {
   /// Clear user login session data while preserving onboarding completion.
   Future<bool> clearSession() async {
     _sessionGeneration++;
+    _profileSyncedThisSession = false;
     sessionInvalidation.notifyListeners();
     final recipientsKey = _shippingRecipientsKey;
     final prescriptionDraftKey = _prescriptionDraftKey;
@@ -337,6 +375,9 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(recipientsKey),
       _prefs.remove(prescriptionDraftKey),
       _prefs.remove(_addressKey),
+      _prefs.remove(_serviceAreaIdKey),
+      _prefs.remove(_serviceAreaNameKey),
+      _prefs.remove(_suggestedAreaNameKey),
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),
       _prefs.remove(_phoneNumberKey),

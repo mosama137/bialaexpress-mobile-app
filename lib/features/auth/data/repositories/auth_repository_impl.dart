@@ -75,12 +75,16 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<Result<AuthUser>> completeRegistration(
     String registrationToken,
     String fullName,
-    String address,
-  ) => _run(
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  }) => _run(
     () async => (await _remote.completeRegistration(
       registrationToken,
       fullName,
       address,
+      serviceAreaId: serviceAreaId,
+      suggestedAreaName: suggestedAreaName,
     )).toEntity(),
     registration: true,
   );

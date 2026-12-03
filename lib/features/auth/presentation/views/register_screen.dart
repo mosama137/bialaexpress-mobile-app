@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/models/client_service_area.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_input_decoration.dart';
@@ -8,6 +9,7 @@ import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_logo.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/auth_form_layout.dart';
+import '../../../../core/widgets/service_area_picker.dart';
 import '../../../../core/widgets/webview_screen.dart';
 import '../cubit/auth_cubit.dart';
 
@@ -20,12 +22,48 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _name = TextEditingController();
   final _address = TextEditingController();
+  final _suggestedArea = TextEditingController();
   bool _consent = false;
+  ClientServiceAreasPayload? _areasPayload;
+  bool _loadingAreas = true;
+  String? _areasError;
+  String? _selectedAreaId;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAreas();
+  }
+
+  Future<void> _loadAreas() async {
+    setState(() {
+      _loadingAreas = true;
+      _areasError = null;
+    });
+    try {
+      final payload = await fetchClientServiceAreas(authenticated: false);
+      if (mounted) {
+        setState(() {
+          _areasPayload = payload;
+          if (_selectedAreaId == null && payload.areas.length == 1) {
+            _selectedAreaId = payload.areas.first.id;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _areasError = 'تعذر تحميل مناطق الخدمة، اضغط لإعادة المحاولة');
+      }
+    } finally {
+      if (mounted) setState(() => _loadingAreas = false);
+    }
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _suggestedArea.dispose();
     super.dispose();
   }
 
@@ -34,7 +72,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
       AppSnackbar.error(context, 'برجاء الموافقة على سياسة الخصوصية');
       return;
     }
-    context.read<AuthCubit>().completeProfile(_name.text, _address.text);
+    if (_selectedAreaId == null || _selectedAreaId!.isEmpty) {
+      AppSnackbar.error(context, 'يرجى اختيار منطقتك أولاً');
+      return;
+    }
+    final suggested = _suggestedArea.text.trim();
+    if (_selectedAreaId == kOtherServiceAreaId && suggested.length < 2) {
+      AppSnackbar.error(context, 'يرجى كتابة اسم منطقتك لاقتراحها');
+      return;
+    }
+    context.read<AuthCubit>().completeProfile(
+      _name.text,
+      _address.text,
+      serviceAreaId: _selectedAreaId,
+      suggestedAreaName: _selectedAreaId == kOtherServiceAreaId ? suggested : null,
+    );
   }
 
   @override
@@ -51,7 +103,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         backEnabled: !busy,
         children: [
           const Center(child: AppLogo()),
-          const SizedBox(height: 56),
+          const SizedBox(height: 36),
           const Text(
             'إنشاء حساب جديد',
             textAlign: TextAlign.center,
@@ -64,7 +116,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'أدخل اسمك وعنوانك للمتابعة',
+            'أدخل اسمك ومنطقتك وعنوانك للمتابعة',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Cairo',
@@ -72,7 +124,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               color: AppColors.textSecondary,
             ),
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 28),
           TextField(
             controller: _name,
             enabled: !busy,
@@ -83,6 +135,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
               'الاسم بالكامل',
             ).copyWith(counterText: ''),
           ),
+          const SizedBox(height: 16),
+          if (_loadingAreas)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: AppLoadingIndicator(size: 24)),
+            )
+          else if (_areasPayload == null)
+            OutlinedButton.icon(
+              onPressed: busy ? null : _loadAreas,
+              icon: const Icon(Icons.refresh),
+              label: Text(
+                _areasError ?? 'إعادة تحميل مناطق الخدمة',
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+              ),
+            )
+          else
+            ServiceAreaSelectorFields(
+              areas: _areasPayload!.areas,
+              places: _areasPayload!.places,
+              selectedAreaId: _selectedAreaId,
+              suggestedController: _suggestedArea,
+              enabled: !busy,
+              onAreaChanged: (v) => setState(() => _selectedAreaId = v),
+            ),
           const SizedBox(height: 16),
           TextField(
             controller: _address,

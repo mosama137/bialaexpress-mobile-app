@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/di/injection.dart';
+import '../../../../core/models/client_service_area.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/user_profile_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/checkout_layout.dart';
+import '../../../../core/widgets/service_area_picker.dart';
+import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../shipping_request_args.dart';
 import '../widgets/shipping_step_progress.dart';
 import '../widgets/shipping_wizard_footer.dart';
@@ -27,6 +33,12 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
   bool? _isOutside;
 
   bool get _isReceiver => widget.args.role == ShippingPartyRole.receiver;
+  String get _areaName {
+    final name = getIt<StorageService>().getServiceAreaName()?.trim();
+    if (name != null && name.isNotEmpty && name != 'أخرى') return name;
+    return 'مدينة بيلا';
+  }
+  bool get _areaUnavailable => getIt<StorageService>().isOtherServiceArea;
 
   @override
   void initState() {
@@ -36,17 +48,17 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
       steps: () => [
         AppTourStep(
           targetKey: _insideCardKey,
-          title: _isReceiver ? 'استلام من داخل بيلا' : 'شحن داخل المدينة',
+          title: _isReceiver ? 'استلام من داخل $_areaName' : 'شحن داخل $_areaName',
           description: _isReceiver
-              ? 'اختار ده لو الشحنة هتتجاب من داخل بيلا.'
-              : 'اختار ده لو التوصيل هيكون داخل بيلا.',
+              ? 'اختار ده لو الشحنة هتتجاب من داخل $_areaName.'
+              : 'اختار ده لو التوصيل هيكون داخل $_areaName.',
         ),
         AppTourStep(
           targetKey: _outsideCardKey,
-          title: _isReceiver ? 'استلام من خارج بيلا' : 'شحن خارج المدينة',
+          title: _isReceiver ? 'استلام من خارج $_areaName' : 'شحن خارج $_areaName',
           description: _isReceiver
-              ? 'اختار ده لو الشحنة هتتجاب من خارج بيلا أو الأماكن المجاورة.'
-              : 'اختار ده لو التوصيل هيكون خارج بيلا أو للأماكن المجاورة.',
+              ? 'اختار ده لو الشحنة هتتجاب من خارج $_areaName أو الأماكن المجاورة.'
+              : 'اختار ده لو التوصيل هيكون خارج $_areaName أو للأماكن المجاورة.',
         ),
       ],
     );
@@ -121,11 +133,11 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                     _ScopeCard(
                       cardKey: _insideCardKey,
                       title: _isReceiver
-                          ? 'استلام من مدينة بيلا'
-                          : 'شحن داخل مدينة بيلا',
+                          ? 'استلام من داخل $_areaName'
+                          : 'شحن داخل $_areaName',
                       subtitle: _isReceiver
-                          ? 'هنستلم الشحنة من داخل بيلا'
-                          : 'توصيل داخل بيلا',
+                          ? 'هنستلم الشحنة من داخل $_areaName'
+                          : 'توصيل داخل $_areaName',
                       image: 'assets/images/shipping-local.webp',
                       selected: _isOutside == false,
                       onTap: () => setState(() => _isOutside = false),
@@ -133,10 +145,10 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                     _ScopeCard(
                       cardKey: _outsideCardKey,
                       title: _isReceiver
-                          ? 'استلام من خارج مدينة بيلا'
-                          : 'شحن خارج مدينة بيلا',
+                          ? 'استلام من خارج $_areaName'
+                          : 'شحن خارج $_areaName',
                       subtitle: _isReceiver
-                          ? 'هنستلم من خارج بيلا أو الأماكن المجاورة'
+                          ? 'هنستلم من خارج $_areaName أو الأماكن المجاورة'
                           : 'توصيل للأماكن المجاورة',
                       image: 'assets/images/shipping-outside.webp',
                       selected: _isOutside == true,
@@ -165,12 +177,32 @@ class _ShippingScopeScreenState extends State<ShippingScopeScreen>
                 },
               ),
               const SizedBox(height: 16),
+              if (_areaUnavailable)
+                AreaUnavailableBanner(
+                  message: kAreaUnavailableMessage,
+                  onChangeArea: () async {
+                    final storage = getIt<StorageService>();
+                    final picked = await showServiceAreaPickerDialog(
+                      context,
+                      initialAreaId: storage.getServiceAreaId(),
+                      initialSuggestedName: storage.getSuggestedAreaName(),
+                    );
+                    if (picked != null) {
+                      await getIt<UserProfileService>().update(
+                        serviceAreaId: picked.serviceAreaId,
+                        suggestedAreaName: picked.suggestedAreaName,
+                      );
+                      await getIt<PricingCubit>().load(force: true);
+                      if (mounted) setState(() {});
+                    }
+                  },
+                ),
             ],
           ),
           footer: ShippingWizardFooter(
             summary: const [],
             actionLabel: 'التالي',
-            onAction: _isOutside == null ? null : _continue,
+            onAction: (_isOutside == null || _areaUnavailable) ? null : _continue,
           ),
         ),
       ),

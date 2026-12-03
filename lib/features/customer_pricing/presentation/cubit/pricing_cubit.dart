@@ -16,6 +16,11 @@ class PricingCubit extends Cubit<PricingState> {
     load();
   }
 
+  void reset() {
+    _retryTimer?.cancel();
+    if (!isClosed) emit(PricingInitial());
+  }
+
   Future<void> load({bool force = false}) async {
     if (state is PricingLoading || (!force && state is PricingLoaded)) return;
     _retryTimer?.cancel();

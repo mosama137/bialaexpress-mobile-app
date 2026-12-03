@@ -24,7 +24,9 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/internal_shipment_card.dart';
+import '../../../../core/models/client_service_area.dart';
 import '../../../../core/widgets/order_pressure_banner.dart';
+import '../../../../core/widgets/service_area_picker.dart';
 import '../../../customer_history/data/datasources/order_remote_datasource.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
@@ -406,7 +408,6 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       if (draft.name.text.trim().isEmpty ||
           !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone) ||
           draft.address.text.trim().isEmpty ||
-          draft.notes.text.trim().isEmpty ||
           !collectionValid) {
         setState(() => _step = 1);
         AppSnackbar.error(context, 'راجع بيانات الشحنات');
@@ -570,6 +571,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
     required int limit,
     bool phone = false,
     bool money = false,
+    bool optional = false,
     int lines = 1,
     String? hintText,
     List<TextInputFormatter>? inputFormatters,
@@ -608,7 +610,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
           ),
           validator: (raw) {
             final value = raw?.trim() ?? '';
-            if (value.isEmpty) return 'هذا الحقل مطلوب';
+            if (value.isEmpty) return optional ? null : 'هذا الحقل مطلوب';
             if ((phone ? raw!.length : value.length) > limit) {
               return 'النص أطول من المسموح';
             }
@@ -632,7 +634,10 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   @override
   Widget build(BuildContext context) {
     final pricing = context.watch<PricingCubit>().state;
-    final unitCents = pricing is PricingLoaded
+    final areaUnavailable =
+        getIt<StorageService>().isOtherServiceArea ||
+        (pricing is PricingLoaded && pricing.pricing.serviceUnavailable);
+    final unitCents = (pricing is PricingLoaded && !areaUnavailable)
         ? pricing.pricing.internal?.deliveryCostCents
         : null;
     final total = unitCents == null
@@ -640,6 +645,7 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
         : internalDeliveryCents(unitCents, _drafts.length, discount: _discount);
     final canSubmit =
         !_busy &&
+        !areaUnavailable &&
         !_checkingPromo &&
         !_catalogLoading &&
         _catalog?.enabled == true &&
@@ -819,12 +825,13 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
               ],
               _field(
                 _isReceiver
-                    ? 'وصف الشحنة المطلوب جلبها'
-                    : 'وصف الشحنة وملاحظات التوصيل',
+                    ? 'وصف الشحنة المطلوب جلبها (اختياري)'
+                    : 'وصف الشحنة وملاحظات التوصيل (اختياري)',
                 entry.$2.notes,
                 limit: 300,
                 lines: 2,
-                hintText: 'صف محتوى الشحنة',
+                optional: true,
+                hintText: 'صف محتوى الشحنة (اختياري)',
               ),
               if (!_isReceiver)
                 _field(
@@ -1055,10 +1062,12 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
                   : '${centsMoney(collectionTotal)} ج.م',
             ),
           if (total == null)
-            const Text(
-              'جاري تحميل الأسعار...',
-              style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-            ),
+            getIt<StorageService>().isOtherServiceArea
+                ? const AreaUnavailableBanner(message: kAreaUnavailableMessage)
+                : const Text(
+                    'جاري تحميل الأسعار...',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                  ),
         ],
       ),
       const SizedBox(height: 8),

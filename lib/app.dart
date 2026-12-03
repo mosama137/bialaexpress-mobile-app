@@ -13,6 +13,8 @@ import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 import 'core/widgets/coverage_check_host.dart';
 import 'core/widgets/rating_prompt_host.dart';
+import 'core/widgets/service_area_picker.dart';
+import 'features/customer_pricing/presentation/cubit/pricing_cubit.dart';
 import 'features/customer_history/data/orders_history_store.dart';
 import 'features/driver_home/presentation/cubit/driver_session_cubit.dart';
 
@@ -64,6 +66,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         getIt<DriverSessionCubit>().refreshNow();
       } else if (!storage.isLoggingOut && storage.getUserRole() == 'customer') {
         getIt<OrderPressureController>().refresh(force: true);
+        getIt<UserProfileService>().refresh();
+        if (getIt.isRegistered<PricingCubit>()) {
+          getIt<PricingCubit>().load(force: true);
+        }
       }
     }
   }
@@ -79,11 +85,13 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         value: AppTheme.systemOverlayStyle,
         child: RatingPromptHost(
           router: appRouter,
-          child: CoverageCheckHost(
-            controller: getIt<CoverageController>(),
-            router: appRouter,
-            navigationObserver: coverageNavigationObserver,
-            child: child ?? const SizedBox.shrink(),
+          child: MandatoryServiceAreaHost(
+            child: CoverageCheckHost(
+              controller: getIt<CoverageController>(),
+              router: appRouter,
+              navigationObserver: coverageNavigationObserver,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       ),

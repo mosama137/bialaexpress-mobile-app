@@ -26,11 +26,23 @@ class ShippingRoute extends Equatable {
 }
 
 class ClientPricing extends Equatable {
+  final String? serviceAreaId;
+  final String? serviceAreaName;
+  final bool serviceUnavailable;
+  final String? message;
   final List<ShopPricingTier> shopping;
-  final ShippingPrice? internal; // DB singleton — null when unseeded
+  final ShippingPrice? internal; // DB per-area singleton — null when unseeded
   final List<ShippingRoute> external;
 
-  const ClientPricing({required this.shopping, required this.internal, required this.external});
+  const ClientPricing({
+    this.serviceAreaId,
+    this.serviceAreaName,
+    this.serviceUnavailable = false,
+    this.message,
+    required this.shopping,
+    required this.internal,
+    required this.external,
+  });
 
   /// Lowest seeded tier that covers `count`; falls back to the highest tier if `count`
   /// exceeds every seeded shopCount. Returns null only when nothing is seeded at all.
@@ -47,5 +59,13 @@ class ClientPricing extends Equatable {
   }
 
   @override
-  List<Object?> get props => [shopping, internal, external];
+  List<Object?> get props => [
+    serviceAreaId,
+    serviceAreaName,
+    serviceUnavailable,
+    message,
+    shopping,
+    internal,
+    external,
+  ];
 }

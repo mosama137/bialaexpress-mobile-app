@@ -61,7 +61,12 @@ class AuthCubit extends Cubit<AuthState> {
     emit(const AuthInitial());
   }
 
-  Future<void> completeProfile(String fullName, String address) async {
+  Future<void> completeProfile(
+    String fullName,
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  }) async {
     if (isClosed || isBusy || _registrationToken == null) return;
     final name = fullName.trim();
     final savedAddress = address.trim();
@@ -72,12 +77,23 @@ class AuthCubit extends Cubit<AuthState> {
       emit(const AuthError('أدخل الاسم والعنوان (حتى 50 حرفاً لكل منهما)'));
       return;
     }
+    if (serviceAreaId == null || serviceAreaId.trim().isEmpty) {
+      emit(const AuthError('يرجى اختيار منطقتك أولاً'));
+      return;
+    }
+    if (serviceAreaId == 'OTHER' &&
+        (suggestedAreaName == null || suggestedAreaName.trim().length < 2)) {
+      emit(const AuthError('يرجى كتابة اسم منطقتك لاقتراحها'));
+      return;
+    }
     emit(const AuthLoading());
     try {
       final result = await _completeRegistration(
         _registrationToken!,
         name,
         savedAddress,
+        serviceAreaId: serviceAreaId,
+        suggestedAreaName: suggestedAreaName,
       );
       if (isClosed) return;
       if (result is Failure<AuthUser> &&
@@ -220,6 +236,11 @@ class AuthCubit extends Cubit<AuthState> {
           fullName: user.fullName,
           phoneNumber: user.phoneNumber,
           address: user.address,
+          updateServiceArea: true,
+          serviceAreaId: user.serviceAreaId,
+          serviceAreaName: user.serviceAreaName,
+          suggestedAreaName: user.suggestedAreaName,
+          markSynced: true,
         );
         _registrationToken = null;
         _phoneNumber = null;

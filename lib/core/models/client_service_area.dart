@@ -1,3 +1,7 @@
+const String kOtherServiceAreaId = 'OTHER';
+const String kDefaultServiceAreaId = 'BILLA';
+const String kAreaUnavailableMessage = 'نعمل على التواجد في منطقتك قريباً، شكراً';
+
 class AreaCenter {
   final double latitude;
   final double longitude;
@@ -45,8 +49,8 @@ class ClientServiceArea {
   };
 
   static const ClientServiceArea defaultBiala = ClientServiceArea(
-    id: 'biala',
-    name: 'بيلا (المدينة)',
+    id: kDefaultServiceAreaId,
+    name: 'مدينة بيلا',
     center: AreaCenter(latitude: 31.178000, longitude: 31.221000),
   );
 
@@ -59,4 +63,32 @@ class ClientServiceArea {
 
   @override
   int get hashCode => id.hashCode;
+}
+
+class ClientServiceAreasPayload {
+  final bool enforceOrders;
+  final List<ClientServiceArea> areas;
+  final List<String> places;
+
+  const ClientServiceAreasPayload({
+    required this.enforceOrders,
+    required this.areas,
+    this.places = const [],
+  });
+
+  factory ClientServiceAreasPayload.fromJson(Map<String, dynamic> json) {
+    final rawAreas = json['areas'] as List? ?? const [];
+    final rawPlaces = json['places'] as List? ?? const [];
+    return ClientServiceAreasPayload(
+      enforceOrders: json['enforceOrders'] as bool? ?? false,
+      areas: rawAreas
+          .whereType<Map>()
+          .map((e) => ClientServiceArea.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      places: rawPlaces
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+    );
+  }
 }

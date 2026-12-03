@@ -1105,6 +1105,10 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
             isLtr: true,
             callPhoneNumber: _hasValue(order.receiverPhone) ? order.receiverPhone : null,
           ),
+          if (_hasValue(order.serviceAreaName)) ...[
+            const Divider(height: 24, color: AppColors.inactive),
+            _buildInfoRow('المنطقة', order.serviceAreaName!),
+          ],
           const Divider(height: 24, color: AppColors.inactive),
           _buildInfoRow(
             'العنوان',

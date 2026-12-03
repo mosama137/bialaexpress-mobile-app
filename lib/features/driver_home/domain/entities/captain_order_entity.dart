@@ -280,6 +280,8 @@ class CaptainOrderEntity extends Equatable {
   final double deliveryCost;
   final double collectedPrice;
   final String? address;
+  final String? serviceAreaId;
+  final String? serviceAreaName;
   final String? from;
   final String? to;
   final String receiverPhone;
@@ -308,6 +310,8 @@ class CaptainOrderEntity extends Equatable {
     required this.deliveryCost,
     this.collectedPrice = 0,
     this.address,
+    this.serviceAreaId,
+    this.serviceAreaName,
     this.from,
     this.to,
     required this.receiverPhone,
@@ -384,6 +388,8 @@ class CaptainOrderEntity extends Equatable {
     deliveryCost: deliveryCost ?? this.deliveryCost,
     collectedPrice: collectedPrice,
     address: address,
+    serviceAreaId: serviceAreaId,
+    serviceAreaName: serviceAreaName,
     from: from,
     to: to,
     receiverPhone: receiverPhone,
@@ -410,6 +416,8 @@ class CaptainOrderEntity extends Equatable {
     deliveryCost,
     collectedPrice,
     address,
+    serviceAreaId,
+    serviceAreaName,
     from,
     to,
     receiverPhone,

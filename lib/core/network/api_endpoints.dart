@@ -12,6 +12,7 @@ class ApiEndpoints {
 
   // Auth
   static const String appCheck = '/auth/app-check';
+  static const String publicServiceAreas = '/auth/service-areas';
   static const String requestOtp = '/auth/otp/request';
   static const String verifyOtp = '/auth/otp/verify';
   static const String completeRegistration = '/auth/register/complete';

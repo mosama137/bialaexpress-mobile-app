@@ -14,8 +14,10 @@ abstract class AuthRemoteDataSource {
   Future<AuthResponseModel> completeRegistration(
     String registrationToken,
     String fullName,
-    String address,
-  );
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  });
   Future<void> deleteAccount();
 }
 
@@ -77,14 +79,20 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   Future<AuthResponseModel> completeRegistration(
     String registrationToken,
     String fullName,
-    String address,
-  ) async {
+    String address, {
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  }) async {
     final response = await _apiClient.dio.post(
       ApiEndpoints.completeRegistration,
       data: {
         'registrationToken': registrationToken,
         'fullName': fullName.trim(),
         'address': address.trim(),
+        if (serviceAreaId != null && serviceAreaId.trim().isNotEmpty)
+          'serviceAreaId': serviceAreaId.trim(),
+        if (suggestedAreaName != null && suggestedAreaName.trim().isNotEmpty)
+          'suggestedAreaName': suggestedAreaName.trim(),
         if (_fcmService.cachedToken != null)
           'fcmToken': _fcmService.cachedToken,
       },

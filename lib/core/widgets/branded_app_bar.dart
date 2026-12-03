@@ -87,10 +87,23 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
             height: toolbarHeight,
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final address = getIt<StorageService>().getAddress();
-                final deliveryAddress = (address != null && address.trim().isNotEmpty)
-                    ? address.trim()
-                    : 'بيلا';
+                final storage = getIt<StorageService>();
+                return ListenableBuilder(
+                  listenable: storage,
+                  builder: (context, _) {
+                final address = storage.getAddress();
+                final areaName = storage.isOtherServiceArea
+                    ? (storage.getSuggestedAreaName()?.trim().isNotEmpty == true
+                        ? storage.getSuggestedAreaName()!.trim()
+                        : 'أخرى')
+                    : storage.getServiceAreaName()?.trim();
+                final cleanAddress = address?.trim() ?? '';
+                final deliveryAddress = [
+                  if (areaName != null && areaName.isNotEmpty) areaName,
+                  if (cleanAddress.isNotEmpty) cleanAddress,
+                ].join(' - ');
+                final displayLocation =
+                    deliveryAddress.isNotEmpty ? deliveryAddress : 'مدينة بيلا';
                 final headerContent = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -160,7 +173,7 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                'التوصيل إلى: $deliveryAddress',
+                                'التوصيل إلى: $displayLocation',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -186,6 +199,8 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                       child: headerContent,
                     ),
                   ),
+                );
+                  },
                 );
               },
             ),

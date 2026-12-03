@@ -18,6 +18,7 @@ import '../../../../core/widgets/app_rating_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/customer_service_card.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
+import '../../../../core/widgets/service_area_picker.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../../core/widgets/webview_screen.dart';
 import '../cubit/profile_cubit.dart';
@@ -166,6 +167,29 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     title: 'رقم الهاتف',
                                     subtitle: profile.phone,
                                     subtitleTextDirection: TextDirection.ltr,
+                                  ),
+                                  AccountTile(
+                                    icon: Icons.location_city_outlined,
+                                    title: 'منطقة الخدمة',
+                                    subtitle: profile.displayAreaLabel,
+                                    onTap: () async {
+                                      final picked =
+                                          await showServiceAreaPickerDialog(
+                                            context,
+                                            initialAreaId: profile.serviceAreaId,
+                                            initialSuggestedName:
+                                                profile.suggestedAreaName,
+                                          );
+                                      if (picked != null && context.mounted) {
+                                        await context
+                                            .read<ProfileCubit>()
+                                            .updateServiceArea(
+                                              picked.serviceAreaId,
+                                              suggestedAreaName:
+                                                  picked.suggestedAreaName,
+                                            );
+                                      }
+                                    },
                                   ),
                                   AccountTile(
                                     icon: Icons.location_on_outlined,

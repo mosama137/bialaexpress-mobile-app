@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/models/client_service_area.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/coverage_controller.dart';
 import '../../../../core/services/order_pressure_controller.dart';
@@ -19,6 +20,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/order_pressure_banner.dart';
+import '../../../../core/widgets/service_area_picker.dart';
 import '../../../customer_history/domain/usecases/check_promo_usecase.dart';
 import '../../../customer_pricing/domain/entities/client_pricing.dart'
     show ShippingRoute;
@@ -44,17 +46,28 @@ class _ExternalPlace {
   const _ExternalPlace({required this.name, required this.route});
 }
 
-const _shippingHub = 'بيلا';
+String _normalizeHubName(String value) =>
+    value.trim().replaceFirst(RegExp(r'^مدينة\s+'), '').replaceAll(RegExp(r'\s+'), ' ');
 
-List<_ExternalPlace> _externalPlaces(List<ShippingRoute> routes) {
+List<_ExternalPlace> _externalPlaces(
+  List<ShippingRoute> routes,
+  String hubName,
+) {
+  final hubNorm = _normalizeHubName(hubName);
   final places = <String, ShippingRoute>{};
   for (final route in routes) {
     final from = route.from.trim();
     final to = route.to.trim();
+    final fromNorm = _normalizeHubName(from);
+    final toNorm = _normalizeHubName(to);
     String? name;
-    if (from == _shippingHub && to.isNotEmpty && to != _shippingHub) {
+    if (fromNorm == hubNorm && to.isNotEmpty && toNorm != hubNorm) {
       name = to;
-    } else if (to == _shippingHub && from.isNotEmpty && from != _shippingHub) {
+    } else if (toNorm == hubNorm && from.isNotEmpty && fromNorm != hubNorm) {
+      name = from;
+    } else if (to.isNotEmpty && toNorm != hubNorm) {
+      name = to;
+    } else if (from.isNotEmpty && fromNorm != hubNorm) {
       name = from;
     }
     if (name != null) places.putIfAbsent(name, () => route);
@@ -116,6 +129,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
   String? _selectedShipmentType;
   ShippingRoute? _selectedRoute;
   String? _selectedPlace;
+  String get _shippingHub {
+    final name = _storageService.getServiceAreaName()?.trim();
+    if (name != null && name.isNotEmpty && name != 'أخرى') return name;
+    return 'مدينة بيلا';
+  }
+
   String? get _pickupLocation {
     if (!_isOutside || _selectedPlace == null) return null;
     return _isReceiver ? _selectedPlace : _shippingHub;
@@ -243,8 +262,8 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
             targetKey: _routeCardKey,
             title: 'بيانات المسار',
             description: _isReceiver
-                ? 'اختار مكان استلام الشحنة، والتسليم هيتم في بيلا.'
-                : 'اختار مكان تسليم الشحنة، والاستلام هيتم من بيلا.',
+                ? 'اختار مكان استلام الشحنة، والتسليم هيتم في $_shippingHub.'
+                : 'اختار مكان تسليم الشحنة، والاستلام هيتم من $_shippingHub.',
           ),
           AppTourStep(
             targetKey: _placeKey,
@@ -432,8 +451,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     final message = switch (true) {
       _ when collectedPriceError => 'سعر التحصيل يجب أن يكون أرقامًا فقط',
       _ when _selectedShipmentType == null => 'الرجاء اختيار نوع الشحنة',
-      _ when _descriptionController.text.trim().isEmpty =>
-        'الرجاء إدخال وصف الشحنة',
       _ when promoPending => 'طبّق كود الخصم أو امسحه قبل المتابعة',
       _ => null,
     };
@@ -742,10 +759,12 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
                   '${(double.tryParse(_collectedPriceController.text.trim()) ?? 0).toStringAsFixed(2)} ج.م',
             ),
           if (resolvedDeliveryCost == null)
-            const Text(
-              'جاري تحميل الأسعار...',
-              style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
-            ),
+            _storageService.isOtherServiceArea
+                ? const AreaUnavailableBanner(message: kAreaUnavailableMessage)
+                : const Text(
+                    'جاري تحميل الأسعار...',
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                  ),
         ],
       ),
       const SizedBox(height: 8),
@@ -799,8 +818,13 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
           builder: (context, state) {
             final isOutside = state.isOutside;
             final pricingState = context.watch<PricingCubit>().state;
-            final externalPlaces = pricingState is PricingLoaded
-                ? _externalPlaces(pricingState.pricing.external)
+            final areaUnavailable =
+                _storageService.isOtherServiceArea ||
+                (pricingState is PricingLoaded &&
+                    pricingState.pricing.serviceUnavailable);
+            final externalPlaces =
+                (pricingState is PricingLoaded && !areaUnavailable)
+                ? _externalPlaces(pricingState.pricing.external, _shippingHub)
                 : const <_ExternalPlace>[];
             final resolvedDeliveryCost = isOutside
                 ? _selectedRoute?.deliveryCost

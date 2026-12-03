@@ -24,10 +24,18 @@ class UserProfileService {
     }
   }
 
-  Future<bool> update({String? fullName, String? address}) => _request(
+  Future<bool> update({
+    String? fullName,
+    String? address,
+    String? serviceAreaId,
+    String? suggestedAreaName,
+  }) => _request(
     data: {
       if (fullName != null) 'fullName': fullName.trim(),
       if (address != null) 'address': address.trim(),
+      if (serviceAreaId != null) 'serviceAreaId': serviceAreaId.trim(),
+      if (suggestedAreaName != null)
+        'suggestedAreaName': suggestedAreaName.trim(),
     },
   );
 
@@ -73,6 +81,11 @@ class UserProfileService {
         address: user.containsKey('address')
             ? user['address'] as String?
             : _storage.getAddress(),
+        updateServiceArea: user.containsKey('serviceAreaId'),
+        serviceAreaId: user['serviceAreaId']?.toString(),
+        serviceAreaName: user['serviceAreaName']?.toString(),
+        suggestedAreaName: user['suggestedAreaName']?.toString(),
+        markSynced: true,
       );
       return _storage.isCurrentSession(generation) &&
           id == _storage.getUserId();
