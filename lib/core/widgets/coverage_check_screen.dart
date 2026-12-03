@@ -84,9 +84,7 @@ class CoverageCheckScreen extends StatelessWidget {
       ),
       CoverageStatus.uncertain => (
         'نحتاج موقع أدق',
-        ordering
-            ? 'جاري إعادة المحاولة تلقائياً... يرجى التواجد في مكان مفتوح.'
-            : 'فعّل الموقع الدقيق وجرّب من مكان مفتوح.',
+        'فعّل الموقع الدقيق من الإعدادات أو اقترب من نافذة وجرّب تاني.',
         Icons.gps_not_fixed_rounded,
       ),
       CoverageStatus.denied => (
@@ -108,9 +106,7 @@ class CoverageCheckScreen extends StatelessWidget {
       ),
       CoverageStatus.locationRequired => (
         'موقعك مش واضح',
-        ordering
-            ? 'جاري إعادة المحاولة تلقائياً... يرجى التواجد في مكان مفتوح.'
-            : 'جرّب تاني من مكان مفتوح.',
+        'تعذر تحديد موقعك حالياً. تأكد من تفعيل الواي فاي والموقع أو اقترب من نافذة وجرّب تاني.',
         Icons.location_searching_rounded,
       ),
       CoverageStatus.offline => (

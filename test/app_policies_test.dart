@@ -97,13 +97,49 @@ class _StreamingLocation extends ForegroundLocation {
   );
   @override
   Stream<Position> positions([
-    LocationAccuracy accuracy = LocationAccuracy.high,
+    LocationAccuracy accuracy = LocationAccuracy.medium,
+    bool forceLocationManager = false,
   ]) => stream.stream;
   @override
   Future<bool> isEnabled() async => true;
   @override
   Future<LocationPermission> permission() async =>
       LocationPermission.whileInUse;
+  @override
+  Future<LocationAccuracyStatus> locationAccuracy() async =>
+      LocationAccuracyStatus.precise;
+}
+
+class _StagedStreamingLocation extends ForegroundLocation {
+  _StagedStreamingLocation(this._onStage, {this.enabled = true});
+
+  final Stream<Position> Function(
+    int index,
+    LocationAccuracy accuracy,
+    bool forceLocationManager,
+  )
+  _onStage;
+  final bool enabled;
+  final List<(LocationAccuracy, bool)> calls = [];
+
+  @override
+  Stream<Position> positions([
+    LocationAccuracy accuracy = LocationAccuracy.medium,
+    bool forceLocationManager = false,
+  ]) {
+    final index = calls.length;
+    calls.add((accuracy, forceLocationManager));
+    return _onStage(index, accuracy, forceLocationManager);
+  }
+
+  @override
+  Future<bool> isEnabled() async => enabled;
+  @override
+  Future<LocationPermission> permission() async =>
+      LocationPermission.whileInUse;
+  @override
+  Future<LocationAccuracyStatus> locationAccuracy() async =>
+      LocationAccuracyStatus.precise;
 }
 
 class _Location extends Mock implements ForegroundLocation {}
@@ -137,6 +173,7 @@ class _Server implements HttpClientAdapter {
   String coverage = 'AVAILABLE';
   String? orderError;
   String? probeError;
+  String? dateHeader;
   Completer<void>? probeWait;
   final probeCalled = Completer<void>();
   bool requireRefresh = false;
@@ -226,6 +263,7 @@ class _Server implements HttpClientAdapter {
       status,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
+        if (dateHeader != null) 'date': [dateHeader!],
       },
     );
   }
@@ -276,6 +314,10 @@ void main() {
   late _PackageReader packageReader;
   late _Tokens tokens;
 
+  setUpAll(() {
+    registerFallbackValue(Duration.zero);
+  });
+
   setUp(() async {
     previousOverrides = HttpOverrides.current;
     HttpOverrides.global = _NoNetwork();
@@ -303,6 +345,9 @@ void main() {
     when(
       () => location.requestPermission(),
     ).thenAnswer((_) async => LocationPermission.whileInUse);
+    when(
+      () => location.locationAccuracy(),
+    ).thenAnswer((_) async => LocationAccuracyStatus.precise);
     when(() => location.current()).thenAnswer((_) async => _fix());
     when(() => location.lastKnown()).thenAnswer((_) async => null);
     when(() => location.openAppSettings()).thenAnswer((_) async => true);
@@ -1367,7 +1412,7 @@ void main() {
   );
 
   test(
-    'auto-retry after location required automatically resolves order when fix becomes available',
+    'location required does not infinitely auto-retry and resolves when user retries',
     () async {
       var attempts = 0;
       when(() => location.current()).thenAnswer((_) async {
@@ -1379,13 +1424,216 @@ void main() {
       when(() => location.lastKnown()).thenAnswer((_) async => null);
       controller.start();
       final submit = orders.createOrder({'orderType': 'SHOPPING'});
+      for (
+        var i = 0;
+        i < 1000 && controller.status == CoverageStatus.checking;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(controller.status, CoverageStatus.locationRequired);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      // Must stay paused on the retry screen rather than looping endlessly.
+      expect(attempts, 1);
+      expect(controller.orderFlowActive, isTrue);
 
+      await controller.retry();
       final order = await submit;
       expect(order, isNotNull);
       expect(attempts, 2);
       expect(server.orders, hasLength(1));
       expect(server.orders.first.data['location']['latitude'], 31.0);
       expect(server.orders.first.data['location']['longitude'], 31.0);
+    },
+  );
+
+  test(
+    'staged acquisition tries medium, high, then low+forceLocationManager and succeeds on fallback',
+    () async {
+      final staged = _StagedStreamingLocation((index, accuracy, forceLM) {
+        if (index < 2) {
+          return const Stream<Position>.empty();
+        }
+        return Stream<Position>.value(_fix(accuracy: 400));
+      });
+
+      final position = await staged.current();
+      expect(position.accuracy, 400);
+      expect(staged.calls, [
+        (LocationAccuracy.medium, false),
+        (LocationAccuracy.high, false),
+        (LocationAccuracy.low, true),
+      ]);
+    },
+  );
+
+  test(
+    'staged acquisition reports uncertain when all stages yield only inaccurate fixes',
+    () async {
+      final staged = _StagedStreamingLocation(
+        (index, accuracy, forceLM) =>
+            Stream<Position>.value(_fix(accuracy: 3800)),
+      );
+
+      await expectLater(
+        staged.current(),
+        throwsA(
+          isA<CoverageBlocked>().having(
+            (e) => e.status,
+            'status',
+            CoverageStatus.uncertain,
+          ),
+        ),
+      );
+      expect(staged.calls, [
+        (LocationAccuracy.medium, false),
+        (LocationAccuracy.high, false),
+        (LocationAccuracy.low, true),
+      ]);
+    },
+  );
+
+  test(
+    'GMS locationServicesDisabled while enabled advances to next stage with forceLocationManager',
+    () async {
+      final staged = _StagedStreamingLocation((index, accuracy, forceLM) {
+        if (!forceLM) {
+          return Stream<Position>.error(
+            const LocationServiceDisabledException(),
+          );
+        }
+        return Stream<Position>.value(_fix(accuracy: 120));
+      }, enabled: true);
+
+      final position = await staged.current();
+      expect(position.accuracy, 120);
+      expect(staged.calls.last, (LocationAccuracy.low, true));
+    },
+  );
+
+  test(
+    'reduced accuracy fails fast as uncertain and opens app settings on retry',
+    () async {
+      when(
+        () => location.locationAccuracy(),
+      ).thenAnswer((_) async => LocationAccuracyStatus.reduced);
+      when(
+        () => location.current(reducedAccuracy: true),
+      ).thenThrow(const CoverageBlocked(CoverageStatus.uncertain));
+
+      controller.start();
+      final submit = orders.createOrder({'orderType': 'SHOPPING'});
+      for (
+        var i = 0;
+        i < 1000 && controller.status == CoverageStatus.checking;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(controller.status, CoverageStatus.uncertain);
+      expect(controller.orderFlowActive, isTrue);
+
+      // Retrying while still reduced opens app settings so user can enable precise location.
+      expect(await controller.retry(), isTrue);
+      verify(() => location.openAppSettings()).called(1);
+
+      // Returning from settings with precise location enabled resolves the pending order.
+      controller.setForeground(false);
+      when(
+        () => location.locationAccuracy(),
+      ).thenAnswer((_) async => LocationAccuracyStatus.precise);
+      when(() => location.current()).thenAnswer((_) async => _fix());
+      controller.setForeground(true);
+
+      final order = await submit;
+      expect(order, isNotNull);
+      expect(server.orders, hasLength(1));
+    },
+  );
+
+  test(
+    'stream LocationServiceDisabledException and PermissionDeniedException are not swallowed',
+    () async {
+      when(
+        () => location.current(),
+      ).thenThrow(const LocationServiceDisabledException());
+      expect((await controller.check()).status, CoverageStatus.locationOff);
+
+      when(
+        () => location.current(),
+      ).thenThrow(const PermissionDeniedException('denied'));
+      expect((await controller.check()).status, CoverageStatus.denied);
+    },
+  );
+
+  test(
+    'clock skew aligns live fix capturedAt using server Date header while rejecting stale fixes',
+    () async {
+      final realNow = DateTime.utc(2026, 12, 3, 10, 0, 0);
+      // Device clock is 5 minutes fast -> offset = -5 minutes.
+      final skewedDeviceNow = realNow.add(const Duration(minutes: 5));
+      const offset = Duration(minutes: -5);
+
+      // Network fix stamped by skewed device clock: aligned back to server time.
+      final aligned = resolveCoverageCapturedAt(
+        skewedDeviceNow,
+        clockOffset: offset,
+        now: skewedDeviceNow,
+      );
+      expect(aligned, realNow);
+
+      // GPS satellite fix stamped with true UTC: accepted directly.
+      final gpsAligned = resolveCoverageCapturedAt(
+        realNow,
+        clockOffset: offset,
+        now: skewedDeviceNow,
+      );
+      expect(gpsAligned, realNow);
+
+      // Truly stale fix (20 minutes old under both clocks): still rejected.
+      final stale = resolveCoverageCapturedAt(
+        realNow.subtract(const Duration(minutes: 20)),
+        clockOffset: offset,
+        now: skewedDeviceNow,
+      );
+      expect(stale, isNull);
+
+      // End-to-end controller check with server Date header 10 minutes behind device clock.
+      final serverTime = DateTime.now().toUtc().subtract(
+        const Duration(minutes: 10),
+      );
+      const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      String two(int v) => v.toString().padLeft(2, '0');
+      server.dateHeader =
+          '${weekdays[serverTime.weekday - 1]}, ${two(serverTime.day)} ${months[serverTime.month - 1]} ${serverTime.year} ${two(serverTime.hour)}:${two(serverTime.minute)}:${two(serverTime.second)} GMT';
+      when(
+        () => location.lastKnown(clockOffset: any(named: 'clockOffset')),
+      ).thenAnswer((_) async => null);
+      when(
+        () => location.current(
+          reducedAccuracy: any(named: 'reducedAccuracy'),
+          clockOffset: any(named: 'clockOffset'),
+        ),
+      ).thenAnswer((_) async => _fix(timestamp: DateTime.now().toUtc()));
+
+      final decision = await controller.check();
+      expect(decision.status, CoverageStatus.available);
+      final sentAt = DateTime.parse(decision.location!['capturedAt'] as String);
+      expect(sentAt.difference(serverTime).abs(), lessThan(const Duration(seconds: 5)));
     },
   );
 
