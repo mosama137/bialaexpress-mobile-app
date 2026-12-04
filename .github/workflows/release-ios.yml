@@ -178,7 +178,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          flutter config --enable-ios
+          flutter config --enable-ios --no-enable-swift-package-manager
           flutter pub get
 
       - name: Build IPA bundle

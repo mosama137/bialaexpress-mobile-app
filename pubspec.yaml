@@ -82,6 +82,11 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # Keep CocoaPods enabled so ios/Podfile applies BYPASS_PERMISSION_LOCATION_ALWAYS=1
+  # to geolocator_apple (SwiftPM does not propagate Podfile preprocessor macros,
+  # which causes App Store Connect ITMS-90683 for NSLocationAlwaysAndWhenInUseUsageDescription).
+  config:
+    enable-swift-package-manager: false
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
