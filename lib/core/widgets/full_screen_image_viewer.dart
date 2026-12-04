@@ -1,8 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../cache/app_image_cache_manager.dart';
 import '../theme/app_colors.dart';
 import 'app_snackbar.dart';
 
@@ -12,7 +12,7 @@ Future<void> shareNetworkImageFile(
   String? title,
 }) async {
   try {
-    final file = await DefaultCacheManager().getSingleFile(imageUrl);
+    final file = await AppImageCacheManager.active.getSingleFile(imageUrl);
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'image/webp')],

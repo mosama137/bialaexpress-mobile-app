@@ -1,8 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/cache/app_image_cache_manager.dart';
 import '../../../../core/cache/cache_store.dart';
 import '../../../../core/network/result.dart';
+import '../../../../core/utils/retry_scheduler.dart';
 import '../../domain/entities/ad.dart';
 import '../../domain/usecases/get_ads_usecase.dart';
 
@@ -10,18 +12,36 @@ import '../../domain/usecases/get_ads_usecase.dart';
 class AdsCubit extends Cubit<List<Ad>> {
   final GetAdsUseCase _getAdsUseCase;
   final CacheStore _cacheStore;
-  final BaseCacheManager _cacheManager = DefaultCacheManager();
+  final BaseCacheManager? _customCacheManager;
+  final RetryScheduler _retryScheduler;
 
   static const _adsCacheKey = 'ads';
 
-  AdsCubit(this._getAdsUseCase, this._cacheStore) : super(const []) {
+  AdsCubit(
+    this._getAdsUseCase,
+    this._cacheStore, [
+    @ignoreParam RetryScheduler? retryScheduler,
+    @ignoreParam BaseCacheManager? cacheManager,
+  ]) : _retryScheduler = retryScheduler ?? RetryScheduler(maxAttempts: 3),
+       _customCacheManager = cacheManager,
+       super(const []) {
     reload();
   }
 
-  Future<void> reload() async {
+  BaseCacheManager get _cacheManager =>
+      _customCacheManager ?? AppImageCacheManager.active;
+
+  Future<void> reload({bool isRetry = false}) async {
+    if (!isRetry) {
+      _retryScheduler.reset();
+    } else {
+      _retryScheduler.cancel();
+    }
+
     var baseline = state;
     if (baseline.isEmpty) {
       final persistedAds = await _loadPersistedAds();
+      if (isClosed) return;
       if (persistedAds != null && persistedAds.isNotEmpty) {
         final shuffled = List<Ad>.from(persistedAds)..shuffle();
         baseline = shuffled;
@@ -30,16 +50,29 @@ class AdsCubit extends Cubit<List<Ad>> {
     }
 
     final result = await _getAdsUseCase.call();
+    if (isClosed) return;
     switch (result) {
       case Success(data: final ads):
+        _retryScheduler.reset();
         await _syncCache(previous: baseline, next: ads);
+        if (isClosed) return;
         await _persistAds(ads);
+        if (isClosed) return;
         emit(List<Ad>.from(ads)..shuffle());
       case Failure():
         if (baseline.isEmpty) {
           emit(const []); // carousel already hides when empty — matches existing UX
         }
+        _retryScheduler.schedule(() {
+          if (!isClosed) reload(isRetry: true);
+        });
     }
+  }
+
+  @override
+  Future<void> close() {
+    _retryScheduler.dispose();
+    return super.close();
   }
 
   Future<void> _persistAds(List<Ad> ads) async {
@@ -71,18 +104,22 @@ class AdsCubit extends Cubit<List<Ad>> {
   }
 
   Future<void> _cacheAd(String imgUrl) async {
-    final existing = await _cacheManager.getFileFromCache(imgUrl);
-    if (existing != null) return;
+    final url = imgUrl.trim();
+    if (url.isEmpty) return;
     try {
-      await _cacheManager.downloadFile(imgUrl);
+      final existing = await _cacheManager.getFileFromCache(url);
+      if (existing != null) return;
+      await _cacheManager.downloadFile(url);
     } catch (_) {
       // Non-fatal: CachedNetworkImage will retry the fetch when rendered.
     }
   }
 
   Future<void> _evictAd(String imgUrl) async {
+    final url = imgUrl.trim();
+    if (url.isEmpty) return;
     try {
-      await _cacheManager.removeFile(imgUrl);
+      await _cacheManager.removeFile(url);
     } catch (_) {
       // Non-fatal: file may already be evicted or never cached.
     }

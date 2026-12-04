@@ -12,18 +12,57 @@ import '../../domain/usecases/get_products_usecase.dart';
 import 'product_catalog_state.dart';
 
 class ProductCatalogCubit extends Cubit<ProductCatalogState> {
+  static const Duration defaultFreshTtl = Duration(minutes: 2);
+  static const int _maxMemoryEntries = 10;
+  static final Expando<Map<String, _CachedCatalog>> _memoryCacheByStorage =
+      Expando<Map<String, _CachedCatalog>>('product_catalog_memory_cache');
+
   final GetProductsUseCase? _getProductsUseCase;
   final StorageService? _storageService;
+  final Duration _freshTtl;
+  final DateTime Function() _now;
   final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
   Future<void>? _inFlight;
   String? _inFlightCategory;
   int? _inFlightStoreId;
   int _requestGeneration = 0;
 
-  ProductCatalogCubit(this._getProductsUseCase, this._storageService)
-      : super(const ProductCatalogState());
+  ProductCatalogCubit(
+    this._getProductsUseCase,
+    this._storageService, {
+    Duration freshTtl = defaultFreshTtl,
+    DateTime Function()? now,
+  }) : _freshTtl = freshTtl,
+       _now = now ?? DateTime.now,
+       super(const ProductCatalogState()) {
+    addSessionInvalidationListener(_storageService, _clearMemoryCache);
+  }
 
   ProductCatalogCubit.empty() : this(null, null);
+
+  static String _memoryKey(String category, int? storeId) =>
+      storeId != null ? '${category}_$storeId' : category;
+
+  Map<String, _CachedCatalog>? _memoryMap() {
+    final storage = _storageService;
+    if (storage == null) return null;
+    return _memoryCacheByStorage[storage] ??= <String, _CachedCatalog>{};
+  }
+
+  void _clearMemoryCache() {
+    _memoryMap()?.clear();
+  }
+
+  void _writeMemoryCache(String category, int? storeId, _CachedCatalog entry) {
+    final map = _memoryMap();
+    if (map == null) return;
+    final key = _memoryKey(category, storeId);
+    map.remove(key);
+    map[key] = entry;
+    while (map.length > _maxMemoryEntries) {
+      map.remove(map.keys.first);
+    }
+  }
 
   Future<void> load(String? category, {int? storeId, bool forceRefresh = false}) {
     final useCase = _getProductsUseCase;
@@ -48,6 +87,24 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
     }
 
     final cached = _readCache(category, storeId);
+    final now = _now();
+
+    if (!forceRefresh &&
+        cached != null &&
+        !cached.fetchedAt.isAfter(now) &&
+        now.difference(cached.fetchedAt) < _freshTtl) {
+      emit(
+        ProductCatalogState(
+          status: ProductCatalogStatus.loaded,
+          category: category,
+          storeId: storeId,
+          products: cached.products,
+          fetchedAt: cached.fetchedAt,
+          isRefreshing: false,
+        ),
+      );
+      return Future.value();
+    }
 
     if (_inFlight != null && _inFlightCategory == category && _inFlightStoreId == storeId) {
       return _inFlight!;
@@ -101,9 +158,18 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
 
     switch (result) {
       case Success(data: final batch):
-        final now = DateTime.now();
+        final now = _now();
 
         if (batch.isNotModified && cached != null) {
+          _writeMemoryCache(
+            category,
+            storeId,
+            _CachedCatalog(
+              fetchedAt: now,
+              cacheId: batch.cacheId ?? cached.cacheId,
+              products: cached.products,
+            ),
+          );
           emit(
             ProductCatalogState(
               status: ProductCatalogStatus.loaded,
@@ -118,6 +184,15 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
         }
 
         final products = batch.products;
+        _writeMemoryCache(
+          category,
+          storeId,
+          _CachedCatalog(
+            fetchedAt: now,
+            cacheId: batch.cacheId,
+            products: products,
+          ),
+        );
         try {
           await _storageService!.saveProductCatalogJson(
             category,
@@ -195,11 +270,16 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
 
   @override
   Future<void> close() {
+    removeSessionInvalidationListener(_storageService, _clearMemoryCache);
     _retryScheduler.dispose();
     return super.close();
   }
 
   _CachedCatalog? _readCache(String category, int? storeId) {
+    final memKey = _memoryKey(category, storeId);
+    final inMemory = _memoryMap()?[memKey];
+    if (inMemory != null) return inMemory;
+
     final raw = _storageService?.getProductCatalogJson(category, storeId);
     if (raw == null) return null;
 
@@ -222,7 +302,13 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             ).toEntity(),
           )
           .toList();
-      return _CachedCatalog(fetchedAt: fetchedAt, cacheId: cacheId, products: products);
+      final entry = _CachedCatalog(
+        fetchedAt: fetchedAt,
+        cacheId: cacheId,
+        products: products,
+      );
+      _writeMemoryCache(category, storeId, entry);
+      return entry;
     } catch (_) {
       return null;
     }

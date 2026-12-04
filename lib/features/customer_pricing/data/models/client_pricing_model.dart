@@ -56,6 +56,45 @@ class ClientPricingModel {
     );
   }
 
+  factory ClientPricingModel.fromEntity(ClientPricing entity) => ClientPricingModel(
+    serviceAreaId: entity.serviceAreaId,
+    serviceAreaName: entity.serviceAreaName,
+    serviceUnavailable: entity.serviceUnavailable,
+    message: entity.message,
+    shopping: entity.shopping,
+    internal: entity.internal,
+    external: entity.external,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'serviceAreaId': serviceAreaId,
+    'serviceAreaName': serviceAreaName,
+    'serviceUnavailable': serviceUnavailable,
+    'message': message,
+    'shopping': shopping
+        .map(
+          (tier) => {
+            'shopCount': tier.shopCount,
+            'deliveryCost': tier.deliveryCost.toString(),
+          },
+        )
+        .toList(),
+    'internal': internal == null
+        ? const <Map<String, dynamic>>[]
+        : [
+            {'deliveryCost': internal!.deliveryCost.toString()},
+          ],
+    'external': external
+        .map(
+          (route) => {
+            'from': route.from,
+            'to': route.to,
+            'deliveryCost': route.deliveryCost.toString(),
+          },
+        )
+        .toList(),
+  };
+
   ClientPricing toEntity() => ClientPricing(
     serviceAreaId: serviceAreaId,
     serviceAreaName: serviceAreaName,

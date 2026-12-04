@@ -28,10 +28,16 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
 
   /// [initial]/[stream] are injectable seams for tests — production code
   /// always uses the real `Connectivity()` plugin instance.
+  ///
+  /// When [initial] is omitted (production), we start optimistically online
+  /// until `checkConnectivity()` resolves so the offline banner does not flash
+  /// red on cold start or prematurely gate startup requests.
   ConnectivityCubit({
     @ignoreParam ConnectivityResult? initial,
     @ignoreParam Stream<List<ConnectivityResult>>? stream,
-  }) : super(_stateFor(initial ?? ConnectivityResult.none)) {
+  }) : super(
+         initial != null ? _stateFor(initial) : const ConnectivityOnline(),
+       ) {
     _subscription = (stream ?? Connectivity().onConnectivityChanged).listen(
       (results) {
         if (!isClosed) emit(_stateForResults(results));
@@ -40,7 +46,7 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     if (initial == null) {
       Connectivity().checkConnectivity().then((results) {
         if (!isClosed) emit(_stateForResults(results));
-      });
+      }).catchError((_) {});
     }
   }
 

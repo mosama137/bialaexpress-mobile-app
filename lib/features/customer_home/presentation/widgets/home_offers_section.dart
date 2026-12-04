@@ -10,6 +10,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/retry_scheduler.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_products/data/models/catalog_product_model.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
@@ -33,6 +34,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
   bool get hasOffers => _offers.isNotEmpty;
 
   final ScrollController _scrollController = ScrollController();
+  final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
   Timer? _timer;
   Timer? _resumeTimer;
   bool _isUserInteracting = false;
@@ -107,7 +109,12 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
     }
   }
 
-  Future<void> reload() async {
+  Future<void> reload({bool isRetry = false}) async {
+    if (!isRetry) {
+      _retryScheduler.reset();
+    } else {
+      _retryScheduler.cancel();
+    }
     if (!getIt.isRegistered<ProductsRepository>()) {
       if (mounted) {
         setState(() {
@@ -124,6 +131,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
       if (!mounted) return;
       switch (result) {
         case Success(data: final offers):
+          _retryScheduler.reset();
           unawaited(_persistCache(offers));
           setState(() {
             _offers = List<CatalogProduct>.from(offers)..shuffle();
@@ -134,11 +142,17 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
           setState(() {
             _isLoading = false;
           });
+          _retryScheduler.schedule(() {
+            if (mounted) reload(isRetry: true);
+          });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
+        });
+        _retryScheduler.schedule(() {
+          if (mounted) reload(isRetry: true);
         });
       }
     }
@@ -182,6 +196,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
 
   @override
   void dispose() {
+    _retryScheduler.dispose();
     _timer?.cancel();
     _resumeTimer?.cancel();
     _scrollController.dispose();

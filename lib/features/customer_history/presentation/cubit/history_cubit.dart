@@ -76,25 +76,27 @@ class HistoryCubit extends Cubit<HistoryState> {
     );
     if (isClosed || generation != _loadGeneration) return;
     switch (result) {
-      case Success(data: final summaries):
+      case Success(data: final summaries, cachedAt: final resultCachedAt):
         final orders = summaries.map((s) {
           final order = s.toHistoryOrder();
           return order.details != null
               ? order
               : order.copyWith(details: _store.detailFor(s.id)?.details);
         }).toList();
-        // A page-1 Success while offline came from the repository's cache
-        // fallback (Task 7) — surface when it was cached so the UI can flag
-        // it, instead of presenting it as indistinguishable from fresh data.
-        final cachedAt = _connectivity.isOffline
-            ? await _cache.cachedAt(
-                    OrderRepositoryImpl.historyCacheKeyFor(
-                      status: status,
-                      limit: _pageLimit,
-                    ),
-                  ) ??
-                  await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
-            : null;
+        // A page-1 Success while offline (or on a network transport fallback)
+        // came from the repository's cache — surface when it was cached so the
+        // UI can flag it instead of presenting stale data as fresh.
+        final cachedAt =
+            resultCachedAt ??
+            (_connectivity.isOffline
+                ? await _cache.cachedAt(
+                        OrderRepositoryImpl.historyCacheKeyFor(
+                          status: status,
+                          limit: _pageLimit,
+                        ),
+                      ) ??
+                      await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
+                : null);
         if (isClosed || generation != _loadGeneration) return;
         emit(
           HistorySuccess(

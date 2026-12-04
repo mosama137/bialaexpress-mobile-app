@@ -5,7 +5,12 @@ sealed class Result<T> {
 
 class Success<T> extends Result<T> {
   final T data;
-  const Success(this.data);
+
+  /// Non-null when [data] was served from an offline/fallback cache snapshot
+  /// rather than a live network response.
+  final DateTime? cachedAt;
+
+  const Success(this.data, {this.cachedAt});
 }
 
 class Failure<T> extends Result<T> {

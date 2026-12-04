@@ -37,8 +37,9 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
     var result = await _listOrdersUseCase.call(page: page, limit: 20);
     while (true) {
       if (isClosed || generation != _generation) return;
-      if (result case Success(data: final rows)) {
+      if (result case Success(data: final rows, cachedAt: final resultCachedAt)) {
         if (_connectivity.isOffline ||
+            resultCachedAt != null ||
             rows.length < 20 ||
             rows.any((s) => s.id.toString() == id)) {
           break;
@@ -50,13 +51,17 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
     }
     if (isClosed || generation != _generation) return;
     switch (result) {
-      case Success(data: final summaries):
+      case Success(data: final summaries, cachedAt: final resultCachedAt):
         final match = summaries.where((s) => s.id.toString() == id).firstOrNull;
-        final cachedAt = _connectivity.isOffline
-            ? await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
-            : null;
+        final isOfflineOrCached =
+            _connectivity.isOffline || resultCachedAt != null;
+        final cachedAt =
+            resultCachedAt ??
+            (_connectivity.isOffline
+                ? await _cache.cachedAt(OrderRepositoryImpl.historyCacheKey)
+                : null);
         if (isClosed || generation != _generation) return;
-        if (_connectivity.isOffline && cached != null) {
+        if (isOfflineOrCached && cached != null) {
           emit(OrderDetailsSuccess(cached, isLocalSnapshot: true));
           return;
         }
@@ -76,7 +81,7 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
               cachedAt: cachedAt,
             ),
           );
-        } else if (cached != null && _connectivity.isOffline) {
+        } else if (cached != null && isOfflineOrCached) {
           emit(OrderDetailsSuccess(cached, isLocalSnapshot: true));
         } else {
           emit(const OrderDetailsError('لم يتم العثور على الطلب'));

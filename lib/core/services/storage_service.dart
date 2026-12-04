@@ -41,8 +41,11 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientFallbackKey =
       'shop_cart_recipient_fallback_v2';
   static const String _productCatalogPrefix = 'product_catalog_v1_';
+  static const String _productCatalogLruKey = 'product_catalog_lru_v1';
+  static const int maxCachedCatalogs = 15;
   static const String _homeOffersCacheKey = 'home_offers_cache_v1';
   static const String _shopStoresCacheKey = 'shop_stores_cache_v1';
+  static const String _clientPricingCacheKey = 'client_pricing_cache_v1';
   static const String _shippingRecipientsPrefix = 'shipping_recipients_v1_';
   static const int _shippingRecipientsLimit = 8;
   static const String _prescriptionDraftPrefix = 'prescription_draft_v1_';
@@ -114,6 +117,7 @@ class StorageService extends ChangeNotifier {
     await Future.wait([
       _prefs.remove(_cartKey),
       _prefs.remove(_ordersHistoryDetailKey),
+      _prefs.remove(_clientPricingCacheKey),
       ...offlineCacheKeys.map(_prefs.remove),
     ]);
   }
@@ -153,6 +157,13 @@ class StorageService extends ChangeNotifier {
         _prefs.setString(_addressKey, address),
     ];
     if (updateServiceArea) {
+      final previousAreaId = getServiceAreaId();
+      final nextAreaId = (serviceAreaId == null || serviceAreaId.isEmpty)
+          ? null
+          : serviceAreaId;
+      if (previousAreaId != nextAreaId) {
+        writes.add(_prefs.remove(_clientPricingCacheKey));
+      }
       if (serviceAreaId == null || serviceAreaId.isEmpty) {
         writes.addAll([
           _prefs.remove(_serviceAreaIdKey),
@@ -306,11 +317,59 @@ class StorageService extends ChangeNotifier {
       _prefs.getString(_catalogKey(category, storeId));
 
   Future<void> saveProductCatalogJson(String category, String json, [int? storeId]) async {
-    await _prefs.setString(_catalogKey(category, storeId), json);
+    final key = _catalogKey(category, storeId);
+    await _prefs.setString(key, json);
+
+    // Maintain a bounded LRU index so SharedPreferences does not grow without
+    // limit as users browse many stores over time.
+    final lru = List<String>.from(
+      _prefs.getStringList(_productCatalogLruKey) ?? const [],
+    );
+    lru.remove(key);
+    lru.insert(0, key);
+
+    // Pick up any legacy keys written before LRU tracking existed so they are
+    // also bounded under maxCachedCatalogs.
+    final allCatalogKeys = _prefs
+        .getKeys()
+        .where((k) => k.startsWith(_productCatalogPrefix))
+        .toSet();
+    lru.removeWhere((k) => !allCatalogKeys.contains(k));
+    for (final k in allCatalogKeys) {
+      if (!lru.contains(k)) lru.add(k);
+    }
+
+    final evictions = <Future<bool>>[];
+    if (lru.length > maxCachedCatalogs) {
+      final overflow = lru.sublist(maxCachedCatalogs);
+      lru.removeRange(maxCachedCatalogs, lru.length);
+      for (final oldKey in overflow) {
+        evictions.add(_prefs.remove(oldKey));
+      }
+    }
+    evictions.add(_prefs.setStringList(_productCatalogLruKey, lru));
+    await Future.wait(evictions);
   }
 
   Future<void> clearProductCatalog(String category, [int? storeId]) async {
-    await _prefs.remove(_catalogKey(category, storeId));
+    final key = _catalogKey(category, storeId);
+    final lru = List<String>.from(
+      _prefs.getStringList(_productCatalogLruKey) ?? const [],
+    )..remove(key);
+    await Future.wait([
+      _prefs.remove(key),
+      _prefs.setStringList(_productCatalogLruKey, lru),
+    ]);
+  }
+
+  String? getClientPricingJson() => _prefs.getString(_clientPricingCacheKey);
+
+  Future<void> saveClientPricingJson(String json) async {
+    await _prefs.setString(_clientPricingCacheKey, json);
+  }
+
+  Future<void> clearClientPricingCache() async {
+    await _prefs.remove(_clientPricingCacheKey);
   }
 
   String? getHomeOffersJson() => _prefs.getString(_homeOffersCacheKey);
@@ -512,6 +571,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_userRoleKey),
       _prefs.remove(_cartKey),
       _prefs.remove(_ordersHistoryDetailKey),
+      _prefs.remove(_clientPricingCacheKey),
       _prefs.remove(_cartRecipientNameKey),
       _prefs.remove(_cartRecipientPhoneKey),
       _prefs.remove(_cartRecipientAddressKey),

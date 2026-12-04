@@ -1,6 +1,37 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import '../services/coverage_controller.dart';
 import 'installed_app_headers.dart';
+
+/// True when [error] represents a network/transport failure (no route, DNS,
+/// TLS drop, connection reset, or timeout) as opposed to an HTTP error response
+/// from the backend.
+bool isNetworkTransportError(Object error) {
+  if (error is SocketException ||
+      error is HandshakeException ||
+      error is HttpException ||
+      error is TimeoutException) {
+    return true;
+  }
+  if (error is DioException) {
+    if (error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return true;
+    }
+    if (error.type == DioExceptionType.unknown) {
+      final inner = error.error;
+      return inner is SocketException ||
+          inner is HandshakeException ||
+          inner is HttpException ||
+          inner is TimeoutException;
+    }
+  }
+  return false;
+}
 
 /// Shared Dio-exception-to-Arabic-message mapping used across repositories.
 /// Pass [fallbackMessage] to keep domain-specific generic fallbacks (e.g.
@@ -16,10 +47,7 @@ String mapDioError(Object error, {String? fallbackMessage}) {
     if (coverage != null && coverage != CoverageStatus.offline) {
       return coverage.message;
     }
-    if (error.type == DioExceptionType.connectionError ||
-        error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.receiveTimeout ||
-        error.type == DioExceptionType.sendTimeout) {
+    if (isNetworkTransportError(error)) {
       return 'تحقق من اتصال الإنترنت';
     }
     final data = error.response?.data;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,14 +8,17 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/app_tour_service.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
+import '../../../../core/utils/retry_scheduler.dart';
 import '../../../../core/widgets/app_input_decoration.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/list_skeleton.dart';
+import '../../../customer_products/data/models/catalog_product_model.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/repositories/products_repository.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
@@ -47,6 +51,7 @@ class AllOffersScreen extends StatefulWidget {
 class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
   final _searchKey = GlobalKey();
   final _categoriesKey = GlobalKey();
   final _sortDropdownKey = GlobalKey();
@@ -71,6 +76,7 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
       getIt<ShopStoresCubit>().load();
     }
     if (_offers.isEmpty) {
+      _hydrateFromCache();
       _loadFuture = _loadOffers();
     }
     if (getIt.isRegistered<AppTourService>()) {
@@ -122,13 +128,78 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
 
   @override
   void dispose() {
+    _retryScheduler.dispose();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadOffers() async {
+  void _hydrateFromCache() {
+    if (!getIt.isRegistered<StorageService>()) return;
+    final raw = getIt<StorageService>().getHomeOffersJson();
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final now = DateTime.now();
+      final cached = decoded
+          .whereType<Map<String, dynamic>>()
+          .map((e) => CatalogProductModel.fromJson(e).toEntity())
+          .where(
+            (p) =>
+                p.hasOffer &&
+                (p.offerExpiresAt == null || p.offerExpiresAt!.isAfter(now)),
+          )
+          .toList();
+      if (cached.isNotEmpty) {
+        _offers = cached;
+        _isLoading = false;
+      }
+    } catch (_) {
+      // Ignore corrupt cache; network reload will overwrite it.
+    }
+  }
+
+  Future<void> _persistCache(List<CatalogProduct> offers) async {
+    if (!getIt.isRegistered<StorageService>()) return;
+    final storage = getIt<StorageService>();
+    if (offers.isEmpty) {
+      await storage.clearHomeOffersCache();
+      return;
+    }
+    try {
+      final payload = offers
+          .map(
+            (p) => {
+              'id': p.id,
+              'category': p.category,
+              'subcategoryId': p.subcategoryId,
+              'subcategoryName': p.subcategoryName,
+              'storeId': p.storeId,
+              'storeName': p.storeName,
+              'name': p.name,
+              'imgUrl': p.imgUrl,
+              'price': p.price,
+              'compareAtPrice': p.compareAtPrice,
+              'offerPrice': p.offerPrice,
+              'offerExpiresAt': p.offerExpiresAt?.toIso8601String(),
+              'isOfferActive': p.isOfferActive,
+            },
+          )
+          .toList();
+      await storage.saveHomeOffersJson(jsonEncode(payload));
+    } catch (_) {
+      // Non-critical cache write failure.
+    }
+  }
+
+  Future<void> _loadOffers({bool isRetry = false}) async {
+    if (!isRetry) {
+      _retryScheduler.reset();
+    } else {
+      _retryScheduler.cancel();
+    }
     if (!getIt.isRegistered<ProductsRepository>()) {
       if (mounted) {
         setState(() {
@@ -149,6 +220,8 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
       if (!mounted) return;
       switch (result) {
         case Success(data: final offers):
+          _retryScheduler.reset();
+          unawaited(_persistCache(offers));
           setState(() {
             _offers = List<CatalogProduct>.from(offers);
             _isLoading = false;
@@ -159,12 +232,18 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
             _isLoading = false;
             if (_offers.isEmpty) _errorMessage = message;
           });
+          _retryScheduler.schedule(() {
+            if (mounted) _loadOffers(isRetry: true);
+          });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
           if (_offers.isEmpty) _errorMessage = 'تعذر تحميل العروض حالياً';
+        });
+        _retryScheduler.schedule(() {
+          if (mounted) _loadOffers(isRetry: true);
         });
       }
     }

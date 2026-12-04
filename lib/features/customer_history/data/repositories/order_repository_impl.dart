@@ -34,8 +34,13 @@ class OrderRepositoryImpl implements OrderRepository {
   /// uses the identical key instead of duplicating the string.
   static const historyCacheKey = 'history_orders';
 
-  static String historyCacheKeyFor({String? status, int limit = 20}) =>
-      status == null ? historyCacheKey : '${historyCacheKey}_${status}_$limit';
+  /// Includes [limit] whenever it differs from the default history page size
+  /// (20) so small recent-activity reads (e.g. HomeCubit's `limit: 3`) never
+  /// overwrite the full 20-order offline history snapshot.
+  static String historyCacheKeyFor({String? status, int limit = 20}) {
+    if (status == null && limit == 20) return historyCacheKey;
+    return '${historyCacheKey}_${status ?? 'all'}_$limit';
+  }
 
   /// The backend's `createOrder` wraps the whole insert in a DB transaction
   /// and rolls back on any thrown error, and it no longer blocks order
@@ -132,22 +137,25 @@ class OrderRepositoryImpl implements OrderRepository {
       if (!_storage.isCurrentSession(session)) {
         return const Failure('انتهت الجلسة');
       }
-      if (page == 1 && _connectivity.isOffline) {
+      if (page == 1 && (_connectivity.isOffline || isNetworkTransportError(e))) {
         final cached =
             await _cache.read(cacheKey, (json) => json) ??
-            (status == null
+            (cacheKey == historyCacheKey
                 ? null
                 : await _cache.read(historyCacheKey, (json) => json));
         if (!_storage.isCurrentSession(session)) {
           return const Failure('انتهت الجلسة');
         }
         if (cached != null) {
-          final orders = (cached.value['orders'] as List)
+          var orders = (cached.value['orders'] as List)
               .cast<Map<String, dynamic>>()
               .map(RemoteOrderSummary.fromJson)
               .where((order) => status == null || order.status == status)
               .toList();
-          return Success(orders);
+          if (orders.length > limit) {
+            orders = orders.take(limit).toList();
+          }
+          return Success(orders, cachedAt: cached.cachedAt);
         }
       }
       return Failure(mapDioError(e));

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/cache/app_image_cache_manager.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/network/result.dart';
@@ -1191,7 +1191,7 @@ class _ActiveOrderDetailsScreenState extends State<ActiveOrderDetailsScreen> {
 
     if (prescriptionUrl != null) {
       try {
-        final file = await DefaultCacheManager().getSingleFile(prescriptionUrl);
+        final file = await AppImageCacheManager.active.getSingleFile(prescriptionUrl);
         await _whatsappShareChannel.invokeMethod<void>('sharePrescription', {
           'phoneNumber': international,
           'imagePath': file.path,
