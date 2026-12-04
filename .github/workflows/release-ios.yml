@@ -184,6 +184,8 @@ jobs:
       - name: Build IPA bundle
         run: |
           flutter build ipa --release \
+            --obfuscate \
+            --split-debug-info=build/symbols \
             --build-name="${{ steps.version.outputs.name }}" \
             --build-number="${{ steps.version.outputs.code }}" \
             --export-options-plist=ios/ExportOptions.plist
@@ -191,7 +193,7 @@ jobs:
       - name: Resolve IPA output path
         id: ipa
         run: |
-          ls -l build/ios/ipa/
+          ls -lh build/ios/ipa/
           IPA_COUNT=$(ls build/ios/ipa/*.ipa | wc -l)
           if [ "$IPA_COUNT" -ne 1 ]; then
             echo "::error::Expected exactly 1 .ipa file, found $IPA_COUNT"
@@ -212,6 +214,15 @@ jobs:
           include-hidden-files: false
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-symbols-${{ steps.version.outputs.name }}-${{ steps.version.outputs.code }}
+          path: build/symbols/**
+          include-hidden-files: false
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Publish to TestFlight
         if: github.event_name == 'workflow_dispatch' && inputs.publish_to_testflight

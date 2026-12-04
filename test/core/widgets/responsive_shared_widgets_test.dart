@@ -17,74 +17,12 @@ import 'package:tawseel/core/widgets/branded_app_bar.dart';
 import 'package:tawseel/core/widgets/customer_service_card.dart';
 import 'package:tawseel/core/widgets/network_state_view.dart';
 import 'package:tawseel/core/widgets/offline_banner.dart';
-import 'package:tawseel/core/widgets/webview_screen.dart';
-// The existing WebView dependency exposes its test platform through this package.
-// ignore: depend_on_referenced_packages
-import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 class _Storage extends Mock implements StorageService {}
 
 class _Api extends Mock implements ApiClient {}
 
 class _Dio extends Mock implements Dio {}
-
-class _WebPlatform extends WebViewPlatform {
-  late _WebDelegate delegate;
-  Uri? requestedUrl;
-
-  @override
-  PlatformWebViewController createPlatformWebViewController(
-    PlatformWebViewControllerCreationParams params,
-  ) => _WebController(params, (uri) => requestedUrl = uri);
-
-  @override
-  PlatformNavigationDelegate createPlatformNavigationDelegate(
-    PlatformNavigationDelegateCreationParams params,
-  ) => delegate = _WebDelegate(params);
-
-  @override
-  PlatformWebViewWidget createPlatformWebViewWidget(
-    PlatformWebViewWidgetCreationParams params,
-  ) => _WebWidget(params);
-}
-
-class _WebController extends PlatformWebViewController {
-  _WebController(super.params, this.onLoad) : super.implementation();
-  final ValueChanged<Uri> onLoad;
-
-  @override
-  Future<void> loadRequest(LoadRequestParams params) async =>
-      onLoad(params.uri);
-
-  @override
-  Future<void> setJavaScriptMode(JavaScriptMode javaScriptMode) async {}
-
-  @override
-  Future<void> setPlatformNavigationDelegate(
-    PlatformNavigationDelegate handler,
-  ) async {}
-}
-
-class _WebDelegate extends PlatformNavigationDelegate {
-  _WebDelegate(super.params) : super.implementation();
-  late PageEventCallback finished;
-
-  @override
-  Future<void> setOnPageStarted(PageEventCallback onPageStarted) async {}
-
-  @override
-  Future<void> setOnPageFinished(PageEventCallback onPageFinished) async {
-    finished = onPageFinished;
-  }
-}
-
-class _WebWidget extends PlatformWebViewWidget {
-  _WebWidget(super.params) : super.implementation();
-
-  @override
-  Widget build(BuildContext context) =>
-      const SizedBox.expand(key: ValueKey('fake-webview'));
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -481,40 +419,5 @@ void main() {
     expect(tester.getRect(find.byType(SnackBar)).top, greaterThanOrEqualTo(0));
     ScaffoldMessenger.of(screenContext).removeCurrentSnackBar();
     await tester.pumpAndSettle();
-  });
-
-  testWidgets('WebView toolbar measures scaled title without native services', (
-    tester,
-  ) async {
-    final previous = WebViewPlatform.instance;
-    final platform = _WebPlatform();
-    WebViewPlatform.instance = platform;
-    addTearDown(() {
-      if (previous != null) WebViewPlatform.instance = previous;
-    });
-    const title = 'سياسة الخصوصية وحماية بيانات العملاء';
-    await show(
-      tester,
-      const WebViewScreen(url: 'https://example.invalid/privacy', title: title),
-    );
-    expect(platform.requestedUrl, Uri.parse('https://example.invalid/privacy'));
-    platform.delegate.finished('https://example.invalid/privacy');
-    await tester.pumpAndSettle();
-    final appBar = tester.widget<AppBar>(find.byType(AppBar));
-    final richTitle = tester.widget<RichText>(
-      find.descendant(of: find.text(title), matching: find.byType(RichText)),
-    );
-    expect(richTitle.textScaler.scale(16), 32);
-    expect(appBar.toolbarHeight, greaterThan(kToolbarHeight));
-    expect(
-      tester.getSize(find.text(title)).height,
-      lessThanOrEqualTo(appBar.toolbarHeight!),
-    );
-    expect(find.byType(IconButton).hitTestable(), findsOneWidget);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('fake-webview'))).height,
-      greaterThan(0),
-    );
-    expect(tester.takeException(), isNull);
   });
 }

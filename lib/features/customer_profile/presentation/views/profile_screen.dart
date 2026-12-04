@@ -9,6 +9,7 @@ import '../../../../core/services/app_rating_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
+import '../../../../core/utils/in_app_browser.dart';
 import '../../../../core/widgets/account_header.dart';
 import '../../../../core/widgets/account_section.dart';
 import '../../../../core/widgets/account_skeleton.dart';
@@ -20,7 +21,6 @@ import '../../../../core/widgets/customer_service_card.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
 import '../../../../core/widgets/service_area_picker.dart';
 import '../../../../core/widgets/shimmer.dart';
-import '../../../../core/widgets/webview_screen.dart';
 import '../cubit/profile_cubit.dart';
 import '../cubit/profile_state.dart';
 
@@ -251,13 +251,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                                   AccountTile(
                                     icon: Icons.privacy_tip_outlined,
                                     title: 'سياسة الخصوصية',
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => const WebViewScreen(
-                                          url: ApiConfig.privacyPolicyUrl,
-                                          title: 'سياسة الخصوصية',
-                                        ),
-                                      ),
+                                    onTap: () => openInAppUrl(
+                                      context,
+                                      ApiConfig.privacyPolicyUrl,
+                                      errorMessage:
+                                          'تعذر فتح سياسة الخصوصية، حاول مرة أخرى',
                                     ),
                                   ),
                                 ],

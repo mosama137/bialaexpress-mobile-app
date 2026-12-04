@@ -4,12 +4,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/models/client_service_area.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/in_app_browser.dart';
 import '../../../../core/widgets/app_input_decoration.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/service_area_picker.dart';
 import '../../../../core/widgets/shimmer.dart';
-import '../../../../core/widgets/webview_screen.dart';
 import '../cubit/auth_cubit.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -90,13 +90,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _openPrivacyPolicy() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => const WebViewScreen(
-          url: ApiConfig.privacyPolicyUrl,
-          title: 'سياسة الخصوصية',
-        ),
-      ),
+    openInAppUrl(
+      context,
+      ApiConfig.privacyPolicyUrl,
+      errorMessage: 'تعذر فتح سياسة الخصوصية، حاول مرة أخرى',
     );
   }
 
@@ -391,7 +388,7 @@ class _RegisterHeader extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(18),
             child: Image.asset(
-              'assets/images/logo.png',
+              'assets/images/logo.webp',
               width: 68,
               height: 68,
               fit: BoxFit.cover,

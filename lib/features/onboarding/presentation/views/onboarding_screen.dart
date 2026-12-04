@@ -252,7 +252,7 @@ class _OnboardingTopBar extends StatelessWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: Image.asset(
-                      'assets/images/logo.png',
+                      'assets/images/logo.webp',
                       width: 24,
                       height: 24,
                       fit: BoxFit.cover,

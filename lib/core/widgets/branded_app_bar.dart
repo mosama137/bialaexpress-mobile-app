@@ -117,7 +117,7 @@ class BrandedAppBar extends StatelessWidget implements PreferredSizeWidget {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: Image.asset(
-                            'assets/images/logo.png',
+                            'assets/images/logo.webp',
                             width: 28,
                             height: 28,
                             fit: BoxFit.cover,

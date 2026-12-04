@@ -151,7 +151,7 @@ class _CoverageAssets extends CachingAssetBundle {
       return const StandardMessageCodec().encodeMessage(<String, Object>{})!;
     }
     if (key != 'assets/lottie/Map location on smartphone.json' &&
-        key != 'assets/images/logo.png') {
+        key != 'assets/images/logo.webp') {
       throw StateError(
         'Only the location illustration and app logo are allowed in this test',
       );
@@ -514,7 +514,7 @@ void main() {
     );
     await tester.runAsync(
       () => precacheImage(
-        AssetImage('assets/images/logo.png', bundle: bundle),
+        AssetImage('assets/images/logo.webp', bundle: bundle),
         tester.element(find.byType(AppLogo)),
       ),
     );

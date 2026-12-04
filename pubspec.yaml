@@ -31,7 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
   collection: ^1.18.0
   clock: ^1.1.2
 
@@ -57,7 +56,6 @@ dependencies:
   flutter_dotenv: ^5.2.1
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
-  webview_flutter: ^4.13.0
   lottie: ^3.3.1
   tutorial_coach_mark: ^1.2.14
   image_picker: ^1.2.4
@@ -92,8 +90,25 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/images/
-    - assets/lottie/
+    - assets/images/bakery.webp
+    - assets/images/care.webp
+    - assets/images/dairy.webp
+    - assets/images/grocery.webp
+    - assets/images/logo.webp
+    - assets/images/nuts.webp
+    - assets/images/other.webp
+    - assets/images/peanut.svg
+    - assets/images/pharmacy.webp
+    - assets/images/restaurant.webp
+    - assets/images/shipping-local.webp
+    - assets/images/shipping-outside.webp
+    - assets/images/shipping-receive.webp
+    - assets/images/shipping-send.webp
+    - assets/images/vegetables.webp
+    - assets/lottie/Map location on smartphone.json
+    - assets/lottie/onboarding_1.json
+    - assets/lottie/onboarding_2.json
+    - assets/lottie/onboarding_3.json
     - .env
 
   # An image asset can refer to one or more resolution-specific "variants", see
@@ -134,7 +149,7 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/images/logo.png"
+  image_path: "assets/launcher/logo.png"
   # logo.png is a full-bleed opaque square with no transparent margin — on
   # OEM launchers that mask icons into a circle/squircle without a proper
   # Android Adaptive Icon, Android fills the gap between the square and the
@@ -142,4 +157,4 @@ flutter_launcher_icons:
   # background matches the logo's own background color so that gap is
   # invisible instead of white.
   adaptive_icon_background: "#90C14C"
-  adaptive_icon_foreground: "assets/images/logo.png"
+  adaptive_icon_foreground: "assets/launcher/logo.png"
