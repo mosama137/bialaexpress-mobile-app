@@ -68,6 +68,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
   final _scrollController = ScrollController();
 
   final _firstPlaceCardKey = GlobalKey();
+  final _promoKey = GlobalKey();
   final _submitButtonKey = GlobalKey();
   bool _tourStarted = false;
 
@@ -468,6 +469,12 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                             'اضغط على أي متجر لإضافة منتجات جديدة، أو استخدم + و − لتعديل الكمية.',
                       ),
                       AppTourStep(
+                        targetKey: _promoKey,
+                        title: 'كود الخصم',
+                        description:
+                            'لو معاك كود خصم أضفه هنا واضغط تطبيق، والخصم يُطبق على قيمة التوصيل.',
+                      ),
+                      AppTourStep(
                         targetKey: _submitButtonKey,
                         title: 'أكد طلبك',
                         description:
@@ -570,7 +577,10 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      _buildPromoField(),
+                      KeyedSubtree(
+                        key: _promoKey,
+                        child: _buildPromoField(),
+                      ),
                     ],
                   ),
                   footer: Container(

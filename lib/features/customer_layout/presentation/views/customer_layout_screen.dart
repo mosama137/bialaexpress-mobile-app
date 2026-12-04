@@ -37,6 +37,23 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // Warms up the pricing fetch as soon as the customer session starts,
+    // instead of racing it against the shop/shipping screens a few taps later.
+    if (getIt.isRegistered<PricingCubit>()) {
+      getIt<PricingCubit>();
+    }
+    // Same warm-up for the admin-managed store names and order pressure.
+    if (getIt.isRegistered<ShopStoresCubit>()) {
+      getIt<ShopStoresCubit>().load();
+    }
+    if (getIt.isRegistered<OrderPressureController>()) {
+      getIt<OrderPressureController>().refresh();
+    }
+  }
+
+  @override
   void dispose() {
     _tours.cancelAll();
     _tours.dispose();
@@ -70,15 +87,6 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Warms up the pricing fetch as soon as the customer session starts,
-    // instead of racing it against the shop/shipping screens a few taps later.
-    // PricingCubit is a lazy singleton — this is a no-op after the first call.
-    getIt<PricingCubit>();
-    // Same warm-up for the admin-managed store names, so the shop category
-    // cards can tell "pick a store" apart from "reopen the old place" before
-    // the first tap. Also a lazy singleton; no-op after the first call.
-    getIt<ShopStoresCubit>().load();
-    getIt<OrderPressureController>().refresh();
     // Subscribe to the shell route too: nested tab routes can remain current
     // while a root-navigator page is covering the whole customer shell.
     final route = ModalRoute.of(context);
@@ -96,15 +104,19 @@ class _CustomerLayoutScreenState extends State<CustomerLayoutScreen> {
             toolbarHeight: BrandedAppBar.heightFor(context, withDeliveryAddress: true),
             showDeliveryAddress: true,
             trailingActions: [
-              StatefulBuilder(
-                builder: (context, setState) {
-                  final unread = getIt<NotificationStore>().unreadCount;
+              StreamBuilder<void>(
+                stream: getIt.isRegistered<NotificationStore>()
+                    ? getIt<NotificationStore>().changes
+                    : null,
+                builder: (context, _) {
+                  final unread = getIt.isRegistered<NotificationStore>()
+                      ? getIt<NotificationStore>().unreadCount
+                      : 0;
                   return IconButton(
                     tooltip: 'الإشعارات',
-                    onPressed: () async {
+                    onPressed: () {
                       _tours.cancelAll();
-                      await context.push('/notifications');
-                      if (context.mounted) setState(() {});
+                      context.push('/notifications');
                     },
                     icon: Badge(
                       isLabelVisible: unread > 0,

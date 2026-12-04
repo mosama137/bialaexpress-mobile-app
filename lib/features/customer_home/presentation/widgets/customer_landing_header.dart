@@ -109,14 +109,23 @@ class _AdsCarouselState extends State<_AdsCarousel> {
               child: PageView.builder(
                 controller: _controller,
                 onPageChanged: (index) => setState(() => _page = index),
-                itemBuilder: (context, index) => CachedNetworkImage(
-                  imageUrl:
-                      ads[((index % ads.length) + ads.length) % ads.length].imgUrl,
-                  fit: BoxFit.contain,
-                  width: double.infinity,
-                  height: double.infinity,
-                  errorWidget: (context, url, error) => const SizedBox.shrink(),
-                ),
+                itemBuilder: (context, index) {
+                  final memWidth = (MediaQuery.sizeOf(context).width *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .round()
+                      .clamp(320, 1280);
+                  return CachedNetworkImage(
+                    imageUrl:
+                        ads[((index % ads.length) + ads.length) % ads.length]
+                            .imgUrl,
+                    fit: BoxFit.contain,
+                    width: double.infinity,
+                    height: double.infinity,
+                    memCacheWidth: memWidth,
+                    errorWidget: (context, url, error) =>
+                        const SizedBox.shrink(),
+                  );
+                },
               ),
             ),
           ),

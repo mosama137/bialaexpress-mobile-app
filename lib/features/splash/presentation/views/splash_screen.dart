@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -23,8 +22,8 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 1200),
     )..repeat();
 
-    // Navigate to onboarding after 2.5 seconds
-    Future.delayed(const Duration(milliseconds: 2500), () {
+    // Brief brand reveal before advancing to the entry route.
+    Future.delayed(const Duration(milliseconds: 1200), () {
       if (mounted) {
         context.go('/onboarding');
       }
@@ -43,37 +42,42 @@ class _SplashScreenState extends State<SplashScreen>
       backgroundColor: AppColors.white,
       body: Stack(
         children: [
-          // Decorative Background Element for Depth (Top-Right Blur)
+          // Soft radial glows replace BackdropFilter saveLayers for 60fps efficiency.
           Positioned(
             right: -64,
             top: -128,
-            child: Container(
-              width: 256,
-              height: 256,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryShadow,
-                shape: BoxShape.circle,
-              ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-                child: Container(color: AppColors.transparent),
+            child: IgnorePointer(
+              child: Container(
+                width: 288,
+                height: 288,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      AppColors.primaryShadow,
+                      AppColors.primaryShadow.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-          // Decorative Background Element for Depth (Bottom-Left Blur)
           Positioned(
             left: -96,
             bottom: -128,
-            child: Container(
-              width: 384,
-              height: 384,
-              decoration: const BoxDecoration(
-                color: AppColors.primaryShadow,
-                shape: BoxShape.circle,
-              ),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-                child: Container(color: AppColors.transparent),
+            child: IgnorePointer(
+              child: Container(
+                width: 416,
+                height: 416,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      AppColors.primaryShadow,
+                      AppColors.primaryShadow.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

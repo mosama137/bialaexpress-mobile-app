@@ -8,7 +8,9 @@ import '../../features/customer_layout/presentation/views/customer_layout_screen
 import '../../features/driver_home/presentation/views/driver_layout_screen.dart';
 import '../../features/customer_home/presentation/cubit/ads_cubit.dart';
 import '../../features/customer_home/presentation/cubit/home_cubit.dart';
+import '../../features/customer_home/presentation/views/all_offers_screen.dart';
 import '../../features/customer_home/presentation/views/home_screen.dart';
+import '../../features/customer_products/domain/entities/catalog_product.dart';
 import '../../features/customer_profile/presentation/views/profile_screen.dart';
 import '../../features/customer_profile/presentation/cubit/profile_cubit.dart';
 import '../../features/customer_history/presentation/views/history_screen.dart';
@@ -249,6 +251,23 @@ final GoRouter appRouter = GoRouter(
         ],
         child: const ShopCartScreen(),
       ),
+    ),
+
+    GoRoute(
+      path: '/customer/offers',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final extra = state.extra;
+        final initialOffers =
+            extra is List<CatalogProduct> ? extra : null;
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: getIt<ShopCubit>()),
+            BlocProvider.value(value: getIt<ShopStoresCubit>()),
+          ],
+          child: AllOffersScreen(initialOffers: initialOffers),
+        );
+      },
     ),
 
     GoRoute(

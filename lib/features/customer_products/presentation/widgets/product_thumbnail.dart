@@ -1,22 +1,21 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../../core/cache/app_image_cache_manager.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
-
-final _productImageCacheManager = DefaultCacheManager();
 
 Future<void> precacheProductImage(String? imageUrl) async {
   final url = imageUrl?.trim();
   if (url == null || url.isEmpty) return;
 
   try {
-    final cached = await _productImageCacheManager.getFileFromCache(url);
+    final cacheManager = AppImageCacheManager.active;
+    final cached = await cacheManager.getFileFromCache(url);
     if (cached != null) return;
-    await _productImageCacheManager.downloadFile(url);
+    await cacheManager.downloadFile(url);
   } catch (_) {
     return;
   }
@@ -53,6 +52,15 @@ class ProductThumbnail extends StatelessWidget {
 
     final targetWidth = width ?? size;
     final targetHeight = height ?? size;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth =
+        targetWidth != null && targetWidth.isFinite && targetWidth > 0
+            ? (targetWidth * dpr).round().clamp(48, 800)
+            : null;
+    final cacheHeight =
+        targetHeight != null && targetHeight.isFinite && targetHeight > 0
+            ? (targetHeight * dpr).round().clamp(48, 800)
+            : null;
 
     final child = ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
@@ -65,6 +73,8 @@ class ProductThumbnail extends StatelessWidget {
                 imageUrl: url,
                 width: targetWidth,
                 height: targetHeight,
+                memCacheWidth: cacheWidth,
+                memCacheHeight: cacheHeight,
                 fit: fit,
                 placeholder: (context, url) => _fallback(targetWidth, targetHeight),
                 errorWidget: (context, url, error) => _fallback(targetWidth, targetHeight),

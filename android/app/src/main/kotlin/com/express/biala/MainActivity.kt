@@ -2,15 +2,41 @@ package com.express.biala
 
 import android.content.ClipData
 import android.content.Intent
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_ID_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "getPersistentDeviceId") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val androidId = Settings.Secure.getString(
+                        contentResolver,
+                        Settings.Secure.ANDROID_ID,
+                    )?.trim()
+                    if (androidId.isNullOrEmpty() || androidId.equals(BROKEN_EMULATOR_ANDROID_ID, ignoreCase = true)) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    val digest = MessageDigest.getInstance("SHA-256")
+                        .digest("$DEVICE_ID_SALT:$androidId".toByteArray(Charsets.UTF_8))
+                    val hex40 = digest.joinToString("") { "%02x".format(it) }.take(40)
+                    result.success("hw-$hex40")
+                } catch (_: Exception) {
+                    result.success(null)
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WHATSAPP_SHARE_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -61,6 +87,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        const val DEVICE_ID_CHANNEL = "com.express.biala/device_id"
+        const val DEVICE_ID_SALT = "tawseel-android-v1"
+        const val BROKEN_EMULATOR_ANDROID_ID = "9774d56d682e549c"
         const val WHATSAPP_SHARE_CHANNEL = "com.express.biala/whatsapp_share"
         const val WHATSAPP_PACKAGE = "com.whatsapp"
     }

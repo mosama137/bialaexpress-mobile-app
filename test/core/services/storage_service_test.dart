@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/services/storage_service.dart';
@@ -12,6 +14,8 @@ Future<StorageService> _storage(Map<String, Object> values) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('device ID is a stable UUID v4 across calls and restarts', () async {
     final first = await _storage({});
     final id = await first.getDeviceId();
@@ -39,5 +43,39 @@ void main() {
     );
     await storage.clearSession();
     expect(await storage.getDeviceId(), id);
+  });
+
+  test(
+    'Android native persistent device ID survives empty SharedPreferences (Clear Data / Reinstall)',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      const channel = MethodChannel('com.express.biala/device_id');
+      final hardwareId = 'hw-${'a1b2c3d4' * 5}';
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'getPersistentDeviceId') return hardwareId;
+            return null;
+          });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final beforeWipe = await _storage({});
+      expect(await beforeWipe.getDeviceId(), hardwareId);
+
+      // Simulate Clear Data / Uninstall + Reinstall (empty SharedPreferences).
+      final afterWipe = await _storage({});
+      expect(await afterWipe.getDeviceId(), hardwareId);
+    },
+  );
+
+  test('persisted OTP cooldown deadline survives clearSession', () async {
+    final storage = await _storage({});
+    final deadline = DateTime.utc(2026, 12, 4, 12, 30);
+    await storage.saveOtpRetryAt(deadline);
+    await storage.clearSession();
+    expect(storage.getOtpRetryAt()?.toUtc(), deadline);
   });
 }

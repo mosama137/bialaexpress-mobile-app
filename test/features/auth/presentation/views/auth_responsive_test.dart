@@ -45,6 +45,7 @@ void main() {
           when(() => cubit.phoneNumber).thenReturn(null);
           when(() => cubit.needsOtpResend).thenReturn(false);
           when(() => cubit.otpRetryAt).thenReturn(null);
+          when(() => cubit.hasActiveCooldown).thenReturn(false);
           getIt.registerFactory<AuthCubit>(() => cubit);
           addTearDown(() => getIt.unregister<AuthCubit>());
 

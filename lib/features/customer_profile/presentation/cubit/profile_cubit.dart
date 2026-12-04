@@ -1,9 +1,9 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
@@ -25,29 +25,36 @@ class ProfileCubit extends Cubit<ProfileState> {
     this._profileService,
   ) : super(ProfileInitial());
 
-  UserProfile _buildProfile() => UserProfile(
-    name: _storageService.getFullName()!,
-    phone: _storageService.getPhoneNumber()!,
-    address: _storageService.getAddress(),
-    serviceAreaId: _storageService.getServiceAreaId(),
-    serviceAreaName: _storageService.getServiceAreaName(),
-    suggestedAreaName: _storageService.getSuggestedAreaName(),
-  );
+  UserProfile? _tryBuildProfile() {
+    final name = _storageService.getFullName();
+    final phone = _storageService.getPhoneNumber();
+    if (name == null || phone == null) return null;
+    return UserProfile(
+      name: name,
+      phone: phone,
+      address: _storageService.getAddress(),
+      serviceAreaId: _storageService.getServiceAreaId(),
+      serviceAreaName: _storageService.getServiceAreaName(),
+      suggestedAreaName: _storageService.getSuggestedAreaName(),
+    );
+  }
 
   /// Loads the real logged-in user's name/phone, persisted at login.
   Future<void> loadProfile() async {
     emit(ProfileLoading());
 
-    final name = _storageService.getFullName();
-    final phone = _storageService.getPhoneNumber();
-    if (name == null || phone == null) {
+    final initialProfile = _tryBuildProfile();
+    if (initialProfile == null) {
       emit(const ProfileError('تعذر تحميل بيانات الحساب'));
       return;
     }
 
-    emit(ProfileLoaded(profile: _buildProfile()));
+    emit(ProfileLoaded(profile: initialProfile));
     if (await _profileService.refresh() && !isClosed) {
-      emit(ProfileLoaded(profile: _buildProfile()));
+      final refreshedProfile = _tryBuildProfile();
+      if (refreshedProfile != null) {
+        emit(ProfileLoaded(profile: refreshedProfile));
+      }
     }
   }
 
@@ -104,23 +111,19 @@ class ProfileCubit extends Cubit<ProfileState> {
       if (serviceAreaId != null && getIt.isRegistered<PricingCubit>()) {
         await getIt<PricingCubit>().load(force: true);
       }
-      if (!isClosed) emit(ProfileLoaded(profile: _buildProfile()));
-    } on DioException catch (e) {
-      final message = e.response?.data is Map
-          ? e.response?.data['message'] as String?
-          : null;
+      if (!isClosed) {
+        final updatedProfile = _tryBuildProfile();
+        if (updatedProfile != null) {
+          emit(ProfileLoaded(profile: updatedProfile));
+        }
+      }
+    } catch (e) {
       if (!isClosed) {
         emit(
           ProfileNameUpdateError(
-            message ?? 'تعذر تحديث بيانات الحساب',
+            mapDioError(e, fallbackMessage: 'تعذر تحديث بيانات الحساب'),
             currentProfile,
           ),
-        );
-      }
-    } catch (_) {
-      if (!isClosed) {
-        emit(
-          ProfileNameUpdateError('تعذر تحديث بيانات الحساب', currentProfile),
         );
       }
     }

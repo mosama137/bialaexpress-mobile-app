@@ -1,5 +1,5 @@
-import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/network/result.dart';
 import '../../domain/entities/catalog_product.dart';
 import '../../domain/repositories/products_repository.dart';
@@ -28,7 +28,7 @@ class ProductsRepositoryImpl implements ProductsRepository {
         products: res.products.map((product) => product.toEntity()).toList(),
       ));
     } catch (error) {
-      return Failure(_mapError(error));
+      return Failure(mapDioError(error, fallbackMessage: 'تعذر تحميل المنتجات'));
     }
   }
 
@@ -38,19 +38,7 @@ class ProductsRepositoryImpl implements ProductsRepository {
       final models = await _remote.getOffers();
       return Success(models.map((m) => m.toEntity()).toList());
     } catch (error) {
-      return Failure(_mapError(error));
+      return Failure(mapDioError(error, fallbackMessage: 'تعذر تحميل المنتجات'));
     }
-  }
-
-  String _mapError(Object error) {
-    if (error is DioException) {
-      if (error.type == DioExceptionType.connectionError ||
-          error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.receiveTimeout ||
-          error.type == DioExceptionType.sendTimeout) {
-        return 'تحقق من اتصال الإنترنت';
-      }
-    }
-    return 'تعذر تحميل المنتجات';
   }
 }

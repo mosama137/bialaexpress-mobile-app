@@ -71,13 +71,18 @@ class UserProfileService {
           (readRevision != null && readRevision != _readRevision)) {
         return false;
       }
-      final user = response.data['data'] as Map<String, dynamic>;
+      final body = response.data;
+      final user = body is Map ? body['data'] : null;
+      if (user is! Map<String, dynamic>) return false;
       if (user['userId'] != null && user['userId'] != id) return false;
+      final fullName = user['fullName'] as String? ?? _storage.getFullName();
+      final phoneNumber =
+          user['phoneNumber'] as String? ?? _storage.getPhoneNumber();
+      if (fullName == null || phoneNumber == null) return false;
       await _storage.saveUserProfile(
         userId: id,
-        fullName: user['fullName'] as String? ?? _storage.getFullName()!,
-        phoneNumber:
-            user['phoneNumber'] as String? ?? _storage.getPhoneNumber()!,
+        fullName: fullName,
+        phoneNumber: phoneNumber,
         address: user.containsKey('address')
             ? user['address'] as String?
             : _storage.getAddress(),

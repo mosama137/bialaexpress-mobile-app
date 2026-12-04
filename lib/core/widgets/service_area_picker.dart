@@ -1,16 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:go_router/go_router.dart';
 
 import '../di/injection.dart';
 import '../models/client_service_area.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
+import '../network/maintenance_notifier.dart';
+import '../network/update_required_notifier.dart';
 import '../services/storage_service.dart';
 import '../services/user_profile_service.dart';
 import '../theme/app_colors.dart';
+import '../tour/app_tour_controller.dart';
 import '../../features/customer_pricing/presentation/cubit/pricing_cubit.dart';
 import 'app_input_decoration.dart';
 import 'app_loading_indicator.dart';
-import 'app_snackbar.dart';
 
 class ServiceAreaSelectionResult {
   final String serviceAreaId;
@@ -40,6 +46,9 @@ class ServiceAreaSelectorFields extends StatelessWidget {
   final TextEditingController suggestedController;
   final bool enabled;
   final ValueChanged<String?> onAreaChanged;
+  final InputDecoration? dropdownDecoration;
+  final InputDecoration? suggestedDecoration;
+  final Widget? dropdownIcon;
 
   const ServiceAreaSelectorFields({
     super.key,
@@ -49,6 +58,9 @@ class ServiceAreaSelectorFields extends StatelessWidget {
     required this.suggestedController,
     required this.onAreaChanged,
     this.enabled = true,
+    this.dropdownDecoration,
+    this.suggestedDecoration,
+    this.dropdownIcon,
   });
 
   @override
@@ -63,14 +75,21 @@ class ServiceAreaSelectorFields extends StatelessWidget {
           key: ValueKey('service-area-dd-$selectedAreaId-${areas.length}'),
           initialValue: validSelection ? selectedAreaId : null,
           isExpanded: true,
-          decoration: appInputDecoration('اختر منطقتك'),
+          icon: dropdownIcon,
+          dropdownColor: AppColors.white,
+          borderRadius: BorderRadius.circular(14),
+          decoration: dropdownDecoration ?? appInputDecoration('اختر منطقتك'),
           items: [
             for (final area in areas)
               DropdownMenuItem<String>(
                 value: area.id,
                 child: Text(
                   area.name,
-                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -109,9 +128,12 @@ class ServiceAreaSelectorFields extends StatelessWidget {
                 maxLength: 100,
                 onChanged: (v) => suggestedController.text = v,
                 style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
-                decoration: appInputDecoration(
-                  'اكتب اسم منطقتك أو اختر من القائمة',
-                ).copyWith(counterText: ''),
+                decoration:
+                    (suggestedDecoration ??
+                            appInputDecoration(
+                              'اكتب اسم منطقتك أو اختر من القائمة',
+                            ))
+                        .copyWith(counterText: ''),
               );
             },
           ),
@@ -202,12 +224,12 @@ class _ServiceAreaDialogState extends State<_ServiceAreaDialog> {
   Future<void> _save() async {
     final areaId = _selectedAreaId;
     if (areaId == null || areaId.isEmpty) {
-      AppSnackbar.error(context, 'يرجى اختيار منطقتك أولاً');
+      setState(() => _error = 'يرجى اختيار منطقتك أولاً');
       return;
     }
     final suggested = _suggestedController.text.trim();
     if (areaId == kOtherServiceAreaId && suggested.length < 2) {
-      AppSnackbar.error(context, 'يرجى كتابة اسم منطقتك لاقتراحها');
+      setState(() => _error = 'يرجى كتابة اسم منطقتك لاقتراحها');
       return;
     }
     if (!widget.mandatory) {
@@ -234,7 +256,9 @@ class _ServiceAreaDialogState extends State<_ServiceAreaDialog> {
         setState(() => _error = 'تعذر حفظ المنطقة، حاول مرة أخرى');
         return;
       }
-      await getIt<PricingCubit>().load(force: true);
+      if (getIt.isRegistered<PricingCubit>()) {
+        await getIt<PricingCubit>().load(force: true);
+      }
       if (!mounted) return;
       Navigator.pop(
         context,
@@ -314,7 +338,10 @@ class _ServiceAreaDialogState extends State<_ServiceAreaDialog> {
                     selectedAreaId: _selectedAreaId,
                     suggestedController: _suggestedController,
                     enabled: !_saving,
-                    onAreaChanged: (v) => setState(() => _selectedAreaId = v),
+                    onAreaChanged: (v) => setState(() {
+                      _selectedAreaId = v;
+                      _error = null;
+                    }),
                   ),
                 if (_error != null && _payload != null) ...[
                   const SizedBox(height: 10),
@@ -354,10 +381,27 @@ class _ServiceAreaDialogState extends State<_ServiceAreaDialog> {
 
 /// Non-dismissible root host that prompts existing customer accounts (role == 'customer')
 /// whose `serviceAreaId` is still null after updating the app. Never triggers for captains.
+///
+/// Lives in `MaterialApp.router(builder: ...)`, above the root [Navigator], so dialogs
+/// must be shown through [router]'s root navigator context. Also blocks screen walkthrough
+/// tours via [AppTourBlocker] while area selection is pending/open so the tour never
+/// collides with the mandatory popup.
 class MandatoryServiceAreaHost extends StatefulWidget {
+  final GoRouter router;
   final Widget child;
+  final Future<ServiceAreaSelectionResult?> Function(BuildContext context)?
+      showDialogBuilder;
+  final Future<bool> Function()? refreshProfile;
+  final Duration retryDelay;
 
-  const MandatoryServiceAreaHost({super.key, required this.child});
+  const MandatoryServiceAreaHost({
+    super.key,
+    required this.router,
+    required this.child,
+    @visibleForTesting this.showDialogBuilder,
+    @visibleForTesting this.refreshProfile,
+    @visibleForTesting this.retryDelay = const Duration(seconds: 4),
+  });
 
   @override
   State<MandatoryServiceAreaHost> createState() => _MandatoryServiceAreaHostState();
@@ -366,45 +410,202 @@ class MandatoryServiceAreaHost extends StatefulWidget {
 class _MandatoryServiceAreaHostState extends State<MandatoryServiceAreaHost> {
   final _storage = getIt<StorageService>();
   bool _dialogOpen = false;
+  bool _promptScheduled = false;
+  bool _rebuildScheduled = false;
+  bool _blockingTour = false;
+  bool _refreshInFlight = false;
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
+
+  String get _path =>
+      widget.router.routerDelegate.currentConfiguration.uri.path;
+
+  bool get _onEligibleRoute =>
+      !maintenanceNotifier.isDown &&
+      !updateRequiredNotifier.value &&
+      (_path.startsWith('/customer') || _path == '/notifications');
+
+  bool get _needsAreaSelection {
+    if (_storage.isLoggingOut) return false;
+    if (_storage.getUserRole() != 'customer') return false;
+    final areaId = _storage.getServiceAreaId();
+    return areaId == null || areaId.isEmpty;
+  }
+
+  bool get _shouldBlockTour =>
+      _dialogOpen || (_onEligibleRoute && _needsAreaSelection);
 
   @override
   void initState() {
     super.initState();
-    _storage.addListener(_maybePrompt);
+    _blockingTour = _shouldBlockTour;
+    _storage.addListener(_onStateChanged);
+    widget.router.routerDelegate.addListener(_onStateChanged);
+    maintenanceNotifier.addListener(_onStateChanged);
+    updateRequiredNotifier.addListener(_onStateChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybePrompt());
   }
 
   @override
-  void dispose() {
-    _storage.removeListener(_maybePrompt);
-    super.dispose();
-  }
-
-  void _maybePrompt() {
-    if (!mounted || _dialogOpen) return;
-    if (_storage.isLoggingOut) return;
-    if (_storage.getUserRole() != 'customer') return;
-    if (!_storage.profileSyncedThisSession) return;
-    final areaId = _storage.getServiceAreaId();
-    if (areaId != null && areaId.isNotEmpty) return;
-
-    _dialogOpen = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) {
-        _dialogOpen = false;
-        return;
-      }
-      try {
-        await showServiceAreaPickerDialog(context, mandatory: true);
-      } finally {
-        _dialogOpen = false;
-        if (mounted) _maybePrompt();
-      }
-    });
+  void didUpdateWidget(covariant MandatoryServiceAreaHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.router, widget.router)) {
+      oldWidget.router.routerDelegate.removeListener(_onStateChanged);
+      widget.router.routerDelegate.addListener(_onStateChanged);
+      _onStateChanged();
+    }
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  void dispose() {
+    _cancelRetryTimer();
+    _storage.removeListener(_onStateChanged);
+    widget.router.routerDelegate.removeListener(_onStateChanged);
+    maintenanceNotifier.removeListener(_onStateChanged);
+    updateRequiredNotifier.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _cancelRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryAttempt = 0;
+  }
+
+  void _syncTourBlocking() {
+    final nextBlocking = _shouldBlockTour;
+    if (nextBlocking == _blockingTour) return;
+    _blockingTour = nextBlocking;
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_rebuildScheduled) return;
+      _rebuildScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _rebuildScheduled = false;
+        if (mounted) setState(() {});
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _onStateChanged() {
+    if (!mounted) return;
+    _syncTourBlocking();
+    _maybePrompt();
+  }
+
+  void _ensureProfileSyncRetry() {
+    if (!mounted || _refreshInFlight || _retryTimer != null) return;
+    if (!_onEligibleRoute || !_needsAreaSelection) return;
+    if (_storage.profileSyncedThisSession) return;
+
+    final multiplier = 1 << _retryAttempt.clamp(0, 2); // 1x, 2x, 4x
+    final baseMs = widget.retryDelay.inMilliseconds;
+    final cappedMs = (baseMs * multiplier).clamp(baseMs, 15000);
+    _retryTimer = Timer(Duration(milliseconds: cappedMs), () {
+      _retryTimer = null;
+      unawaited(_runProfileRefresh());
+    });
+  }
+
+  Future<void> _runProfileRefresh() async {
+    if (!mounted || _refreshInFlight) return;
+    if (!_onEligibleRoute || !_needsAreaSelection) return;
+    if (_storage.profileSyncedThisSession) return;
+
+    _refreshInFlight = true;
+    bool synced = false;
+    try {
+      final refresher = widget.refreshProfile;
+      if (refresher != null) {
+        synced = await refresher();
+      } else if (getIt.isRegistered<UserProfileService>()) {
+        synced = await getIt<UserProfileService>().refresh();
+      }
+    } catch (_) {
+      synced = false;
+    } finally {
+      _refreshInFlight = false;
+    }
+
+    if (!mounted) return;
+    if (synced || _storage.profileSyncedThisSession) {
+      _cancelRetryTimer();
+      _onStateChanged();
+    } else if (_onEligibleRoute && _needsAreaSelection) {
+      _retryAttempt = (_retryAttempt + 1).clamp(0, 3);
+      _ensureProfileSyncRetry();
+    }
+  }
+
+  void _maybePrompt() {
+    if (!mounted || _dialogOpen || _promptScheduled) return;
+    if (!_onEligibleRoute || !_needsAreaSelection) {
+      _cancelRetryTimer();
+      return;
+    }
+    if (!_storage.profileSyncedThisSession) {
+      _ensureProfileSyncRetry();
+      return;
+    }
+    _cancelRetryTimer();
+
+    final navigatorContext =
+        widget.router.routerDelegate.navigatorKey.currentContext;
+    if (navigatorContext == null || !navigatorContext.mounted) return;
+
+    _promptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _promptScheduled = false;
+      if (!mounted || _dialogOpen) return;
+      if (!_onEligibleRoute || !_needsAreaSelection) return;
+      if (!_storage.profileSyncedThisSession) return;
+
+      // This host lives in MaterialApp.builder, above the navigator, so its
+      // own context has no Navigator ancestor. Show the dialog through the
+      // router's root navigator instead.
+      final navContext =
+          widget.router.routerDelegate.navigatorKey.currentContext;
+      if (navContext == null || !navContext.mounted) return;
+
+      _dialogOpen = true;
+      _syncTourBlocking();
+      var completedWithoutError = false;
+      try {
+        final presenter = widget.showDialogBuilder;
+        if (presenter != null) {
+          await presenter(navContext);
+        } else {
+          await showServiceAreaPickerDialog(navContext, mandatory: true);
+        }
+        completedWithoutError = true;
+      } catch (e, st) {
+        debugPrint('MandatoryServiceAreaHost failed to open dialog: $e\n$st');
+      } finally {
+        _dialogOpen = false;
+        if (mounted) _syncTourBlocking();
+      }
+      if (completedWithoutError &&
+          mounted &&
+          _onEligibleRoute &&
+          _needsAreaSelection) {
+        _maybePrompt();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ancestorBlocking = AppTourBlocker.isBlocking(context);
+    return AppTourBlocker(
+      blocking: _blockingTour || ancestorBlocking,
+      child: widget.child,
+    );
+  }
 }
 
 class AreaUnavailableBanner extends StatelessWidget {

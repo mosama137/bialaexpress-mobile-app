@@ -91,15 +91,43 @@ class _HistoryScreenState extends State<HistoryScreen>
           if (message != null) AppSnackbar.error(context, message);
         },
         builder: (context, state) {
-          setTourAvailable(
-            minimumDelayElapsed &&
-                state is HistorySuccess &&
-                state.orders.isNotEmpty,
-          );
+          setTourAvailable(minimumDelayElapsed && state is HistorySuccess);
           final Widget sliver;
           if (state is HistoryLoading || !minimumDelayElapsed) {
             sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
           } else if (state is HistorySuccess) {
+            if (!_tourStarted) {
+              _tourStarted = true;
+              startTourOnce(
+                tourId: 'history_screen_tour',
+                prepare: () async {
+                  if (!mounted || !_scrollController.hasClients) return;
+                  // Replay may start with the first lazy card unmounted.
+                  if (_scrollController.offset != 0) {
+                    await _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                  if (!mounted) return;
+                  await WidgetsBinding.instance.endOfFrame;
+                },
+                steps: () => [
+                  AppTourStep(
+                    targetKey: _allChipKey,
+                    title: 'فلترة الطلبات',
+                    description:
+                        'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
+                  ),
+                  AppTourStep(
+                    targetKey: _firstOrderCardKey,
+                    title: 'تفاصيل الطلب',
+                    description: 'اضغط على أي طلب عشان تشوف تفاصيله.',
+                  ),
+                ],
+              );
+            }
             final orders = state.orders;
             if (orders.isEmpty) {
               sliver = SliverFillRemaining(
@@ -122,41 +150,6 @@ class _HistoryScreenState extends State<HistoryScreen>
                 ),
               );
             } else {
-              // Deferred until there's an order card to spotlight — a
-              // first-ever visit can land on the empty state above.
-              if (!_tourStarted) {
-                _tourStarted = true;
-                startTourOnce(
-                  tourId: 'history_screen_tour',
-                  prepare: () async {
-                    if (!mounted || !_scrollController.hasClients) return;
-                    // Replay may start with the first lazy card unmounted.
-                    if (_scrollController.offset != 0) {
-                      await _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOut,
-                      );
-                    }
-                    if (!mounted) return;
-                    await WidgetsBinding.instance.endOfFrame;
-                  },
-                  steps: () => [
-                    AppTourStep(
-                      targetKey: _allChipKey,
-                      title: 'فلترة الطلبات',
-                      description:
-                          'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
-                    ),
-                    AppTourStep(
-                      targetKey: _firstOrderCardKey,
-                      title: 'تفاصيل الطلب',
-                      description: 'اضغط على أي طلب عشان تشوف تفاصيله.',
-                    ),
-                  ],
-                );
-              }
-
               sliver = SliverPadding(
                 padding: const EdgeInsets.all(16.0),
                 sliver: SliverList.builder(

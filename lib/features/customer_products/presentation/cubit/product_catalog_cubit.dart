@@ -5,21 +5,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/utils/retry_scheduler.dart';
 import '../../data/models/catalog_product_model.dart';
 import '../../domain/entities/catalog_product.dart';
 import '../../domain/usecases/get_products_usecase.dart';
 import 'product_catalog_state.dart';
 
 class ProductCatalogCubit extends Cubit<ProductCatalogState> {
-  static const cacheTtl = Duration(hours: 24);
-
   final GetProductsUseCase? _getProductsUseCase;
   final StorageService? _storageService;
+  final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
   Future<void>? _inFlight;
   String? _inFlightCategory;
   int? _inFlightStoreId;
   int _requestGeneration = 0;
-  Timer? _retryTimer;
 
   ProductCatalogCubit(this._getProductsUseCase, this._storageService)
       : super(const ProductCatalogState());
@@ -39,8 +38,13 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
 
     final isDifferentCategory = state.category != category;
     final isDifferentStore = state.storeId != storeId;
-    if (isDifferentCategory || isDifferentStore) {
-      _requestGeneration++;
+    if (isDifferentCategory || isDifferentStore || forceRefresh) {
+      if (isDifferentCategory || isDifferentStore) {
+        _requestGeneration++;
+      }
+      _retryScheduler.reset();
+    } else {
+      _retryScheduler.cancel();
     }
 
     final cached = _readCache(category, storeId);
@@ -147,6 +151,7 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
           // A cache write failure must not hide a fresh server response.
         }
         if (isClosed || generation != _requestGeneration) return;
+        _retryScheduler.reset();
         emit(
           ProductCatalogState(
             status: ProductCatalogStatus.loaded,
@@ -179,14 +184,19 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
               errorMessage: message,
             ),
           );
-          _retryTimer?.cancel();
-          _retryTimer = Timer(const Duration(seconds: 2), () {
+          _retryScheduler.schedule(() {
             if (!isClosed && generation == _requestGeneration) {
-              load(category, storeId: storeId, forceRefresh: true);
+              load(category, storeId: storeId, forceRefresh: false);
             }
           });
         }
     }
+  }
+
+  @override
+  Future<void> close() {
+    _retryScheduler.dispose();
+    return super.close();
   }
 
   _CachedCatalog? _readCache(String category, int? storeId) {

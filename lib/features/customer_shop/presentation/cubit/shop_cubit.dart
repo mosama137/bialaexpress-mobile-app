@@ -1,17 +1,14 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
-import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_history/domain/usecases/create_order_usecase.dart';
+import '../../data/prescription_upload_service.dart';
 import 'shop_state.dart';
 
 @lazySingleton
@@ -20,9 +17,34 @@ class ShopCubit extends Cubit<ShopState> {
   final CreateOrderUseCase _createOrderUseCase;
   final StorageService _storageService;
 
+  bool _suppressCartPersistence = false;
+
   ShopCubit(this._ordersHistoryStore, this._createOrderUseCase, this._storageService)
       : super(const ShopInitial(cart: [])) {
     _restoreCart();
+    addSessionInvalidationListener(_storageService, _onSessionInvalidated);
+  }
+
+  void _onSessionInvalidated() {
+    if (isClosed) return;
+    _suppressCartPersistence = true;
+    try {
+      emit(const ShopInitial(cart: []));
+    } finally {
+      _suppressCartPersistence = false;
+    }
+  }
+
+  /// Clears the in-memory cart and persisted cart snapshot.
+  void reset() {
+    if (isClosed) return;
+    emit(const ShopInitial(cart: []));
+  }
+
+  @override
+  Future<void> close() {
+    removeSessionInvalidationListener(_storageService, _onSessionInvalidated);
+    return super.close();
   }
 
   /// Runs in the constructor of a lazySingleton, so a throw here breaks the
@@ -51,6 +73,7 @@ class ShopCubit extends Cubit<ShopState> {
   @override
   void onChange(Change<ShopState> change) {
     super.onChange(change);
+    if (_suppressCartPersistence) return;
     if (change.currentState.cart != change.nextState.cart) {
       if (change.nextState.cart.isEmpty) {
         _storageService.clearCart();
@@ -196,77 +219,7 @@ class ShopCubit extends Cubit<ShopState> {
   Future<Result<String>> uploadPrescriptionImage(
     String filePath, {
     ApiClient? apiClient,
-  }) async {
-    try {
-      final file = File(filePath);
-      if (!await file.exists()) {
-        return const Failure('تعذر العثور على ملف الصورة المحدد');
-      }
-
-      final lower = filePath.toLowerCase();
-      final DioMediaType mediaType;
-      final String filename;
-      if (lower.endsWith('.png')) {
-        mediaType = DioMediaType('image', 'png');
-        filename = 'prescription.png';
-      } else if (lower.endsWith('.webp')) {
-        mediaType = DioMediaType('image', 'webp');
-        filename = 'prescription.webp';
-      } else {
-        mediaType = DioMediaType('image', 'jpeg');
-        filename = 'prescription.jpg';
-      }
-
-      final formData = FormData.fromMap({
-        'image': await MultipartFile.fromFile(
-          filePath,
-          filename: filename,
-          contentType: mediaType,
-        ),
-      });
-
-      final client = apiClient ?? getIt<ApiClient>();
-      final response = await client.dio.post(
-        ApiEndpoints.clientUploadPrescription,
-        data: formData,
-        options: Options(
-          contentType: 'multipart/form-data',
-          sendTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 30),
-        ),
-      );
-
-      final data = response.data;
-      if (data is Map && data['success'] == true) {
-        final payload = data['data'];
-        if (payload is Map && payload['imgUrl'] is String) {
-          final imgUrl = (payload['imgUrl'] as String).trim();
-          if (imgUrl.isNotEmpty) {
-            return Success(imgUrl);
-          }
-        }
-      }
-      return const Failure('فشل رفع صورة الروشتة، حاول مرة أخرى');
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) {
-        return const Failure('تم إلغاء رفع الصورة');
-      }
-      final status = e.response?.statusCode;
-      if (status == 413) {
-        return const Failure('حجم الصورة كبير جداً (الحد الأقصى 5 ميجابايت)');
-      }
-      if (status == 415 || status == 422) {
-        return const Failure('صيغة الصورة غير مدعومة، اختر صورة JPEG أو PNG أو WebP');
-      }
-      if (status == 503) {
-        return const Failure('الخادم مشغول حالياً بمعالجة صور أخرى، حاول بعد لحظات');
-      }
-      final msg = e.response?.data is Map ? e.response?.data['message']?.toString() : null;
-      return Failure(msg ?? 'تعذر رفع صورة الروشتة، تحقق من اتصالك بالإنترنت');
-    } catch (_) {
-      return const Failure('حدث خطأ غير متوقع أثناء رفع صورة الروشتة');
-    }
-  }
+  }) => const PrescriptionUploadService().upload(filePath, apiClient: apiClient);
 
   /// Removes a single item; removes the whole place if it was the last item.
   void removeItem(int placeIndex, int itemIndex) {
@@ -364,6 +317,7 @@ class ShopCubit extends Cubit<ShopState> {
     };
 
     final result = await _createOrderUseCase.call(body);
+    if (isClosed) return;
     switch (result) {
       case Success(data: final orderId):
         _ordersHistoryStore.addOrder(
@@ -378,6 +332,7 @@ class ShopCubit extends Cubit<ShopState> {
           ),
         );
         await clearPrescriptionDraft();
+        if (isClosed) return;
         emit(const ShopSuccess(cart: []));
       case Failure(message: final message):
         emit(ShopError(message: message, cart: currentCart));

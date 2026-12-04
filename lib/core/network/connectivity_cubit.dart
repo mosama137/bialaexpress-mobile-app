@@ -33,12 +33,14 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
     @ignoreParam Stream<List<ConnectivityResult>>? stream,
   }) : super(_stateFor(initial ?? ConnectivityResult.none)) {
     _subscription = (stream ?? Connectivity().onConnectivityChanged).listen(
-      (results) => emit(_stateFor(results.isEmpty ? ConnectivityResult.none : results.first)),
+      (results) {
+        if (!isClosed) emit(_stateForResults(results));
+      },
     );
     if (initial == null) {
-      Connectivity().checkConnectivity().then(
-        (result) => emit(_stateFor(result.isEmpty ? ConnectivityResult.none : result.first)),
-      );
+      Connectivity().checkConnectivity().then((results) {
+        if (!isClosed) emit(_stateForResults(results));
+      });
     }
   }
 
@@ -46,6 +48,11 @@ class ConnectivityCubit extends Cubit<ConnectivityState> {
 
   static ConnectivityState _stateFor(ConnectivityResult result) =>
       result == ConnectivityResult.none ? const ConnectivityOffline() : const ConnectivityOnline();
+
+  static ConnectivityState _stateForResults(List<ConnectivityResult> results) =>
+      results.isEmpty || results.every((r) => r == ConnectivityResult.none)
+          ? const ConnectivityOffline()
+          : const ConnectivityOnline();
 
   @override
   Future<void> close() {

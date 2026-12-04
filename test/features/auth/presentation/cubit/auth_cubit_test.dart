@@ -395,6 +395,18 @@ void main() {
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 3),
     );
+    expect(find.text('تأكيد رقم الهاتف'), findsOneWidget);
+    await tester.tap(find.text('تعديل الرقم'));
+    await tester.pumpAndSettle();
+    verifyNever(() => repository.requestOtp(any()));
+    await tester.tap(find.text('متابعة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إرسال الرمز'));
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 3),
+    );
     expect(find.textContaining('VERIFYX'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, '123456');
     await tester.pumpAndSettle(
@@ -498,6 +510,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('متابعة').hitTestable(), findsOneWidget);
       await tester.tap(find.text('متابعة'));
+      await tester.pumpAndSettle();
+      expect(find.text('إرسال الرمز'), findsOneWidget);
+      await tester.tap(find.text('إرسال الرمز'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(TextField), findsNWidgets(6));

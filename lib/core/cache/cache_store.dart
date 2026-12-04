@@ -64,5 +64,14 @@ class CacheStore {
     }
   }
 
+  Future<void> clearAll() async {
+    final keys = _prefs
+        .getKeys()
+        .where((key) => key.startsWith(_prefixKey))
+        .toList();
+    if (keys.isEmpty) return;
+    await Future.wait(keys.map(_prefs.remove));
+  }
+
   Future<void> _evict(String key) => _prefs.remove('$_prefixKey$key');
 }

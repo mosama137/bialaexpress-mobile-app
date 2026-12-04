@@ -109,9 +109,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         steps: () => [
                           AppTourStep(
                             targetKey: _profileInfoKey,
-                            title: 'بياناتك وعنوانك',
+                            title: 'بياناتك ومنطقتك وعنوانك',
                             description:
-                                'من هنا تقدر تعدل اسمك وعنوان التوصيل المسجل لاستخدامه تلقائياً في طلباتك.',
+                                'من هنا تقدر تعدل اسمك ومنطقة الخدمة وعنوان التوصيل المسجل لاستخدامهم تلقائياً في طلباتك.',
                           ),
                           AppTourStep(
                             targetKey: _customerServiceCardKey,

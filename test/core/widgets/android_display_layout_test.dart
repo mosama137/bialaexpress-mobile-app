@@ -199,7 +199,9 @@ void main() {
         expect(nextButton.left, greaterThanOrEqualTo(_insets.left));
         expect(nextButton.right, lessThanOrEqualTo(size.width - _insets.right));
 
-        final subtitle = find.text('اطلب من أي كشك أو متجر وإحنا نجيبهولك');
+        final subtitle = find.text(
+          'اطلب كابتن لمشاويرك أو ابعت شحنة أو أكتر في نفس الطلب بأسعار واضحة قبل التأكيد.',
+        );
         await tester.ensureVisible(subtitle);
         await tester.pump();
         expect(subtitle.hitTestable(), findsOneWidget);

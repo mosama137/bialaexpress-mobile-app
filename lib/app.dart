@@ -14,6 +14,7 @@ import 'core/router/app_router.dart';
 import 'core/widgets/coverage_check_host.dart';
 import 'core/widgets/rating_prompt_host.dart';
 import 'core/widgets/service_area_picker.dart';
+import 'core/widgets/whats_new_host.dart';
 import 'features/customer_pricing/presentation/cubit/pricing_cubit.dart';
 import 'features/customer_history/data/orders_history_store.dart';
 import 'features/driver_home/presentation/cubit/driver_session_cubit.dart';
@@ -26,6 +27,9 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> with WidgetsBindingObserver {
+  static const _resumeRefreshThrottle = Duration(seconds: 20);
+  DateTime? _lastResumeRefreshAt;
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +62,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // that arrives while backgrounded never nudges history/home to refetch.
     // Catch up here instead of leaving the UI stale until a manual pull.
     if (state == AppLifecycleState.resumed) {
+      final now = DateTime.now();
+      final recentlyRefreshed = _lastResumeRefreshAt != null &&
+          now.difference(_lastResumeRefreshAt!) < _resumeRefreshThrottle;
+      if (recentlyRefreshed) return;
+      _lastResumeRefreshAt = now;
+
       getIt<ApiClient>().checkAppCompatibility();
       getIt<ApiClient>().ensureFreshSession();
       getIt<OrdersHistoryStore>().notifyOrdersChanged();
@@ -86,11 +96,15 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         child: RatingPromptHost(
           router: appRouter,
           child: MandatoryServiceAreaHost(
-            child: CoverageCheckHost(
-              controller: getIt<CoverageController>(),
+            router: appRouter,
+            child: WhatsNewHost(
               router: appRouter,
-              navigationObserver: coverageNavigationObserver,
-              child: child ?? const SizedBox.shrink(),
+              child: CoverageCheckHost(
+                controller: getIt<CoverageController>(),
+                router: appRouter,
+                navigationObserver: coverageNavigationObserver,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),

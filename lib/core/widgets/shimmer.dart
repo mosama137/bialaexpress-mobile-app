@@ -29,30 +29,32 @@ class _AppShimmerState extends State<AppShimmer>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return ShaderMask(
-          blendMode: BlendMode.srcATop,
-          shaderCallback: (bounds) {
-            // Sweeps from off-screen-left to off-screen-right so the
-            // highlight enters and exits smoothly instead of popping.
-            final sweep = _controller.value * 2 - 1;
-            return LinearGradient(
-              begin: Alignment(sweep - 1, 0),
-              end: Alignment(sweep, 0),
-              colors: const [
-                AppColors.shimmerBase,
-                AppColors.shimmerHighlight,
-                AppColors.shimmerBase,
-              ],
-              stops: const [0.35, 0.5, 0.65],
-            ).createShader(bounds);
-          },
-          child: child,
-        );
-      },
-      child: widget.child,
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (bounds) {
+              // Sweeps from off-screen-left to off-screen-right so the
+              // highlight enters and exits smoothly instead of popping.
+              final sweep = _controller.value * 2 - 1;
+              return LinearGradient(
+                begin: Alignment(sweep - 1, 0),
+                end: Alignment(sweep, 0),
+                colors: const [
+                  AppColors.shimmerBase,
+                  AppColors.shimmerHighlight,
+                  AppColors.shimmerBase,
+                ],
+                stops: const [0.35, 0.5, 0.65],
+              ).createShader(bounds);
+            },
+            child: child,
+          );
+        },
+        child: widget.child,
+      ),
     );
   }
 }
@@ -106,7 +108,7 @@ class ShimmerBox extends StatelessWidget {
 /// }
 /// ```
 mixin MinimumLoadingDelay<T extends StatefulWidget> on State<T> {
-  Duration get minimumDelay => const Duration(seconds: 2);
+  Duration get minimumDelay => const Duration(milliseconds: 250);
 
   bool _minimumDelayElapsed = false;
   bool get minimumDelayElapsed => _minimumDelayElapsed;

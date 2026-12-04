@@ -217,7 +217,10 @@ class _CoverageCheckHostState extends State<CoverageCheckHost> {
                   ).dispatch(context);
                   return true;
                 },
-                child: AppTourBlocker(blocking: visible, child: widget.child),
+                child: AppTourBlocker(
+                  blocking: visible || AppTourBlocker.isBlocking(context),
+                  child: widget.child,
+                ),
               ),
             ),
           ),

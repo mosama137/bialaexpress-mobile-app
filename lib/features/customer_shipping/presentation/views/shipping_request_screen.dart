@@ -252,11 +252,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
           ),
       ],
       1 => [
-        AppTourStep(
-          targetKey: _shippingDataCardKey,
-          title: 'بيانات الشحنة',
-          description: 'نوع الشحنة ووصفها، وأي كود خصم.',
-        ),
         if (_isOutside) ...[
           AppTourStep(
             targetKey: _routeCardKey,
@@ -271,6 +266,11 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
             description: 'ابحث واختار المكان من القائمة.',
           ),
         ],
+        AppTourStep(
+          targetKey: _shippingDataCardKey,
+          title: 'بيانات الشحنة',
+          description: 'نوع الشحنة ووصفها، وأي كود خصم.',
+        ),
       ],
       _ => [
         AppTourStep(

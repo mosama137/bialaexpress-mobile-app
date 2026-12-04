@@ -9,6 +9,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/fcm_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/whats_new_release.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../driver_home/domain/usecases/update_status_usecase.dart';
 import '../../domain/entities/auth_user.dart';
@@ -38,9 +39,28 @@ class AuthCubit extends Cubit<AuthState> {
   bool get isBusy =>
       state is AuthLoading || state is OtpSending || state is OtpVerifying;
   // Global resend cooldown (V1): a single 30-minute deadline shared across all
-  // phone numbers in this login session, matching the server's per-number
-  // COOLDOWN. Entering a different number must not bypass the wait.
+  // phone numbers on this device, matching the server's phone + device
+  // COOLDOWN. Persisted in StorageService so restarting the app preserves it.
   DateTime? _globalRetryAt;
+
+  bool get hasActiveCooldown {
+    final deadline = _effectiveGlobalRetryAt();
+    return deadline != null && clock.now().isBefore(deadline);
+  }
+
+  DateTime? _effectiveGlobalRetryAt() {
+    final persisted = _storageService.getOtpRetryAt();
+    _globalRetryAt = _latestDeadline(_globalRetryAt, persisted);
+    return _globalRetryAt;
+  }
+
+  void _updateGlobalRetryAt(DateTime? next) {
+    final updated = _latestDeadline(_effectiveGlobalRetryAt(), next);
+    _globalRetryAt = updated;
+    if (updated != null) {
+      unawaited(_storageService.saveOtpRetryAt(updated));
+    }
+  }
 
   AuthCubit(
     this._completeRegistration,
@@ -48,7 +68,9 @@ class AuthCubit extends Cubit<AuthState> {
     this._requestOtp,
     this._tokenStorage,
     this._storageService,
-  ) : super(const AuthInitial());
+  ) : super(const AuthInitial()) {
+    _globalRetryAt = _storageService.getOtpRetryAt();
+  }
 
   void restart() {
     if (isBusy) return;
@@ -111,6 +133,11 @@ class AuthCubit extends Cubit<AuthState> {
         emit(const AuthError('تعذر إنشاء الحساب'));
         return;
       }
+      if (result is Success<AuthUser>) {
+        // Brand-new customers registering on this version already start on the
+        // latest release, so suppress the "What's New" update popup for them.
+        await _storageService.markWhatsNewSeen(kCurrentWhatsNewRelease.id);
+      }
       await _handleResult(result);
     } catch (_) {
       if (!isClosed) emit(const AuthError('حدث خطأ غير متوقع، حاول مرة أخرى'));
@@ -151,7 +178,7 @@ class AuthCubit extends Cubit<AuthState> {
           }.contains(code);
           if (retryAfter != null && retryAfter >= 0 && retryAfter <= 86400) {
             _otpRetryAt = clock.now().add(Duration(seconds: retryAfter));
-            _globalRetryAt = _latestDeadline(_globalRetryAt, _otpRetryAt);
+            _updateGlobalRetryAt(_otpRetryAt);
           }
           emit(
             OtpVerifyError(message, code: code, retryAfterSeconds: retryAfter),
@@ -173,14 +200,15 @@ class AuthCubit extends Cubit<AuthState> {
     }
     _phoneNumber = phoneNumber;
     final now = clock.now();
-    if (_globalRetryAt != null && now.isBefore(_globalRetryAt!)) {
+    final activeDeadline = _effectiveGlobalRetryAt();
+    if (activeDeadline != null && now.isBefore(activeDeadline)) {
       // Global cooldown active: a different number must still wait.
-      _otpRetryAt = _globalRetryAt;
+      _otpRetryAt = activeDeadline;
       emit(const OtpSent());
       return;
     }
     _otpRetryAt = now.add(const Duration(minutes: 30));
-    _globalRetryAt = _otpRetryAt;
+    _updateGlobalRetryAt(_otpRetryAt);
     emit(const OtpSending());
     try {
       final result = await _requestOtp.call(phoneNumber);
@@ -198,10 +226,7 @@ class AuthCubit extends Cubit<AuthState> {
             try {
               if (delay.inSeconds == retryAfter) {
                 _otpRetryAt = clock.now().add(delay);
-                _globalRetryAt = _latestDeadline(
-                  _globalRetryAt,
-                  _otpRetryAt,
-                );
+                _updateGlobalRetryAt(_otpRetryAt);
               }
             } on ArgumentError {
               // An invalid server deadline must not hide the original send error.

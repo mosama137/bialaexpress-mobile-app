@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/widgets/list_skeleton.dart';
+import '../../../../core/widgets/network_state_view.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
@@ -54,6 +55,23 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
     cubit.load();
     startTourOnce(
       tourId: 'store_selection_screen_tour',
+      prepare: () async {
+        final storesCubit = context.read<ShopStoresCubit>();
+        if (storesCubit.state.status == ShopStoresStatus.loading) {
+          await storesCubit.stream
+              .firstWhere(
+                (s) =>
+                    s.status == ShopStoresStatus.loaded ||
+                    s.status == ShopStoresStatus.failed,
+              )
+              .timeout(
+                const Duration(seconds: 2),
+                onTimeout: () => storesCubit.state,
+              );
+        }
+        if (!mounted) return;
+        await WidgetsBinding.instance.endOfFrame;
+      },
       steps: () => [
         AppTourStep(
           targetKey: _searchKey,
@@ -105,49 +123,8 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
 
   ShopCategoryMeta? get _meta => shopCategoryMetaFor(widget.categoryTitle);
 
-  String get _searchHint {
-    final title = widget.categoryTitle;
-    final apiCategory = _meta?.apiCategory;
-    switch (apiCategory) {
-      case 'SUPERMARKET':
-        return 'ابحث عن اسم السوبرماركت / الماركت...';
-      case 'PHARMACY':
-        return 'ابحث عن اسم الصيدلية...';
-      case 'RESTAURANT':
-        return 'ابحث عن اسم المطعم...';
-      case 'BAKERY':
-        return 'ابحث عن اسم المخبز...';
-      case 'VEGETABLES':
-        return 'ابحث عن محل الخضار والفاكهة...';
-      case 'DAIRY':
-        return 'ابحث عن محل الألبان...';
-      case 'NUTS':
-        return 'ابحث عن محل التسالي...';
-      case 'CARE':
-        return 'ابحث عن محل العناية الشخصية...';
-      case 'OTHER':
-        return 'ابحث عن اسم المحل...';
-      default:
-        if (title.contains('سوبرماركت') || title.contains('ماركت')) {
-          return 'ابحث عن اسم السوبرماركت / الماركت...';
-        } else if (title.contains('صيدلية')) {
-          return 'ابحث عن اسم الصيدلية...';
-        } else if (title.contains('مطعم') || title.contains('مطاعم')) {
-          return 'ابحث عن اسم المطعم...';
-        } else if (title.contains('مخبز') || title.contains('مخبوزات')) {
-          return 'ابحث عن اسم المخبز...';
-        } else if (title.contains('خضار') || title.contains('خضروات')) {
-          return 'ابحث عن محل الخضار والفاكهة...';
-        } else if (title.contains('ألبان') || title.contains('لبن')) {
-          return 'ابحث عن محل الألبان...';
-        } else if (title.contains('تسالي')) {
-          return 'ابحث عن محل التسالي...';
-        } else if (title.contains('عناية')) {
-          return 'ابحث عن محل العناية الشخصية...';
-        }
-        return 'ابحث في متاجر $title...';
-    }
-  }
+  String get _searchHint =>
+      _meta?.searchHint ?? 'ابحث في متاجر ${widget.categoryTitle}...';
 
   void _onSelectStore(BuildContext context, ShopStore store) {
     if (!store.isOpen) {
@@ -381,9 +358,20 @@ class _StoreSelectionScreenState extends State<StoreSelectionScreen>
                   }
                 },
                 builder: (context, state) {
-                  if (state.status == ShopStoresStatus.loading ||
-                      state.status == ShopStoresStatus.failed) {
+                  if (state.status == ShopStoresStatus.loading) {
                     return const ListSkeleton();
+                  }
+
+                  if (state.status == ShopStoresStatus.failed &&
+                      state.stores.isEmpty) {
+                    return NetworkStateView(
+                      kind: NetworkViewKind.error,
+                      message: state.errorMessage ??
+                          'تعذر تحميل قائمة المتاجر. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
+                      onRetry: () => context
+                          .read<ShopStoresCubit>()
+                          .load(forceRefresh: true),
+                    );
                   }
 
                   final allStores = state.storesFor(apiCategory);
@@ -492,6 +480,7 @@ class _StoreCard extends StatelessWidget {
                         ? CachedNetworkImage(
                             imageUrl: store.imgUrl!,
                             fit: BoxFit.cover,
+                            memCacheWidth: 420,
                             placeholder: (context, url) =>
                                 Container(color: AppColors.surface),
                             errorWidget: (context, url, error) =>

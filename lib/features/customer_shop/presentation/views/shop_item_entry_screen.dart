@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +15,6 @@ import '../../../../core/utils/app_regex.dart';
 import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/checkout_layout.dart';
-import '../../../../core/widgets/full_screen_image_viewer.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/product_search.dart';
@@ -29,7 +26,12 @@ import '../../../customer_stores/presentation/cubit/shop_stores_state.dart';
 import '../cubit/shop_cubit.dart';
 import '../cubit/shop_state.dart';
 import '../shop_categories.dart';
+import '../widgets/catalog_product_card.dart';
 import '../widgets/shop_item_tile.dart';
+import '../widgets/shop_offers_slider.dart';
+import '../widgets/shop_prescription_card.dart';
+import '../widgets/shop_section_card.dart';
+import '../widgets/shop_store_banner_card.dart';
 
 /// Opens the item-entry screen for an existing cart place, prefilled with
 /// what's already in it — used by both the category screen's cart preview
@@ -134,6 +136,8 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   final _storePickerKey = GlobalKey();
   final _storeBannerKey = GlobalKey();
+  final _storeOffersKey = GlobalKey();
+  final _prescriptionCardKey = GlobalKey();
   final _placeNameFieldKey = GlobalKey();
   final _modeSelectorKey = GlobalKey();
   final _catalogSearchKey = GlobalKey();
@@ -209,9 +213,10 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   List<AppTourStep> _buildTourSteps() {
+    final storeName = _selectedStoreName ?? widget.existingPlaceName;
+    final hasBanner = storeName != null;
+
     if (_entryMode == ShopEntryMode.catalog && !_isOther) {
-      final storeName = _selectedStoreName ?? widget.existingPlaceName;
-      final hasBanner = storeName != null;
       return [
         if (hasBanner)
           AppTourStep(
@@ -227,6 +232,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             description:
                 'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره.',
           ),
+        AppTourStep(
+          targetKey: _storeOffersKey,
+          title: 'عروض المتجر',
+          description:
+              'تصفح أبرز عروض وخصومات المتجر وأضفها لطلبك مباشرة بضغطة واحدة.',
+        ),
         AppTourStep(
           targetKey: _modeSelectorKey,
           title: 'طريقة الطلب',
@@ -255,12 +266,40 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             description:
                 'اكتب اسم المكان أو المحل المطلوب الشراء منه عشان الكابتن يروحله.',
           )
+        else if (hasBanner)
+          AppTourStep(
+            targetKey: _storeBannerKey,
+            title: 'المتجر المختار',
+            description:
+                'مواعيد وحالة المتجر ظاهرة هنا، وتقدر تضغط "تغيير المتجر" لاختيار متجر آخر.',
+          )
         else if (_storeNamesForTour().isNotEmpty)
           AppTourStep(
             targetKey: _storePickerKey,
             title: 'اختر المتجر',
             description:
                 'اختار المتجر اللي هتشتري منه الأول. النقطة الخضرا معناها متاح، والنقطة الحمرا معناها مغلق الآن ومش هتقدر تختاره.',
+          ),
+        if (!_isOther) ...[
+          AppTourStep(
+            targetKey: _storeOffersKey,
+            title: 'عروض المتجر',
+            description:
+                'تصفح أبرز عروض وخصومات المتجر وأضفها لطلبك مباشرة بضغطة واحدة.',
+          ),
+          AppTourStep(
+            targetKey: _modeSelectorKey,
+            title: 'طريقة الطلب',
+            description:
+                'تقدر تبدّل بين تصفح المنتجات الجاهزة أو كتابة طلب حر في أي وقت.',
+          ),
+        ],
+        if (_isPharmacy)
+          AppTourStep(
+            targetKey: _prescriptionCardKey,
+            title: 'ارفع صورة الروشتة',
+            description:
+                'تقدر تصور الروشتة أو تختارها من المعرض والكابتن هيصرفها لك من الصيدلية مباشرة.',
           ),
         AppTourStep(
           targetKey: _productNameFieldKey,
@@ -1043,7 +1082,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   }
 
   Widget _buildPlaceNameCard() {
-    return _ShopSectionCard(
+    return ShopSectionCard(
       title: 'اسم المكان',
       children: [
         TextField(
@@ -1076,7 +1115,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
   Widget _buildStoreCard(ShopStoresState storesState, List<String> storeNames) {
     final title = _storeSectionTitle;
     if (storesState.status == ShopStoresStatus.loading && storeNames.isEmpty) {
-      return _ShopSectionCard(
+      return ShopSectionCard(
         title: title,
         backgroundColor: AppColors.primaryFaintTint,
         borderColor: null,
@@ -1116,7 +1155,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     }
 
     if (storesState.status == ShopStoresStatus.failed && storeNames.isEmpty) {
-      return _ShopSectionCard(
+      return ShopSectionCard(
         title: title,
         backgroundColor: AppColors.primaryFaintTint,
         borderColor: null,
@@ -1172,7 +1211,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       );
     }
 
-    return _ShopSectionCard(
+    return ShopSectionCard(
       title: title,
       backgroundColor: AppColors.primaryFaintTint,
       borderColor: null,
@@ -1204,7 +1243,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
               enabled: isOpen,
               child: Row(
                 children: [
-                  _StoreStatusDot(isOpen: isOpen),
+                  StoreStatusDot(isOpen: isOpen),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1414,243 +1453,22 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     ShopStoresState storesState,
     List<String> storeNames,
   ) {
-    final prescriptionUrl = _activePrescriptionUrl(existingItems);
-    return _ShopSectionCard(
-      title: 'إرفاق صورة الروشتة',
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: AppColors.primaryFaintTint,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Text(
-          'اختياري',
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: AppColors.primaryDark,
-          ),
-        ),
+    return KeyedSubtree(
+      key: _prescriptionCardKey,
+      child: ShopPrescriptionCard(
+        isUploading: _isUploadingPrescription,
+        prescriptionUrl: _activePrescriptionUrl(existingItems),
+        onChangeImage: _showPrescriptionSourceSheet,
+        onRemoveImage: () => _removePrescription(storeNames),
+        onPickSource: _pickAndUploadPrescription,
       ),
-      children: [
-        if (_isUploadingPrescription)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-            decoration: BoxDecoration(
-              color: AppColors.shopSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primaryMuted),
-            ),
-            child: const Column(
-              children: [
-                SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(strokeWidth: 2.5),
-                ),
-                SizedBox(height: 10),
-                Text(
-                  'جارٍ رفع صورة الروشتة...',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else if (prescriptionUrl != null) ...[
-          GestureDetector(
-            key: const Key('prescription_preview_image'),
-            onTap: () => showFullScreenImage(
-              context,
-              prescriptionUrl,
-              title: 'صورة الروشتة',
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  Container(
-                    height: 180,
-                    width: double.infinity,
-                    color: AppColors.shopSurface,
-                    child: CachedNetworkImage(
-                      imageUrl: prescriptionUrl,
-                      fit: BoxFit.cover,
-                      placeholder: (context, url) => const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      errorWidget: (context, url, error) => const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.broken_image_outlined, color: AppColors.textSecondary, size: 32),
-                            SizedBox(height: 6),
-                            Text(
-                              'تعذر تحميل المعاينة',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    color: Colors.black54,
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.zoom_in_rounded, color: Colors.white, size: 16),
-                        SizedBox(width: 6),
-                        Text(
-                          'تم إرفاق الروشتة — اضغط لتكبير الصورة',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _showPrescriptionSourceSheet,
-                  icon: const Icon(Icons.photo_camera_back_outlined, size: 17),
-                  label: const Text(
-                    'تغيير الصورة',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    side: const BorderSide(color: AppColors.primaryDark),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _removePrescription(storeNames),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                  label: const Text(
-                    'حذف الروشتة',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ] else ...[
-          const Text(
-            'يمكنك تصوير الروشتة أو اختيارها من المعرض، أو كتابة اسم الدواء بالأسفل.',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11.5,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('prescription_camera_button'),
-                  onPressed: () => _pickAndUploadPrescription(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                  label: const Text(
-                    'الكاميرا',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    backgroundColor: AppColors.primaryFaintTint,
-                    side: const BorderSide(color: AppColors.primaryMuted),
-                    minimumSize: const Size.fromHeight(44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('prescription_gallery_button'),
-                  onPressed: () => _pickAndUploadPrescription(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text(
-                    'المعرض',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryDark,
-                    backgroundColor: AppColors.primaryFaintTint,
-                    side: const BorderSide(color: AppColors.primaryMuted),
-                    minimumSize: const Size.fromHeight(44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
     );
   }
 
   Widget _buildProductCard() {
     final meta = _categoryMeta;
     final selectedProduct = _selectedProduct;
-    return _ShopSectionCard(
+    return ShopSectionCard(
       title: meta?.itemLabel ?? 'اسم المنتج',
       children: [
         TextField(
@@ -1950,7 +1768,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
 
   Widget _buildPurchasesCard(List<ShopItem> existingItems) {
     final total = existingItems.length + _draftItems.length;
-    return _ShopSectionCard(
+    return ShopSectionCard(
       title: 'قائمة مشترياتي',
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -2141,163 +1959,12 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     final stores = storesState.storesFor(apiCategory);
     final store = stores.where((s) => s.name == storeName).firstOrNull;
     final isOpen = storesState.isOpenFor(apiCategory, storeName);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          key: _storeBannerKey,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isOpen
-                  ? AppColors.primaryMuted.withValues(alpha: 0.5)
-                  : AppColors.error.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  color: AppColors.primaryFaintTint,
-                  child: (store?.imgUrl != null && store!.imgUrl!.isNotEmpty)
-                      ? CachedNetworkImage(
-                          imageUrl: store.imgUrl!,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => const Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                          errorWidget: (context, url, error) => const Icon(
-                            Icons.storefront_outlined,
-                            color: AppColors.primaryDark,
-                            size: 24,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.storefront_outlined,
-                          color: AppColors.primaryDark,
-                          size: 24,
-                        ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      storeName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        _StoreStatusDot(isOpen: isOpen),
-                        const SizedBox(width: 6),
-                        Text(
-                          isOpen ? 'مفتوح الآن' : 'مغلق الآن',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isOpen ? AppColors.success : AppColors.error,
-                          ),
-                        ),
-                        if (store?.openTime != null && store?.closeTime != null) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            '(${store!.openTime} - ${store.closeTime})',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 10,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              InkWell(
-                onTap: _changeStore,
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryFaintTint,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 16,
-                        color: AppColors.primaryDark,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'تغيير',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (!isOpen) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline, size: 18, color: AppColors.error),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'المتجر مغلق حالياً — لا يمكن إضافة طلبات إلى السلة الآن',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+    return ShopStoreBannerCard(
+      bannerKey: _storeBannerKey,
+      storeName: storeName,
+      store: store,
+      isOpen: isOpen,
+      onChangeStore: _changeStore,
     );
   }
 
@@ -2337,47 +2004,50 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       );
     }
 
-    return _ShopSectionCard(
-      title: 'أبرز العروض والخصومات',
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.local_fire_department_rounded,
-              size: 14,
-              color: AppColors.error,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              '${offers.length}',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
+    return KeyedSubtree(
+      key: _storeOffersKey,
+      child: ShopSectionCard(
+        title: 'أبرز العروض والخصومات',
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: AppColors.error.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.local_fire_department_rounded,
+                size: 14,
                 color: AppColors.error,
               ),
-            ),
-          ],
+              const SizedBox(width: 2),
+              Text(
+                '${offers.length}',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.error,
+                ),
+              ),
+            ],
+          ),
         ),
+        children: [
+          ShopOffersSlider(
+            offers: offers,
+            category: widget.category,
+            liveExisting: liveExisting,
+            isStoreOpen: isStoreOpen,
+            getQuantity: _getProductQuantity,
+            onAdd: _addCatalogProduct,
+            onIncrement: _addCatalogProduct,
+            onDecrement: _decrementCatalogProduct,
+          ),
+        ],
       ),
-      children: [
-        _ShopOffersSlider(
-          offers: offers,
-          category: widget.category,
-          liveExisting: liveExisting,
-          isStoreOpen: isStoreOpen,
-          getQuantity: _getProductQuantity,
-          onAdd: _addCatalogProduct,
-          onIncrement: _addCatalogProduct,
-          onDecrement: _decrementCatalogProduct,
-        ),
-      ],
     );
   }
 
@@ -2393,7 +2063,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
       child: Row(
         children: [
           Expanded(
-            child: _ModeRadioTab(
+            child: ModeRadioTab(
               title: 'تصفح المنتجات',
               icon: Icons.grid_view_rounded,
               isSelected: _entryMode == ShopEntryMode.catalog,
@@ -2407,7 +2077,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: _ModeRadioTab(
+            child: ModeRadioTab(
               title: 'الطلب الحر',
               icon: Icons.edit_note_rounded,
               isSelected: _entryMode == ShopEntryMode.freeOrder,
@@ -2497,20 +2167,98 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     List<ShopItem> liveExisting, {
     bool isStoreOpen = true,
   }) {
-    if ((catalogState.status == ProductCatalogStatus.loading ||
-            catalogState.status == ProductCatalogStatus.failed) &&
+    if (catalogState.status == ProductCatalogStatus.loading &&
         catalogState.products.isEmpty) {
       return const ListSkeleton();
     }
 
-    // Extract unique subcategories while preserving first-seen order
-    final subcategories = <String>[];
+    if (catalogState.status == ProductCatalogStatus.failed &&
+        catalogState.products.isEmpty) {
+      final apiCategory = _categoryMeta?.apiCategory;
+      final storeName = _selectedStoreName ?? widget.existingPlaceName;
+      final storeId = apiCategory != null
+          ? context.read<ShopStoresCubit>().state.storeIdFor(
+                apiCategory,
+                storeName,
+              )
+          : null;
+      return Container(
+        key: const Key('catalog_error_card'),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              size: 40,
+              color: AppColors.error,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              catalogState.errorMessage ??
+                  'تعذر تحميل المنتجات. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton.icon(
+              onPressed: apiCategory == null
+                  ? null
+                  : () => _productCatalog.load(
+                        apiCategory,
+                        storeId: storeId,
+                        forceRefresh: true,
+                      ),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text(
+                'إعادة المحاولة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.primaryDeep,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'أو يمكنك التبديل إلى "الطلب الحر" لكتابة طلبك يدوياً.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Extract unique subcategories in O(N) while preserving first-seen order
+    final subcategorySet = <String>{};
     for (final p in catalogState.products) {
       final sub = p.subcategoryName?.trim();
-      if (sub != null && sub.isNotEmpty && !subcategories.contains(sub)) {
-        subcategories.add(sub);
+      if (sub != null && sub.isNotEmpty) {
+        subcategorySet.add(sub);
       }
     }
+    final subcategories = subcategorySet.toList(growable: false);
 
     // 1. Filter by selected subcategory if set
     Iterable<CatalogProduct> filtered = catalogState.products;
@@ -2530,55 +2278,59 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          key: _catalogSearchKey,
-          controller: _catalogSearchController,
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-          decoration: _decoration(
-            hintText: 'ابحث عن منتج في هذا المتجر...',
-            prefixIcon: const Icon(
-              Icons.search_rounded,
-              size: 18,
-              color: AppColors.textSecondary,
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _catalogSearchController,
+          builder: (context, value, _) => TextField(
+            key: _catalogSearchKey,
+            controller: _catalogSearchController,
+            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            decoration: _decoration(
+              hintText: 'ابحث عن منتج في هذا المتجر...',
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
+              suffixIcon: value.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded, size: 16),
+                      onPressed: () {
+                        _catalogSearchController.clear();
+                        _searchDebounce?.cancel();
+                        setState(() {
+                          _debouncedSearchQuery = '';
+                          _visibleProductCount = 30;
+                        });
+                      },
+                    )
+                  : null,
+              minHeight: 44,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
             ),
-            suffixIcon: _catalogSearchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear_rounded, size: 16),
-                    onPressed: () {
-                      _catalogSearchController.clear();
-                      _searchDebounce?.cancel();
-                      setState(() {
-                        _debouncedSearchQuery = '';
-                        _visibleProductCount = 30;
-                      });
-                    },
-                  )
-                : null,
-            minHeight: 44,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 8,
-            ),
-          ),
-          onChanged: (val) {
-            _searchDebounce?.cancel();
-            if (val.trim().isEmpty) {
-              setState(() {
-                _debouncedSearchQuery = '';
-                _visibleProductCount = 30;
-              });
-            } else {
-              setState(() {});
-              _searchDebounce = Timer(const Duration(milliseconds: 250), () {
-                if (mounted) {
+            onChanged: (val) {
+              _searchDebounce?.cancel();
+              if (val.trim().isEmpty) {
+                if (_debouncedSearchQuery.isNotEmpty) {
                   setState(() {
-                    _debouncedSearchQuery = val.trim();
+                    _debouncedSearchQuery = '';
                     _visibleProductCount = 30;
                   });
                 }
-              });
-            }
-          },
+              } else {
+                _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+                  if (mounted) {
+                    setState(() {
+                      _debouncedSearchQuery = val.trim();
+                      _visibleProductCount = 30;
+                    });
+                  }
+                });
+              }
+            },
+          ),
         ),
         const SizedBox(height: 12),
         _buildSubcategoriesChips(subcategories),
@@ -2638,7 +2390,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
             itemBuilder: (context, index) {
               final product = visibleProducts[index];
               final qty = _getProductQuantity(product, liveExisting);
-              return _CatalogProductCard(
+              return CatalogProductCard(
                 product: product,
                 category: widget.category,
                 quantity: qty,
@@ -2678,746 +2430,6 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           ],
         ],
       ],
-    );
-  }
-}
-
-class _ShopSectionCard extends StatelessWidget {
-  const _ShopSectionCard({
-    required this.title,
-    required this.children,
-    this.trailing,
-    this.backgroundColor = AppColors.white,
-    this.borderColor = AppColors.border,
-    this.titleColor = AppColors.textPrimary,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final Widget? trailing;
-  final Color backgroundColor;
-  final Color? borderColor;
-  final Color titleColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(14),
-        border: borderColor == null ? null : Border.all(color: borderColor!),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 6), trailing!],
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
-
-class _StoreStatusDot extends StatelessWidget {
-  final bool isOpen;
-
-  const _StoreStatusDot({required this.isOpen});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 9,
-      height: 9,
-      decoration: BoxDecoration(
-        color: isOpen ? AppColors.success : AppColors.error,
-        shape: BoxShape.circle,
-      ),
-    );
-  }
-}
-
-class _ShopOffersSlider extends StatefulWidget {
-  final List<CatalogProduct> offers;
-  final String category;
-  final List<ShopItem> liveExisting;
-  final bool isStoreOpen;
-  final double Function(CatalogProduct product, List<ShopItem> items) getQuantity;
-  final void Function(CatalogProduct product) onAdd;
-  final void Function(CatalogProduct product) onIncrement;
-  final void Function(CatalogProduct product) onDecrement;
-
-  const _ShopOffersSlider({
-    required this.offers,
-    required this.category,
-    required this.liveExisting,
-    this.isStoreOpen = true,
-    required this.getQuantity,
-    required this.onAdd,
-    required this.onIncrement,
-    required this.onDecrement,
-  });
-
-  @override
-  State<_ShopOffersSlider> createState() => _ShopOffersSliderState();
-}
-
-class _ShopOffersSliderState extends State<_ShopOffersSlider> {
-  final ScrollController _scrollController = ScrollController();
-  Timer? _timer;
-  Timer? _resumeTimer;
-  bool _isUserInteracting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _startTimer();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ShopOffersSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.offers.length != widget.offers.length) {
-      _startTimer();
-    }
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    if (widget.offers.length < 2) return;
-    _timer = Timer.periodic(const Duration(milliseconds: 3500), (_) {
-      if (!_scrollController.hasClients || _isUserInteracting || !mounted) return;
-      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
-
-      const cardStep = 185.0 + 12.0;
-      final maxScroll = _scrollController.position.maxScrollExtent;
-      final currentOffset = _scrollController.offset;
-
-      final nextOffset = currentOffset + cardStep;
-      if (nextOffset >= maxScroll + 10.0) {
-        _scrollController.animateTo(
-          0,
-          duration: const Duration(milliseconds: 700),
-          curve: Curves.easeInOut,
-        );
-      } else {
-        _scrollController.animateTo(
-          nextOffset,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeOutCubic,
-        );
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _resumeTimer?.cancel();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 265,
-      child: NotificationListener<UserScrollNotification>(
-        onNotification: (notification) {
-          if (notification.direction != ScrollDirection.idle) {
-            _isUserInteracting = true;
-            _resumeTimer?.cancel();
-          } else {
-            _resumeTimer?.cancel();
-            _resumeTimer = Timer(const Duration(seconds: 4), () {
-              if (mounted) {
-                _isUserInteracting = false;
-              }
-            });
-          }
-          return false;
-        },
-        child: ListView.separated(
-          controller: _scrollController,
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          itemCount: widget.offers.length,
-          separatorBuilder: (context, index) => const SizedBox(width: 12),
-          itemBuilder: (context, index) {
-            final product = widget.offers[index];
-            final qty = widget.getQuantity(product, widget.liveExisting);
-            return _OfferProductCard(
-              product: product,
-              category: widget.category,
-              quantity: qty,
-              isStoreOpen: widget.isStoreOpen,
-              onAdd: () => widget.onAdd(product),
-              onIncrement: () => widget.onIncrement(product),
-              onDecrement: () => widget.onDecrement(product),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _OfferProductCard extends StatelessWidget {
-  final CatalogProduct product;
-  final String category;
-  final double quantity;
-  final bool isStoreOpen;
-  final VoidCallback onAdd;
-  final VoidCallback onIncrement;
-  final VoidCallback onDecrement;
-
-  const _OfferProductCard({
-    required this.product,
-    required this.category,
-    required this.quantity,
-    this.isStoreOpen = true,
-    required this.onAdd,
-    required this.onIncrement,
-    required this.onDecrement,
-  });
-
-  String _formatPrice(String? p) {
-    if (p == null || p.isEmpty) return '';
-    final val = double.tryParse(p);
-    if (val == null) return p;
-    return val == val.roundToDouble()
-        ? val.toInt().toString()
-        : val.toStringAsFixed(2);
-  }
-
-  String _formatQty(double qty) =>
-      qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toString();
-
-  @override
-  Widget build(BuildContext context) {
-    final origPriceStr = product.compareAtPrice ?? product.price;
-    final origPrice = double.tryParse(origPriceStr ?? '');
-    final offerPrice = double.tryParse(product.offerPrice ?? '');
-
-    final int? discountPercent =
-        (origPrice != null && offerPrice != null && origPrice > offerPrice)
-            ? ((origPrice - offerPrice) / origPrice * 100).round()
-            : null;
-
-    final discountTag = discountPercent != null && discountPercent > 0
-        ? 'خصم $discountPercent%'
-        : 'عرض خاص';
-
-    return Container(
-      width: 185,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Product Image container with discount badge overlay
-          Container(
-            height: 135,
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              color: AppColors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ProductThumbnail(
-                    imageUrl: product.imgUrl,
-                    category: category,
-                    width: double.infinity,
-                    height: double.infinity,
-                    borderRadius: 16,
-                  ),
-                ),
-                PositionedDirectional(
-                  top: 8,
-                  start: 8,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.error,
-                      borderRadius: BorderRadius.circular(8),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.error.withValues(alpha: 0.25),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      discountTag,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: AppColors.border),
-          // Product Info, Price & Action
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 38,
-                        child: Text(
-                          product.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                            height: 1.25,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Text(
-                            '${_formatPrice(product.offerPrice)} ج.م',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          if (origPriceStr != null && origPriceStr.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              '${_formatPrice(origPriceStr)} ج.م',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 10.5,
-                                decoration: TextDecoration.lineThrough,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                  if (quantity <= 0)
-                    SizedBox(
-                      height: 30,
-                      child: ElevatedButton(
-                        onPressed: isStoreOpen
-                            ? onAdd
-                            : () => AppSnackbar.error(
-                                  context,
-                                  'المتجر مغلق حالياً ولا يمكن إضافة منتجات',
-                                ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isStoreOpen
-                              ? AppColors.primaryDark
-                              : AppColors.border,
-                          foregroundColor: isStoreOpen
-                              ? AppColors.white
-                              : AppColors.textSecondary,
-                          padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: Icon(
-                          isStoreOpen
-                              ? Icons.add_shopping_cart_rounded
-                              : Icons.lock_outline_rounded,
-                          size: 16,
-                        ),
-                      ),
-                    )
-                  else
-                    Container(
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryFaintTint,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.primaryMuted),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.remove,
-                                size: 15, color: AppColors.primaryDark),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                                minWidth: 30, minHeight: 30),
-                            onPressed: onDecrement,
-                          ),
-                          Text(
-                            _formatQty(quantity),
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.add,
-                                size: 15, color: AppColors.primaryDark),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                                minWidth: 30, minHeight: 30),
-                            onPressed: onIncrement,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CatalogProductCard extends StatelessWidget {
-  final CatalogProduct product;
-  final String category;
-  final double quantity;
-  final bool isStoreOpen;
-  final VoidCallback onAdd;
-  final VoidCallback onIncrement;
-  final VoidCallback onDecrement;
-
-  const _CatalogProductCard({
-    required this.product,
-    required this.category,
-    required this.quantity,
-    this.isStoreOpen = true,
-    required this.onAdd,
-    required this.onIncrement,
-    required this.onDecrement,
-  });
-
-  String _formatPrice(String? p) {
-    if (p == null || p.isEmpty) return '';
-    final val = double.tryParse(p);
-    if (val == null) return p;
-    return val == val.roundToDouble()
-        ? val.toInt().toString()
-        : val.toStringAsFixed(2);
-  }
-
-  String _formatQty(double qty) =>
-      qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toString();
-
-  @override
-  Widget build(BuildContext context) {
-    final hasActiveOffer = product.isOfferActive;
-
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ProductThumbnail(
-                    imageUrl: product.imgUrl,
-                    category: category,
-                    width: double.infinity,
-                    height: double.infinity,
-                    borderRadius: 12,
-                  ),
-                ),
-                if (hasActiveOffer)
-                  PositionedDirectional(
-                    top: 0,
-                    start: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.error,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'عرض',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            product.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 4),
-          if (hasActiveOffer)
-            Row(
-              children: [
-                if (product.price != null && product.price!.isNotEmpty) ...[
-                  Text(
-                    _formatPrice(product.price),
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                      decoration: TextDecoration.lineThrough,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  '${_formatPrice(product.offerPrice)} ج.م',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.error,
-                  ),
-                ),
-              ],
-            )
-          else if (product.price != null && product.price!.isNotEmpty)
-            Row(
-              children: [
-                if (product.compareAtPrice != null &&
-                    product.compareAtPrice!.isNotEmpty) ...[
-                  Text(
-                    _formatPrice(product.compareAtPrice),
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                      decoration: TextDecoration.lineThrough,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  '${_formatPrice(product.price)} ج.م',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-              ],
-            )
-          else
-            const Text(
-              'السعر يحدد عند التجميع',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                color: AppColors.textSecondary,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          const SizedBox(height: 8),
-          if (quantity <= 0)
-            SizedBox(
-              height: 32,
-              child: ElevatedButton(
-                onPressed: isStoreOpen
-                    ? onAdd
-                    : () => AppSnackbar.error(
-                          context,
-                          'المتجر مغلق حالياً ولا يمكن إضافة منتجات',
-                        ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isStoreOpen
-                      ? AppColors.primaryDark
-                      : AppColors.border,
-                  foregroundColor: isStoreOpen
-                      ? AppColors.white
-                      : AppColors.textSecondary,
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  elevation: 0,
-                ),
-                child: Icon(
-                  isStoreOpen
-                      ? Icons.add_shopping_cart_rounded
-                      : Icons.lock_outline_rounded,
-                  size: 17,
-                ),
-              ),
-            )
-          else
-            Container(
-              height: 32,
-              decoration: BoxDecoration(
-                color: AppColors.primaryFaintTint,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.primaryMuted),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.remove,
-                        size: 16, color: AppColors.primaryDark),
-                    padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 32, minHeight: 32),
-                    onPressed: onDecrement,
-                  ),
-                  Text(
-                    _formatQty(quantity),
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.add,
-                        size: 16, color: AppColors.primaryDark),
-                    padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 32, minHeight: 32),
-                    onPressed: onIncrement,
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModeRadioTab extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ModeRadioTab({
-    required this.title,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryDark : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primaryDark.withValues(alpha: 0.2),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: isSelected ? AppColors.white : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              title,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                color: isSelected ? AppColors.white : AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

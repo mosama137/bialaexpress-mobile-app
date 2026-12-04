@@ -53,10 +53,126 @@ class _PhoneEntry extends StatefulWidget {
 
 class _PhoneEntryState extends State<_PhoneEntry> {
   final _phone = TextEditingController();
+  bool _confirming = false;
+
   @override
   void dispose() {
     _phone.dispose();
     super.dispose();
+  }
+
+  Future<void> _submitPhone() async {
+    if (_confirming) return;
+    final cubit = context.read<AuthCubit>();
+    final trimmed = _phone.text.trim();
+    if (!AppRegex.phone.hasMatch(trimmed) || cubit.hasActiveCooldown) {
+      await cubit.requestOtp(trimmed);
+      return;
+    }
+    _confirming = true;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Text(
+              'تأكيد رقم الهاتف',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w700,
+                fontSize: 18,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'تأكد من صحة رقم هاتفك قبل إرسال رمز التحقق:',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 10,
+                    horizontal: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    trimmed,
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
+                      color: AppColors.primaryDeep,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'لا يمكن طلب رمز تحقق جديد من نفس الجهاز قبل مرور 30 دقيقة.',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text(
+                  'تعديل الرقم',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.primaryDeep,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'إرسال الرمز',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed == true && mounted) {
+        await cubit.requestOtp(trimmed);
+      }
+    } finally {
+      _confirming = false;
+    }
   }
 
   @override
@@ -89,13 +205,13 @@ class _PhoneEntryState extends State<_PhoneEntry> {
         inputFormatters: AppRegex.phoneFormatters(),
         style: const TextStyle(fontFamily: 'Cairo', fontSize: 15),
         decoration: appInputDecoration('رقم الهاتف'),
-        onSubmitted: (_) => context.read<AuthCubit>().requestOtp(_phone.text),
+        onSubmitted: (_) => _submitPhone(),
       ),
       const SizedBox(height: 24),
       SizedBox(
         width: double.infinity,
         child: ElevatedButton(
-          onPressed: () => context.read<AuthCubit>().requestOtp(_phone.text),
+          onPressed: _submitPhone,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.primaryDeep,

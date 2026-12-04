@@ -507,6 +507,111 @@ void main() {
     expect(find.byIcon(Icons.shopping_cart_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'auto-ignores unmounted and zero-size targets while keeping order and counts',
+    (tester) async {
+      await tester.pumpWidget(_app(const _ConditionalStepsScreen()));
+      await _pumpTour(tester);
+
+      // Step 0 (zero-size SizedBox.shrink) and step 2 (unmounted) are ignored;
+      // only the 2 visible targets remain in order with 1/2 -> 2/2 counters.
+      expect(find.byType(AppTourTooltip), findsOneWidget);
+      var tooltip = tester.widget<AppTourTooltip>(find.byType(AppTourTooltip));
+      expect(tooltip.step.title, 'الأقسام');
+      expect(tooltip.stepIndex, 0);
+      expect(tooltip.stepCount, 2);
+      expect(find.text('1/2'), findsOneWidget);
+
+      await tester.tap(find.text('التالي'));
+      await _pumpTour(tester);
+
+      tooltip = tester.widget<AppTourTooltip>(find.byType(AppTourTooltip));
+      expect(tooltip.step.title, 'طلباتك الأخيرة');
+      expect(tooltip.stepIndex, 1);
+      expect(tooltip.stepCount, 2);
+      expect(find.text('2/2'), findsOneWidget);
+      expect(find.text('إنهاء'), findsOneWidget);
+
+      await tester.tap(find.text('إنهاء'));
+      await _pumpTour(tester);
+      expect(find.byType(AppTourTooltip), findsNothing);
+      expect(service.isCompleted('conditional_tour'), isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _ConditionalStepsScreen extends StatefulWidget {
+  const _ConditionalStepsScreen();
+
+  @override
+  State<_ConditionalStepsScreen> createState() =>
+      _ConditionalStepsScreenState();
+}
+
+class _ConditionalStepsScreenState extends State<_ConditionalStepsScreen>
+    with AppTourMixin {
+  final _emptyOffersKey = GlobalKey();
+  final _categoriesKey = GlobalKey();
+  final _unmountedKey = GlobalKey();
+  final _recentOrdersKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    startTourOnce(
+      tourId: 'conditional_tour',
+      steps: () => [
+        AppTourStep(
+          targetKey: _emptyOffersKey,
+          title: 'عروض عشانك',
+          description: 'يجب تجاهله عند عدم وجود عروض',
+        ),
+        AppTourStep(
+          targetKey: _categoriesKey,
+          title: 'الأقسام',
+          description: 'الخطوة الأولى الظاهرة',
+        ),
+        AppTourStep(
+          targetKey: _unmountedKey,
+          title: 'قسم غير مركّب',
+          description: 'يجب تجاهله تلقائياً',
+        ),
+        AppTourStep(
+          targetKey: _recentOrdersKey,
+          title: 'طلباتك الأخيرة',
+          description: 'الخطوة الثانية الظاهرة',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            SizedBox.shrink(key: _emptyOffersKey),
+            Container(
+              key: _categoriesKey,
+              width: 160,
+              height: 80,
+              color: Colors.green,
+            ),
+            const SizedBox(height: 24),
+            Container(
+              key: _recentOrdersKey,
+              width: 160,
+              height: 80,
+              color: Colors.blue,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ReplayScreen extends StatefulWidget {

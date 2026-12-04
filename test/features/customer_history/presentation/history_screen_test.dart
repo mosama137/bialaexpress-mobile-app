@@ -236,7 +236,7 @@ void main() {
 
         expect(find.byType(AppShimmer), findsOneWidget);
         expect(find.text(_order.displayLabel), findsNothing);
-        await tester.pump(const Duration(milliseconds: 1999));
+        await tester.pump(const Duration(milliseconds: 249));
         expect(find.byType(AppShimmer), findsOneWidget);
         await tester.pump(const Duration(milliseconds: 1));
         expect(find.byType(AppShimmer), findsNothing);

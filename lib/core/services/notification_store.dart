@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -45,7 +46,20 @@ class AppNotification {
 @lazySingleton
 class NotificationStore {
   final SharedPreferences _prefs;
+  final _changes = StreamController<void>.broadcast();
   NotificationStore(this._prefs);
+
+  /// Fires whenever notifications are added, read, removed, or cleared so UI
+  /// badges update reactively without manual rebuild hooks.
+  Stream<void>? get changes => _changes.stream;
+
+  void _notifyChanged() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  void dispose() {
+    _changes.close();
+  }
 
   static const _maxStored = 100;
 
@@ -84,10 +98,12 @@ class NotificationStore {
   Future<void> markAllRead() async {
     final all = readAll()..forEach((n) => n.read = true);
     await _writeNewestFirst(all);
+    _notifyChanged();
   }
 
   Future<void> clearAll() async {
     await _prefs.remove(_key);
+    _notifyChanged();
   }
 
   /// Removes the notification matching [target] (identity via receivedAt,
@@ -101,6 +117,7 @@ class NotificationStore {
     if (index == -1) return -1;
     newestFirst.removeAt(index);
     await _writeNewestFirst(newestFirst);
+    _notifyChanged();
     return index;
   }
 
@@ -110,10 +127,13 @@ class NotificationStore {
     final clampedIndex = index.clamp(0, newestFirst.length);
     newestFirst.insert(clampedIndex, notification);
     await _writeNewestFirst(newestFirst);
+    _notifyChanged();
   }
 
-  Future<void> add(AppNotification notification) =>
-      addFromPrefs(_prefs, notification);
+  Future<void> add(AppNotification notification) async {
+    await addFromPrefs(_prefs, notification);
+    _notifyChanged();
+  }
 
   /// Static so the background FCM isolate can persist without a GetIt instance.
   static Future<void> addFromPrefs(

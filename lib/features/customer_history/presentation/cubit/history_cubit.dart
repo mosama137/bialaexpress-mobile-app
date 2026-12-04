@@ -77,15 +77,12 @@ class HistoryCubit extends Cubit<HistoryState> {
     if (isClosed || generation != _loadGeneration) return;
     switch (result) {
       case Success(data: final summaries):
-        final orders = summaries
-            .map(
-              (s) => s.toHistoryOrder().copyWith(
-                details:
-                    s.toHistoryOrder().details ??
-                    _store.detailFor(s.id)?.details,
-              ),
-            )
-            .toList();
+        final orders = summaries.map((s) {
+          final order = s.toHistoryOrder();
+          return order.details != null
+              ? order
+              : order.copyWith(details: _store.detailFor(s.id)?.details);
+        }).toList();
         // A page-1 Success while offline came from the repository's cache
         // fallback (Task 7) — surface when it was cached so the UI can flag
         // it, instead of presenting it as indistinguishable from fresh data.
@@ -137,15 +134,12 @@ class HistoryCubit extends Cubit<HistoryState> {
     switch (result) {
       case Success(data: final summaries):
         _page = nextPage;
-        final newOrders = summaries
-            .map(
-              (s) => s.toHistoryOrder().copyWith(
-                details:
-                    s.toHistoryOrder().details ??
-                    _store.detailFor(s.id)?.details,
-              ),
-            )
-            .toList();
+        final newOrders = summaries.map((s) {
+          final order = s.toHistoryOrder();
+          return order.details != null
+              ? order
+              : order.copyWith(details: _store.detailFor(s.id)?.details);
+        }).toList();
         emit(
           HistorySuccess(
             [...current.orders, ...newOrders],
@@ -169,7 +163,10 @@ class HistoryCubit extends Cubit<HistoryState> {
       return;
     }
 
-    final result = await _cancelOrderUseCase.call(int.parse(orderId));
+    final parsedOrderId = int.tryParse(orderId);
+    if (parsedOrderId == null) return;
+    final result = await _cancelOrderUseCase.call(parsedOrderId);
+    if (isClosed) return;
     switch (result) {
       case Success():
         // Notifies HomeCubit too (same stream) — otherwise its "recent

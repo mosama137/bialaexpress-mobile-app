@@ -1,5 +1,5 @@
-import 'package:dio/dio.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/network/result.dart';
 import '../../domain/entities/shop_store.dart';
 import '../../domain/repositories/stores_repository.dart';
@@ -31,19 +31,9 @@ class StoresRepositoryImpl implements StoresRepository {
             .toList(),
       );
     } catch (e) {
-      return Failure(_mapError(e));
+      return Failure(
+        mapDioError(e, fallbackMessage: 'تعذر تحميل أسماء المتاجر'),
+      );
     }
-  }
-
-  String _mapError(Object error) {
-    if (error is DioException) {
-      if (error.type == DioExceptionType.connectionError ||
-          error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.receiveTimeout ||
-          error.type == DioExceptionType.sendTimeout) {
-        return 'تحقق من اتصال الإنترنت';
-      }
-    }
-    return 'تعذر تحميل أسماء المتاجر';
   }
 }

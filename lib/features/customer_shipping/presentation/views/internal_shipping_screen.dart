@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,8 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/models/internal_shipment.dart';
-import '../../../../core/models/shipment_workflow.dart';
-import '../../../../core/network/map_dio_error.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/services/coverage_controller.dart';
 import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/services/storage_service.dart';
@@ -32,6 +30,7 @@ import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
+import '../../data/internal_shipping_service.dart';
 import '../shipping_request_args.dart';
 import '../widgets/shipping_receiver_sheet.dart';
 import '../widgets/shipping_section_card.dart';
@@ -96,9 +95,11 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
   final _senderAddress = TextEditingController();
   final _promo = TextEditingController();
   final _drafts = [_ShipmentDraft()];
-  final _remote = getIt<OrderRemoteDataSource>();
+  late final _shippingService = InternalShippingService(
+    getIt<OrderRemoteDataSource>(),
+    getIt<OrdersHistoryStore>(),
+  );
   final _storage = getIt<StorageService>();
-  final _store = getIt<OrdersHistoryStore>();
   late final int _session;
   late final StreamSubscription<PricingState> _pricingSubscription;
   late final ShippingPartyRole _role = widget.args.role;
@@ -216,14 +217,18 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       }
     });
     final pricing = context.read<PricingCubit>();
-    // Cover the initial price request, including one already started by the cubit.
-    pricing.load(force: true);
+    // Subscribe before loading pricing, but avoid firing a duplicate initial
+    // catalog fetch when `_loadCatalog()` is already in flight.
     _pricingSubscription = pricing.stream.listen((state) {
-      if (state is PricingLoading && _current && _confirmed == null) {
+      if (state is PricingLoading &&
+          !_catalogLoading &&
+          _current &&
+          _confirmed == null) {
         _loadCatalog();
       }
     });
     _loadCatalog();
+    pricing.load(force: true);
   }
 
   @override
@@ -250,27 +255,19 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       _catalogLoading = true;
       _catalogError = null;
     });
-    try {
-      final catalog = await _remote.shippingVehicles();
-      if (!_current || generation != _catalogGeneration) return;
-      setState(() {
-        _catalog = catalog;
-        if (!catalog.vehicleTypes.contains(_vehicle)) _vehicle = null;
-      });
-    } catch (error) {
-      if (!_current || generation != _catalogGeneration) return;
-      setState(() {
-        _catalog = null;
-        _catalogError =
-            error is DioException && error.response?.statusCode == 404
-            ? 'الشحن الداخلي الجديد غير متاح حاليًا'
-            : 'تعذر تحميل المركبات. ${mapDioError(error)}';
-      });
-    } finally {
-      if (_current && generation == _catalogGeneration) {
-        setState(() => _catalogLoading = false);
+    final result = await _shippingService.loadVehicles();
+    if (!_current || generation != _catalogGeneration) return;
+    setState(() {
+      _catalogLoading = false;
+      switch (result) {
+        case Success(data: final catalog):
+          _catalog = catalog;
+          if (!catalog.vehicleTypes.contains(_vehicle)) _vehicle = null;
+        case Failure(message: final message):
+          _catalog = null;
+          _catalogError = message;
       }
-    }
+    });
   }
 
   void _addShipment() {
@@ -360,24 +357,20 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       _checkingPromo = true;
       _promoMessage = null;
     });
-    try {
-      final discount = await _remote.checkPromoCode(code);
-      if (!_current || generation != _promoGeneration) return;
-      setState(() {
-        final valid = discount != null && discount >= 0 && discount <= 100;
-        _discount = valid ? discount : 0;
-        _appliedPromo = valid ? code : null;
-        _promoMessage = valid ? 'تم تطبيق كود الخصم' : 'كود الخصم غير صالح';
-      });
-    } catch (error) {
-      if (_current && generation == _promoGeneration) {
-        setState(() => _promoMessage = mapDioError(error));
+    final result = await _shippingService.checkPromoCode(code);
+    if (!_current || generation != _promoGeneration) return;
+    setState(() {
+      _checkingPromo = false;
+      switch (result) {
+        case Success(data: final discount):
+          final valid = discount != null && discount >= 0 && discount <= 100;
+          _discount = valid ? discount : 0;
+          _appliedPromo = valid ? code : null;
+          _promoMessage = valid ? 'تم تطبيق كود الخصم' : 'كود الخصم غير صالح';
+        case Failure(message: final message):
+          _promoMessage = message;
       }
-    } finally {
-      if (_current && generation == _promoGeneration) {
-        setState(() => _checkingPromo = false);
-      }
-    }
+    });
   }
 
   Future<void> _submit(int? unitCents) async {
@@ -441,74 +434,44 @@ class _InternalShippingScreenState extends State<InternalShippingScreen>
       if (_appliedPromo != null) 'promoCode': _appliedPromo,
     };
     setState(() => _busy = true);
-    var received = false;
-    try {
-      // This shared path obtains a new coverage decision/fix for this order.
-      // No repository retry: an uncertain POST must never silently resend.
-      final data = await _remote.createOrderData(body);
-      received = true;
-      if (!_current) return;
-      final shipments = InternalShipment.parseList(data['shipments']);
-      if (shipments.length != _drafts.length ||
-          data['type'] != 'SHIPPING' ||
-          data['vehicleType'] != body['vehicleType'] ||
-          shipments.indexed.any((entry) => entry.$2.sequence != entry.$1 + 1)) {
-        throw const FormatException('Invalid creation confirmation');
-      }
-      final price = moneyCents(data['DeliveryCost'] as String);
-      final orderId = data['orderId'] as int;
-      _store.addOrder(
-        orderId: orderId,
-        type: OrderType.shipping,
-        totalPrice: price / 100,
-        details: ShippingOrderDetails(
-          receiverName: shipments.first.receiverName,
-          receiverPhone: shipments.first.receiverPhone,
-          senderName: body['senderName'] as String,
-          senderPhone: body['senderPhone'] as String,
-          senderAddress: body['senderAddress'] as String,
-          shippingOrderId: data['shippingOrderId'] as int,
-          vehicleType: data['vehicleType'] as String,
-          workflow: ShipmentWorkflow.fromJson(data),
-          parentStatus: 'PENDING',
-          shipments: shipments,
-        ),
-      );
-      setState(() => _confirmed = _store.detailFor(orderId));
-    } catch (error) {
-      if (!mounted || !_current) return;
-      final code = error is DioException && error.response?.data is Map
-          ? (error.response!.data as Map)['error']
-          : null;
-      final message = received
-          ? 'تم استلام التأكيد لكن تعذر عرض التفاصيل. راجع سجل الطلبات قبل إنشاء طلب آخر.'
-          : switch (code) {
-              'VALIDATION_ERROR' =>
-                'تعذر قبول بيانات الطلب. راجع بيانات الشحنات والمبالغ وكود الخصم.',
-              'UNAVAILABLE_CAPTAINS' =>
-                'تعذر تأكيد الطلب. راجع سجل الطلبات قبل المحاولة مجددًا.',
-              _ => mapDioError(error),
-            };
-      // Closed reception is presented full-screen by CoverageCheckHost
-      // after the location check; it must not also snackbar here.
-      if (getIt<CoverageController>().status !=
-          CoverageStatus.receptionClosed) {
-        AppSnackbar.error(context, message);
-      }
-      if (received) {
-        context.go('/customer/history');
-      } else if (code == 'UNAVAILABLE_VEHICLE' ||
-          code == 'INTERNAL_SHIPMENTS_DISABLED') {
-        final pricing = context.read<PricingCubit>();
-        if (pricing.state is PricingLoading) {
-          // An active pricing load emits no new event to refresh the catalog.
-          await _loadCatalog();
-        } else {
-          await pricing.load(force: true);
+    final outcome = await _shippingService.submitOrder(
+      body: body,
+      expectedShipmentCount: _drafts.length,
+      isCurrentSession: () => _current,
+    );
+    if (!mounted || !_current) return;
+    switch (outcome) {
+      case InternalShippingSubmitted(order: final confirmedOrder):
+        setState(() {
+          _confirmed = confirmedOrder;
+          _busy = false;
+        });
+      case InternalShippingSubmitFailed(
+        message: final message,
+        receivedConfirmation: final received,
+        shouldRefreshCatalog: final shouldRefreshCatalog,
+      ):
+        // Closed reception is presented full-screen by CoverageCheckHost
+        // after the location check; it must not also snackbar here.
+        if (getIt<CoverageController>().status !=
+            CoverageStatus.receptionClosed) {
+          AppSnackbar.error(context, message);
         }
-      }
-    } finally {
-      if (_current) setState(() => _busy = false);
+        if (received) {
+          setState(() => _busy = false);
+          context.go('/customer/history');
+          return;
+        }
+        if (shouldRefreshCatalog) {
+          final pricing = context.read<PricingCubit>();
+          if (pricing.state is PricingLoading) {
+            // An active pricing load emits no new event to refresh the catalog.
+            await _loadCatalog();
+          } else {
+            await pricing.load(force: true);
+          }
+        }
+        if (_current) setState(() => _busy = false);
     }
   }
 

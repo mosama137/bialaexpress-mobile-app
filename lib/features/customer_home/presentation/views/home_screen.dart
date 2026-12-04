@@ -36,25 +36,53 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with AppTourMixin, MinimumLoadingDelay {
+  final _scrollController = ScrollController();
   final _shopCardKey = GlobalKey();
   final _offersKey = GlobalKey<HomeOffersSectionState>();
+  final _firstRecentOrderKey = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     startTourOnce(
       tourId: 'home_screen_tour',
-      // Let ads settle before measuring the first category's tour target.
+      // Let ads and offers settle before measuring the tour targets.
       startDelay: const Duration(seconds: 5),
+      prepare: () async {
+        if (!mounted || !_scrollController.hasClients) return;
+        if (_scrollController.offset != 0) {
+          _scrollController.jumpTo(_scrollController.position.minScrollExtent);
+          await WidgetsBinding.instance.endOfFrame;
+        }
+      },
       steps: () => [
+        if (_offersKey.currentState?.hasOffers ?? false)
+          AppTourStep(
+            targetKey: _offersKey,
+            title: 'عروض عشانك',
+            description:
+                'تصفح العروض الحصرية وأضفها للسلة مباشرة، واضغط "عرض المزيد" لاستعراض كل العروض وترتيبها حسب السعر أو الخصم.',
+          ),
         AppTourStep(
           targetKey: _shopCardKey,
           title: 'تسوق من متاجرك المفضلة',
           description:
               'اختار القسم لتصفح المتاجر وإضافة المنتجات، وتقدر تجمع طلبات من أكتر من متجر في نفس السلة، ولطلب شحن مشوار اختار تبويب "شحن" من تحت.',
         ),
+        AppTourStep(
+          targetKey: _firstRecentOrderKey,
+          title: 'طلباتك الأخيرة',
+          description:
+              'تابع أحدث طلباتك من هنا واضغط على أي طلب لمعرفة حالته وتفاصيله بسرعة.',
+        ),
       ],
     );
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   /// Keeps the category badges live without making the grid itself depend on
@@ -125,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
         child: AppRefreshIndicator(
+          controller: _scrollController,
           onRefresh: () async {
             await Future.wait([
               context.read<HomeCubit>().loadRecentActivities(),
@@ -143,41 +172,44 @@ class _HomeScreenState extends State<HomeScreen>
                   const OrderPressureBanner(
                     margin: EdgeInsets.only(top: 8, bottom: 4),
                   ),
-                  BlocBuilder<PricingCubit, PricingState>(
-                    bloc: getIt<PricingCubit>(),
-                    builder: (context, pricingState) {
-                      final storage = getIt<StorageService>();
-                      final unavailable =
-                          storage.isOtherServiceArea ||
-                          (pricingState is PricingLoaded &&
-                              pricingState.pricing.serviceUnavailable);
-                      if (!unavailable) return const SizedBox.shrink();
-                      final msg = pricingState is PricingLoaded &&
-                              pricingState.pricing.message != null
-                          ? pricingState.pricing.message!
-                          : 'نعمل على التواجد في منطقتك قريباً، شكراً';
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 8),
-                        child: AreaUnavailableBanner(
-                          message: msg,
-                          onChangeArea: () async {
-                            final picked = await showServiceAreaPickerDialog(
-                              context,
-                              initialAreaId: storage.getServiceAreaId(),
-                              initialSuggestedName: storage.getSuggestedAreaName(),
-                            );
-                            if (picked != null) {
-                              await getIt<UserProfileService>().update(
-                                serviceAreaId: picked.serviceAreaId,
-                                suggestedAreaName: picked.suggestedAreaName,
+                  if (getIt.isRegistered<PricingCubit>() &&
+                      getIt.isRegistered<StorageService>())
+                    BlocBuilder<PricingCubit, PricingState>(
+                      bloc: getIt<PricingCubit>(),
+                      builder: (context, pricingState) {
+                        final storage = getIt<StorageService>();
+                        final unavailable =
+                            storage.isOtherServiceArea ||
+                            (pricingState is PricingLoaded &&
+                                pricingState.pricing.serviceUnavailable);
+                        if (!unavailable) return const SizedBox.shrink();
+                        final msg = pricingState is PricingLoaded &&
+                                pricingState.pricing.message != null
+                            ? pricingState.pricing.message!
+                            : 'نعمل على التواجد في منطقتك قريباً، شكراً';
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8, bottom: 8),
+                          child: AreaUnavailableBanner(
+                            message: msg,
+                            onChangeArea: () async {
+                              final picked = await showServiceAreaPickerDialog(
+                                context,
+                                initialAreaId: storage.getServiceAreaId(),
+                                initialSuggestedName:
+                                    storage.getSuggestedAreaName(),
                               );
-                              await getIt<PricingCubit>().load(force: true);
-                            }
-                          },
-                        ),
-                      );
-                    },
-                  ),
+                              if (picked != null) {
+                                await getIt<UserProfileService>().update(
+                                  serviceAreaId: picked.serviceAreaId,
+                                  suggestedAreaName: picked.suggestedAreaName,
+                                );
+                                await getIt<PricingCubit>().load(force: true);
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
                   const CustomerLandingHeader(),
                   HomeOffersSection(key: _offersKey),
                   const SizedBox(height: 20),
@@ -234,9 +266,12 @@ class _HomeScreenState extends State<HomeScreen>
                         children: [
                           for (var i = 0; i < state.activities.length; i++) ...[
                             if (i > 0) const SizedBox(height: 12),
-                            _buildActivityCard(
-                              context,
-                              state.activities[i],
+                            KeyedSubtree(
+                              key: i == 0 ? _firstRecentOrderKey : null,
+                              child: _buildActivityCard(
+                                context,
+                                state.activities[i],
+                              ),
                             ),
                           ],
                         ],

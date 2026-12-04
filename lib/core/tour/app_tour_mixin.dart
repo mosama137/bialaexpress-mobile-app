@@ -276,6 +276,13 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
   /// content the user is meant to actually read. A genuinely tall target
   /// (see [_isTallTarget]) still scrolls fully to the top (`0.0`) so the
   /// entire remaining screen is free for its tooltip.
+  bool _hasRenderableTarget(GlobalKey key) {
+    final targetContext = key.currentContext;
+    if (targetContext == null || !targetContext.mounted) return false;
+    final box = targetContext.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize && !box.size.isEmpty;
+  }
+
   Future<bool> _ensureVisible(GlobalKey key, int request) async {
     if (!_canContinue(request)) return false;
     final targetContext = key.currentContext;
@@ -290,33 +297,46 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
     // (not mid-animation) position.
     await Future<void>.delayed(const Duration(milliseconds: 16));
     if (!_canContinue(request)) return false;
-    final box = key.currentContext?.findRenderObject();
-    return box is RenderBox && box.attached && box.hasSize && !box.size.isEmpty;
+    return _hasRenderableTarget(key);
   }
 
   Future<void> _showTour({
     required String tourId,
     required List<AppTourStep> steps,
     required int request,
+    bool waitForLayout = true,
   }) async {
     if (steps.isEmpty) return;
     if (!_canContinue(request)) return;
 
-    // Let any mount-time layout animations settle before measuring anything
-    // — e.g. an `AnimatedSize` wrapping a conditionally-shown field block
-    // is still growing to its final height right after the route
-    // transition finishes, and measuring mid-animation bakes in a
-    // spotlight that's shorter than the widget's real, settled size.
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (!_canContinue(request)) return;
+    if (waitForLayout) {
+      // Let any mount-time layout animations settle before measuring anything
+      // — e.g. an `AnimatedSize` wrapping a conditionally-shown field block
+      // is still growing to its final height right after the route
+      // transition finishes, and measuring mid-animation bakes in a
+      // spotlight that's shorter than the widget's real, settled size.
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!_canContinue(request)) return;
+    }
 
-    if (!await _ensureVisible(steps.first.targetKey, request)) return;
-    if (!mounted) return;
+    // Automatically ignore steps whose target widgets are not currently
+    // mounted or have zero size (e.g. empty offers/recent-orders sections),
+    // so step counters and navigation only include visible items.
+    final activeSteps = <AppTourStep>[
+      for (final step in steps)
+        if (_hasRenderableTarget(step.targetKey)) step,
+    ];
+    while (activeSteps.isNotEmpty &&
+        !await _ensureVisible(activeSteps.first.targetKey, request)) {
+      if (!_canContinue(request)) return;
+      activeSteps.removeAt(0);
+    }
+    if (activeSteps.isEmpty || !mounted) return;
 
     var advancing = false;
 
     final targets = <TargetFocus>[
-      for (final (index, step) in steps.indexed)
+      for (final (index, step) in activeSteps.indexed)
         TargetFocus(
           identify: '${tourId}_$index',
           keyTarget: step.targetKey,
@@ -341,21 +361,44 @@ mixin AppTourMixin<T extends StatefulWidget> on State<T> {
               builder: (context, controller) => AppTourTooltip(
                 step: step,
                 stepIndex: index,
-                stepCount: steps.length,
-                isLast: index == steps.length - 1,
+                stepCount: activeSteps.length,
+                isLast: index == activeSteps.length - 1,
                 contentRegionResolver: findScreenContentRect,
                 onNext: () async {
                   if (advancing || !_canContinue(request)) return;
                   advancing = true;
                   try {
-                    final next = index + 1 < steps.length
-                        ? steps[index + 1].targetKey
-                        : null;
-                    if (next != null && !await _ensureVisible(next, request)) {
-                      stopActiveTour();
+                    final nextIndex = index + 1;
+                    if (nextIndex >= activeSteps.length) {
+                      if (_canContinue(request)) controller.next();
                       return;
                     }
-                    if (_canContinue(request)) controller.next();
+                    final nextKey = activeSteps[nextIndex].targetKey;
+                    if (await _ensureVisible(nextKey, request)) {
+                      if (_canContinue(request)) controller.next();
+                      return;
+                    }
+                    if (!_canContinue(request)) return;
+                    // Target disappeared mid-tour: skip it and continue with
+                    // any remaining renderable steps, or finish cleanly.
+                    final remaining = <AppTourStep>[
+                      for (var i = nextIndex + 1; i < activeSteps.length; i++)
+                        if (_hasRenderableTarget(activeSteps[i].targetKey))
+                          activeSteps[i],
+                    ];
+                    _activeTour?.removeOverlayEntry();
+                    _activeTour = null;
+                    if (remaining.isEmpty) {
+                      _tourService.markCompleted(tourId);
+                      _publishReplay();
+                    } else {
+                      await _showTour(
+                        tourId: tourId,
+                        steps: remaining,
+                        request: request,
+                        waitForLayout: false,
+                      );
+                    }
                   } finally {
                     advancing = false;
                   }

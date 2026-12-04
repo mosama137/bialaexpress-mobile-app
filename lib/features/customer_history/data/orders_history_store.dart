@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/di/injection.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../customer_shop/presentation/cubit/shop_state.dart'
     show ShopItem, ShopPlace;
 import '../domain/entities/history_order.dart';
@@ -10,7 +12,10 @@ import '../domain/entities/history_order.dart';
 /// remote observations on any page. Offline fallback never writes observations.
 @lazySingleton
 class OrdersHistoryStore {
+  static const int maxStoredOrders = 100;
+
   final SharedPreferences _prefs;
+  final StorageService? _storage;
   final Map<int, HistoryOrder> _detailById;
   final _controller = StreamController<void>.broadcast();
   final _observedController = StreamController<void>.broadcast();
@@ -18,7 +23,41 @@ class OrdersHistoryStore {
 
   static const _prefsKey = 'orders_history_detail';
 
-  OrdersHistoryStore(this._prefs) : _detailById = _load(_prefs);
+  OrdersHistoryStore(this._prefs, [@ignoreParam StorageService? storage])
+      : _detailById = _load(_prefs),
+        _storage = storage ??
+            (getIt.isRegistered<StorageService>() ? getIt<StorageService>() : null) {
+    addSessionInvalidationListener(_storage, _clearInMemory);
+  }
+
+  void _clearInMemory() {
+    _detailById.clear();
+  }
+
+  /// Clears both in-memory snapshots and persisted disk history.
+  Future<void> clear() async {
+    _detailById.clear();
+    await _prefs.remove(_prefsKey);
+  }
+
+  void _trimToCapacity() {
+    if (_detailById.length <= maxStoredOrders) return;
+    final entries = _detailById.entries.toList()
+      ..sort((a, b) {
+        if (a.value.isActive != b.value.isActive) {
+          return a.value.isActive ? -1 : 1;
+        }
+        return b.key.compareTo(a.key);
+      });
+    final keepIds = entries.take(maxStoredOrders).map((e) => e.key).toSet();
+    _detailById.removeWhere((id, _) => !keepIds.contains(id));
+  }
+
+  void dispose() {
+    removeSessionInvalidationListener(_storage, _clearInMemory);
+    _controller.close();
+    _observedController.close();
+  }
 
   /// Runs in this singleton's constructor, so anything it throws happens
   /// before the app can render — and would repeat on every launch, since the
@@ -79,11 +118,16 @@ class OrdersHistoryStore {
   }) async {
     if (!isCurrentSession()) return;
     for (final order in orders) {
-      _detailById[int.parse(order.orderId)] = preserveLocalProductImages(order);
+      final parsedId = int.tryParse(order.orderId);
+      if (parsedId == null) continue;
+      _detailById[parsedId] = preserveLocalProductImages(order);
     }
+    _trimToCapacity();
     // Do not emit onOrderCreated: these observations are already a refresh.
     await _persist(isCurrentSession: isCurrentSession);
-    _observedController.add(null);
+    if (!_observedController.isClosed) {
+      _observedController.add(null);
+    }
   }
 
   /// Fires whenever a new order's detail is cached, or any order's status
@@ -187,7 +231,10 @@ class OrdersHistoryStore {
       canCancel: true,
       details: details,
     );
+    _trimToCapacity();
     unawaited(_persist().catchError((Object _) {}));
-    _controller.add(null);
+    if (!_controller.isClosed) {
+      _controller.add(null);
+    }
   }
 }

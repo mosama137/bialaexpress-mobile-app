@@ -105,44 +105,6 @@ class FcmService {
     }
   }
 
-  // Future<String?> getToken() async {
-  //   try {
-  //     if (Platform.isIOS) {
-  //       // 1. Request APNS permissions explicitly
-  //       NotificationSettings settings = await FirebaseMessaging
-  //           .instance
-  //           .requestPermission();
-  //       if (settings.authorizationStatus ==
-  //           AuthorizationStatus.denied) {
-  //         if (kDebugMode)
-  //           debugPrint('[fcm] User denied notification permissions');
-  //         return null;
-  //       }
-
-  //       // 2. Wait for APNS token to be available
-  //       String? apnsToken = await FirebaseMessaging.instance
-  //           .getAPNSToken();
-  //       if (apnsToken == null) {
-  //         // Retry delay if APNS token is still fetching on first launch
-  //         await Future.delayed(const Duration(seconds: 2));
-  //         apnsToken = await FirebaseMessaging.instance.getAPNSToken();
-  //       }
-
-  //       if (apnsToken == null) {
-  //         if (kDebugMode)
-  //           debugPrint('[fcm] APNS token still null after wait.');
-  //         return null;
-  //       }
-  //     }
-
-  //     // 3. Retrieve FCM token
-  //     return await FirebaseMessaging.instance.getToken();
-  //   } catch (e) {
-  //     if (kDebugMode) debugPrint('[fcm] getToken failed: $e');
-  //     return null;
-  //   }
-  // }
-
   Future<String?> getToken() async {
     try {
       final token = await FirebaseMessaging.instance.getToken().timeout(

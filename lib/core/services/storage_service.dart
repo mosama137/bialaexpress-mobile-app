@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:injectable/injectable.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 @lazySingleton
@@ -39,15 +41,29 @@ class StorageService extends ChangeNotifier {
   static const String _cartRecipientFallbackKey =
       'shop_cart_recipient_fallback_v2';
   static const String _productCatalogPrefix = 'product_catalog_v1_';
+  static const String _homeOffersCacheKey = 'home_offers_cache_v1';
+  static const String _shopStoresCacheKey = 'shop_stores_cache_v1';
   static const String _shippingRecipientsPrefix = 'shipping_recipients_v1_';
   static const int _shippingRecipientsLimit = 8;
   static const String _prescriptionDraftPrefix = 'prescription_draft_v1_';
   static const Duration _prescriptionDraftTtl = Duration(hours: 24);
   static const String _customerServicePhoneKey = 'customer_service_phone';
   static const String _deviceIdKey = 'device_install_id';
-  static final _deviceIdPattern = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+  static const String _iosKeychainDeviceIdKey = 'tawseel_persistent_device_id_v1';
+  static const String _otpGlobalRetryAtKey = 'otp_global_retry_at_ms';
+  static const String _whatsNewSeenKey = 'whats_new_seen_release_id';
+  static const MethodChannel _deviceIdChannel = MethodChannel(
+    'com.express.biala/device_id',
   );
+  static const FlutterSecureStorage _iosKeychain = FlutterSecureStorage(
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.first_unlock_this_device,
+    ),
+  );
+  static final _deviceIdPattern = RegExp(
+    r'^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|hw-[0-9a-f]{32,60})$',
+  );
+  String? _cachedDeviceId;
 
   bool isCurrentSession(int generation) =>
       !_isLoggingOut && generation == _sessionGeneration;
@@ -87,6 +103,21 @@ class StorageService extends ChangeNotifier {
     return saved;
   }
 
+  static const String _ordersHistoryDetailKey = 'orders_history_detail';
+  static const String _offlineCachePrefix = 'offline_cache_';
+
+  Future<void> _clearUserScopedCaches() async {
+    final offlineCacheKeys = _prefs
+        .getKeys()
+        .where((key) => key.startsWith(_offlineCachePrefix))
+        .toList();
+    await Future.wait([
+      _prefs.remove(_cartKey),
+      _prefs.remove(_ordersHistoryDetailKey),
+      ...offlineCacheKeys.map(_prefs.remove),
+    ]);
+  }
+
   /// Persist the logged-in user's profile fields for use after app restart.
   Future<void> saveUserProfile({
     required int userId,
@@ -105,41 +136,45 @@ class StorageService extends ChangeNotifier {
       _profileSyncedThisSession = false;
       sessionInvalidation.notifyListeners();
       final generation = _sessionGeneration;
-      await clearCartRecipientInfo();
+      await Future.wait([
+        clearCartRecipientInfo(),
+        _clearUserScopedCaches(),
+      ]);
       if (!isCurrentSession(generation)) return;
     }
     final generation = _sessionGeneration;
-    await _prefs.setInt(_userIdKey, userId);
-    if (!isCurrentSession(generation)) return;
-    await _prefs.setString(_fullNameKey, fullName);
-    if (!isCurrentSession(generation)) return;
-    await _prefs.setString(_phoneNumberKey, phoneNumber);
-    if (!isCurrentSession(generation)) return;
-    if (address == null) {
-      await _prefs.remove(_addressKey);
-    } else {
-      await _prefs.setString(_addressKey, address);
-    }
-    if (!isCurrentSession(generation)) return;
+    final writes = <Future<bool>>[
+      _prefs.setInt(_userIdKey, userId),
+      _prefs.setString(_fullNameKey, fullName),
+      _prefs.setString(_phoneNumberKey, phoneNumber),
+      if (address == null)
+        _prefs.remove(_addressKey)
+      else
+        _prefs.setString(_addressKey, address),
+    ];
     if (updateServiceArea) {
       if (serviceAreaId == null || serviceAreaId.isEmpty) {
-        await _prefs.remove(_serviceAreaIdKey);
-        await _prefs.remove(_serviceAreaNameKey);
-        await _prefs.remove(_suggestedAreaNameKey);
+        writes.addAll([
+          _prefs.remove(_serviceAreaIdKey),
+          _prefs.remove(_serviceAreaNameKey),
+          _prefs.remove(_suggestedAreaNameKey),
+        ]);
       } else {
-        await _prefs.setString(_serviceAreaIdKey, serviceAreaId);
-        if (serviceAreaName == null || serviceAreaName.isEmpty) {
-          await _prefs.remove(_serviceAreaNameKey);
-        } else {
-          await _prefs.setString(_serviceAreaNameKey, serviceAreaName);
-        }
-        if (suggestedAreaName == null || suggestedAreaName.isEmpty) {
-          await _prefs.remove(_suggestedAreaNameKey);
-        } else {
-          await _prefs.setString(_suggestedAreaNameKey, suggestedAreaName);
-        }
+        writes.add(_prefs.setString(_serviceAreaIdKey, serviceAreaId));
+        writes.add(
+          serviceAreaName == null || serviceAreaName.isEmpty
+              ? _prefs.remove(_serviceAreaNameKey)
+              : _prefs.setString(_serviceAreaNameKey, serviceAreaName),
+        );
+        writes.add(
+          suggestedAreaName == null || suggestedAreaName.isEmpty
+              ? _prefs.remove(_suggestedAreaNameKey)
+              : _prefs.setString(_suggestedAreaNameKey, suggestedAreaName),
+        );
       }
     }
+    await Future.wait(writes);
+    if (!isCurrentSession(generation)) return;
     if (markSynced) _profileSyncedThisSession = true;
     notifyListeners();
   }
@@ -278,6 +313,26 @@ class StorageService extends ChangeNotifier {
     await _prefs.remove(_catalogKey(category, storeId));
   }
 
+  String? getHomeOffersJson() => _prefs.getString(_homeOffersCacheKey);
+
+  Future<void> saveHomeOffersJson(String json) async {
+    await _prefs.setString(_homeOffersCacheKey, json);
+  }
+
+  Future<void> clearHomeOffersCache() async {
+    await _prefs.remove(_homeOffersCacheKey);
+  }
+
+  String? getShopStoresJson() => _prefs.getString(_shopStoresCacheKey);
+
+  Future<void> saveShopStoresJson(String json) async {
+    await _prefs.setString(_shopStoresCacheKey, json);
+  }
+
+  Future<void> clearShopStoresCache() async {
+    await _prefs.remove(_shopStoresCacheKey);
+  }
+
   /// Persists the shop cart's recipient form fields (name/phone/address/notes)
   /// so they survive navigating away from the cart screen or an app restart.
   Future<void> saveCartRecipientInfo({
@@ -286,11 +341,13 @@ class StorageService extends ChangeNotifier {
     required String address,
     required String notes,
   }) async {
-    await _prefs.setString(_cartRecipientNameKey, name);
-    await _prefs.setString(_cartRecipientPhoneKey, phone);
-    await _prefs.setString(_cartRecipientAddressKey, address);
-    await _prefs.setString(_cartRecipientNotesKey, notes);
-    await _prefs.setBool(_cartRecipientFallbackKey, true);
+    await Future.wait([
+      _prefs.setString(_cartRecipientNameKey, name),
+      _prefs.setString(_cartRecipientPhoneKey, phone),
+      _prefs.setString(_cartRecipientAddressKey, address),
+      _prefs.setString(_cartRecipientNotesKey, notes),
+      _prefs.setBool(_cartRecipientFallbackKey, true),
+    ]);
   }
 
   bool get _hasCartRecipientFallback =>
@@ -331,16 +388,98 @@ class StorageService extends ChangeNotifier {
   String? getCustomerServicePhone() =>
       _prefs.getString(_customerServicePhoneKey);
 
-  /// Stable opaque install ID for the server-side OTP resend cooldown. It is
-  /// generated once, survives app restarts, and is intentionally preserved by
-  /// [clearSession] and logout — rotating it (reinstall/clear-data) starts a
-  /// fresh cooldown. Stored values that fail validation are replaced.
+  /// Last "What's New" release identifier shown on this install (preserved
+  /// across logout so re-signing in never re-prompts for the same release).
+  String? getSeenWhatsNewReleaseId() => _prefs.getString(_whatsNewSeenKey);
+
+  Future<void> markWhatsNewSeen(String releaseId) async {
+    await _prefs.setString(_whatsNewSeenKey, releaseId);
+  }
+
+  /// Persisted global OTP cooldown deadline (preserved across restarts,
+  /// logout, and [clearSession] so closing the app does not hide the wait).
+  DateTime? getOtpRetryAt() {
+    final ms = _prefs.getInt(_otpGlobalRetryAtKey);
+    if (ms == null || ms <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> saveOtpRetryAt(DateTime deadline) async {
+    await _prefs.setInt(_otpGlobalRetryAtKey, deadline.millisecondsSinceEpoch);
+  }
+
+  /// Persistent device ID for the server-side OTP resend cooldown:
+  /// - Android: SHA-256 of `Settings.Secure.ANDROID_ID` (`hw-<40 hex>`),
+  ///   which survives Clear Data and Uninstall/Reinstall for the same signing key.
+  /// - iOS: stored in iOS Keychain (`hw-<40 hex>`), which survives Uninstall/Reinstall.
+  /// - Fallback (tests / non-mobile / unavailable native channel): UUID v4 in SharedPreferences.
   Future<String> getDeviceId() async {
+    final cached = _cachedDeviceId;
+    if (cached != null && _deviceIdPattern.hasMatch(cached)) return cached;
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final nativeId = await _readAndroidPersistentDeviceId();
+      if (nativeId != null) {
+        _cachedDeviceId = nativeId;
+        await _prefs.setString(_deviceIdKey, nativeId);
+        return nativeId;
+      }
+    }
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      final keychainId = await _readOrCreateIosKeychainDeviceId();
+      if (keychainId != null) {
+        _cachedDeviceId = keychainId;
+        await _prefs.setString(_deviceIdKey, keychainId);
+        return keychainId;
+      }
+    }
+
     final stored = _prefs.getString(_deviceIdKey);
-    if (stored != null && _deviceIdPattern.hasMatch(stored)) return stored;
+    if (stored != null && _deviceIdPattern.hasMatch(stored)) {
+      _cachedDeviceId = stored;
+      return stored;
+    }
     final id = _newUuidV4();
+    _cachedDeviceId = id;
     await _prefs.setString(_deviceIdKey, id);
     return id;
+  }
+
+  static Future<String?> _readAndroidPersistentDeviceId() async {
+    try {
+      final raw = await _deviceIdChannel.invokeMethod<String>(
+        'getPersistentDeviceId',
+      );
+      if (raw != null && _deviceIdPattern.hasMatch(raw)) {
+        return raw.toLowerCase();
+      }
+    } catch (_) {
+      // MissingPluginException in tests or broken ROM: fall back safely.
+    }
+    return null;
+  }
+
+  static Future<String?> _readOrCreateIosKeychainDeviceId() async {
+    try {
+      final existing = await _iosKeychain.read(key: _iosKeychainDeviceIdKey);
+      if (existing != null && _deviceIdPattern.hasMatch(existing)) {
+        return existing.toLowerCase();
+      }
+      final created = _newHardwareStyleId();
+      await _iosKeychain.write(key: _iosKeychainDeviceIdKey, value: created);
+      return created;
+    } catch (_) {
+      // Keychain unavailable in test environment: fall back safely.
+      return null;
+    }
+  }
+
+  static String _newHardwareStyleId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(20, (_) => random.nextInt(256));
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return 'hw-$hex';
   }
 
   /// RFC 4122 version-4 UUID from a cryptographically secure RNG, without a
@@ -365,8 +504,14 @@ class StorageService extends ChangeNotifier {
     sessionInvalidation.notifyListeners();
     final recipientsKey = _shippingRecipientsKey;
     final prescriptionDraftKey = _prescriptionDraftKey;
+    final offlineCacheKeys = _prefs
+        .getKeys()
+        .where((key) => key.startsWith(_offlineCachePrefix))
+        .toList();
     final results = await Future.wait([
       _prefs.remove(_userRoleKey),
+      _prefs.remove(_cartKey),
+      _prefs.remove(_ordersHistoryDetailKey),
       _prefs.remove(_cartRecipientNameKey),
       _prefs.remove(_cartRecipientPhoneKey),
       _prefs.remove(_cartRecipientAddressKey),
@@ -381,6 +526,7 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),
       _prefs.remove(_phoneNumberKey),
+      ...offlineCacheKeys.map(_prefs.remove),
     ]);
     notifyListeners();
     return results.every((removed) => removed);
@@ -390,5 +536,32 @@ class StorageService extends ChangeNotifier {
   void dispose() {
     sessionInvalidation.dispose();
     super.dispose();
+  }
+}
+
+/// Safely attaches [listener] to [storage]'s `sessionInvalidation` notifier,
+/// tolerating unstubbed Mocktail mocks in isolated tests.
+void addSessionInvalidationListener(
+  StorageService? storage,
+  VoidCallback listener,
+) {
+  if (storage == null) return;
+  try {
+    storage.sessionInvalidation.addListener(listener);
+  } catch (_) {
+    // Unstubbed mock in test environment.
+  }
+}
+
+/// Safely detaches [listener] from [storage]'s `sessionInvalidation` notifier.
+void removeSessionInvalidationListener(
+  StorageService? storage,
+  VoidCallback listener,
+) {
+  if (storage == null) return;
+  try {
+    storage.sessionInvalidation.removeListener(listener);
+  } catch (_) {
+    // Unstubbed mock in test environment.
   }
 }

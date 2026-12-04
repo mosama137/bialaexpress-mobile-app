@@ -6,15 +6,17 @@ enum ShopStoresStatus { loading, loaded, failed }
 class ShopStoresState extends Equatable {
   final ShopStoresStatus status;
   final List<ShopStore> stores;
+  final String? errorMessage;
 
-  const ShopStoresState._(this.status, this.stores);
+  const ShopStoresState._(this.status, this.stores, [this.errorMessage]);
 
   const ShopStoresState.loading() : this._(ShopStoresStatus.loading, const []);
 
   const ShopStoresState.loaded(List<ShopStore> stores)
       : this._(ShopStoresStatus.loaded, stores);
 
-  const ShopStoresState.failed() : this._(ShopStoresStatus.failed, const []);
+  const ShopStoresState.failed([String? errorMessage])
+      : this._(ShopStoresStatus.failed, const [], errorMessage);
 
   /// Store names for a backend category key, in API order. Empty while
   /// loading, after a failure or for a null key — callers treat "no names"
@@ -79,5 +81,5 @@ class ShopStoresState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [status, stores];
+  List<Object?> get props => [status, stores, errorMessage];
 }

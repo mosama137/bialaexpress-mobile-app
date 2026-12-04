@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/result.dart';
+import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/features/customer_home/presentation/widgets/home_offers_section.dart';
 import 'package:tawseel/features/customer_products/domain/entities/catalog_product.dart';
 import 'package:tawseel/features/customer_products/domain/repositories/products_repository.dart';
@@ -311,4 +315,98 @@ void main() {
       expect(find.text('1'), findsNothing);
     },
   );
+
+  testWidgets(
+    'shows skeleton loading while waiting for slow network then reveals offers or collapses',
+    (tester) async {
+      final completer = Completer<Result<List<CatalogProduct>>>();
+      getIt.registerSingleton<ProductsRepository>(
+        _PendingProductsRepository(completer.future),
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: HomeOffersSection()),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('home_offers_skeleton')), findsOneWidget);
+
+      completer.complete(const Success([]));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('home_offers_skeleton')), findsNothing);
+      expect(find.text('عروض عشانك'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'hydrates cached offers immediately while refreshing in background',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = StorageService(await SharedPreferences.getInstance());
+      getIt.registerSingleton<StorageService>(storage);
+      addTearDown(() => getIt.unregister<StorageService>());
+
+      const cachedOffer = CatalogProduct(
+        id: 7001,
+        category: 'SUPERMARKET',
+        storeId: 10,
+        storeName: 'ماركت النور',
+        name: 'زيت عرض خاص',
+        imgUrl: '',
+        price: '120',
+        offerPrice: '90',
+        isOfferActive: true,
+      );
+
+      // First load populates local cache.
+      getIt.registerSingleton<ProductsRepository>(
+        _FakeProductsRepository(const Success([cachedOffer])),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: HomeOffersSection()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('زيت عرض خاص'), findsOneWidget);
+
+      // Next visit with slow/pending network displays cached offer immediately
+      // without showing skeleton.
+      getIt.unregister<ProductsRepository>();
+      final pending = Completer<Result<List<CatalogProduct>>>();
+      getIt.registerSingleton<ProductsRepository>(
+        _PendingProductsRepository(pending.future),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: HomeOffersSection(key: ValueKey('second'))),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const Key('home_offers_skeleton')), findsNothing);
+      expect(find.text('زيت عرض خاص'), findsOneWidget);
+      pending.complete(const Success([cachedOffer]));
+      await tester.pumpAndSettle();
+    },
+  );
+}
+
+class _PendingProductsRepository implements ProductsRepository {
+  _PendingProductsRepository(this.future);
+  final Future<Result<List<CatalogProduct>>> future;
+
+  @override
+  Future<Result<List<CatalogProduct>>> getOffers() => future;
+
+  @override
+  Future<Result<CatalogProductBatch>> getProducts(
+    String category, {
+    int? storeId,
+    String? cacheId,
+  }) async =>
+      const Success(CatalogProductBatch());
 }

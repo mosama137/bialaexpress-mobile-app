@@ -2,12 +2,10 @@ import 'package:dio/dio.dart';
 import '../services/coverage_controller.dart';
 import 'installed_app_headers.dart';
 
-/// Shared Dio-exception-to-Arabic-message mapping, previously duplicated
-/// (near-identically) across several repositories' private `_mapError`
-/// methods. Only the two flagship repositories are rewired to use this in
-/// this change — the rest keep their own copies until a follow-up touches
-/// them.
-String mapDioError(Object error) {
+/// Shared Dio-exception-to-Arabic-message mapping used across repositories.
+/// Pass [fallbackMessage] to keep domain-specific generic fallbacks (e.g.
+/// "تعذر تحميل الأسعار") when the server did not supply a specific message.
+String mapDioError(Object error, {String? fallbackMessage}) {
   if (error is CoverageBlocked) return error.status.message;
   if (error is CoverageOrderCancelled) return 'تم إلغاء إرسال الطلب.';
   if (error is DioException) {
@@ -44,5 +42,5 @@ String mapDioError(Object error) {
     final serverMessage = data is Map ? data['message'] as String? : null;
     if (serverMessage != null) return serverMessage;
   }
-  return 'حدث خطأ غير متوقع، حاول مرة أخرى';
+  return fallbackMessage ?? 'حدث خطأ غير متوقع، حاول مرة أخرى';
 }
