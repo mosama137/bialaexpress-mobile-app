@@ -141,12 +141,16 @@ class ShopPlace extends Equatable {
   /// details API. Null for carts and orders completed without an amount.
   final String? paidAmount;
 
+  /// Optional backend store ID when selected from the managed stores directory.
+  final int? storeId;
+
   const ShopPlace({
     required this.name,
     required this.items,
     this.status,
     this.category,
     this.paidAmount,
+    this.storeId,
   });
 
   bool get isCompleted => status == 'COMPLETED';
@@ -171,6 +175,7 @@ class ShopPlace extends Equatable {
     'status': status,
     'category': category,
     'paidAmount': paidAmount,
+    if (storeId != null) 'storeId': storeId,
   };
 
   factory ShopPlace.fromJson(Map<String, dynamic> json) => ShopPlace(
@@ -181,10 +186,11 @@ class ShopPlace extends Equatable {
     status: json['status'] as String?,
     category: json['category'] as String?,
     paidAmount: json['paidAmount']?.toString(),
+    storeId: (json['storeId'] as num?)?.toInt(),
   );
 
   @override
-  List<Object?> get props => [name, items, status, category, paidAmount];
+  List<Object?> get props => [name, items, status, category, paidAmount, storeId];
 }
 
 sealed class ShopState extends Equatable {

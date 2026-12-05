@@ -2,12 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
 import '../../../customer_history/domain/usecases/create_order_usecase.dart';
+import '../shop_categories.dart';
+import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
 import '../../data/prescription_upload_service.dart';
 import 'shop_state.dart';
 
@@ -92,6 +95,7 @@ class ShopCubit extends Cubit<ShopState> {
     String placeName,
     List<ShopItem> items, {
     String? category,
+    int? storeId,
   }) {
     final currentCart = List<ShopPlace>.from(state.cart);
     final existingIndex = currentCart.indexWhere(
@@ -105,10 +109,16 @@ class ShopCubit extends Cubit<ShopState> {
         items: [...existing.items, ...items],
         status: existing.status,
         category: existing.category,
+        storeId: storeId ?? existing.storeId,
       );
     } else {
       currentCart.add(
-        ShopPlace(name: placeName, items: items, category: category),
+        ShopPlace(
+          name: placeName,
+          items: items,
+          category: category,
+          storeId: storeId,
+        ),
       );
     }
 
@@ -142,6 +152,7 @@ class ShopCubit extends Cubit<ShopState> {
     String placeName,
     String imgUrl, {
     String? category,
+    int? storeId,
   }) {
     final trimmedUrl = imgUrl.trim();
     if (trimmedUrl.isEmpty) return;
@@ -172,6 +183,7 @@ class ShopCubit extends Cubit<ShopState> {
         items: updatedItems,
         status: existing.status,
         category: existing.category,
+        storeId: storeId ?? existing.storeId,
       );
     } else {
       currentCart.add(
@@ -179,6 +191,7 @@ class ShopCubit extends Cubit<ShopState> {
           name: placeName,
           items: [prescriptionItem],
           category: category,
+          storeId: storeId,
         ),
       );
     }
@@ -210,6 +223,7 @@ class ShopCubit extends Cubit<ShopState> {
         items: updatedItems,
         status: existing.status,
         category: existing.category,
+        storeId: existing.storeId,
       );
     }
 
@@ -238,6 +252,7 @@ class ShopCubit extends Cubit<ShopState> {
         items: updatedItems,
         status: place.status,
         category: place.category,
+        storeId: place.storeId,
       );
     }
 
@@ -273,6 +288,7 @@ class ShopCubit extends Cubit<ShopState> {
       items: updatedItems,
       status: place.status,
       category: place.category,
+      storeId: place.storeId,
     );
 
     emit(ShopUpdated(cart: currentCart));
@@ -302,17 +318,29 @@ class ShopCubit extends Cubit<ShopState> {
       if (notes.isNotEmpty) 'notes': notes,
       if (promoCode != null && promoCode.isNotEmpty) 'promoCode': promoCode,
       'shops': currentCart
-          .map((place) => {
-                'shopName': place.name,
-                'items': place.items
-                    .map((item) => {
-                          'itemName': item.name,
-                          'quantity': item.quantity,
-                          'unit': item.unit,
-                          if (item.imgUrl != null) 'imgUrl': item.imgUrl,
-                        })
-                    .toList(),
-              })
+          .map((place) {
+            int? resolvedStoreId = place.storeId;
+            if (resolvedStoreId == null && getIt.isRegistered<ShopStoresCubit>()) {
+              final apiCat = shopCategoryMetaFor(place.category ?? place.name)?.apiCategory;
+              resolvedStoreId = getIt<ShopStoresCubit>().state.storeIdFor(apiCat, place.name);
+            }
+            return {
+              'shopName': place.name,
+              'storeId': ?resolvedStoreId,
+              'items': place.items
+                  .map((item) => {
+                        'itemName': item.name,
+                        'quantity': item.quantity,
+                        'unit': item.unit,
+                        if (item.imgUrl != null) 'imgUrl': item.imgUrl,
+                        if (item.price != null) 'price': item.price,
+                        if (item.compareAtPrice != null)
+                          'compareAtPrice': item.compareAtPrice,
+                        if (item.productId != null) 'productId': item.productId,
+                      })
+                  .toList(),
+            };
+          })
           .toList(),
     };
 

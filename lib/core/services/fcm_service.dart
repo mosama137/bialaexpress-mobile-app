@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -7,9 +8,16 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../features/customer_history/data/orders_history_store.dart';
+import '../../features/driver_home/presentation/cubit/driver_session_cubit.dart';
+import '../di/injection.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
+import '../network/result.dart';
+import '../router/app_router.dart';
+import '../widgets/app_dialog.dart';
+import '../widgets/app_snackbar.dart';
 import 'notification_store.dart';
+import 'role_switch_service.dart';
 import 'storage_service.dart';
 
 /// Runs in a separate background isolate (app backgrounded/terminated), so it
@@ -56,6 +64,10 @@ class FcmService {
   /// Guards against a second [initialize] stacking duplicate `onMessage`
   /// listeners — every push would then raise two local notifications.
   bool _initialized = false;
+  bool _promptingRoleSwitch = false;
+
+  /// Notifies the Store Orders screen to refresh immediately on foreground push.
+  final ValueNotifier<int> storeOrdersChanged = ValueNotifier<int>(0);
 
   /// Last token fetched by [getToken]/[initialize], if any. Login/register
   /// read this instead of awaiting a fresh fetch, so a slow FCM registration
@@ -89,9 +101,32 @@ class FcmService {
         android: AndroidInitializationSettings('@drawable/ic_stat_notify'),
         iOS: DarwinInitializationSettings(),
       ),
+      onDidReceiveNotificationResponse: (details) {
+        final raw = details.payload;
+        if (raw == null || raw.isEmpty) return;
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            unawaited(_handleNotificationOpen(decoded));
+          }
+        } catch (_) {}
+      },
     );
 
     FirebaseMessaging.onMessage.listen(_showLocalNotification);
+    FirebaseMessaging.onMessageOpenedApp.listen(
+      (message) => unawaited(_handleNotificationOpen(message.data)),
+    );
+    unawaited(
+      FirebaseMessaging.instance.getInitialMessage().then((initial) {
+        if (initial != null) {
+          Future.delayed(
+            const Duration(milliseconds: 1400),
+            () => unawaited(_handleNotificationOpen(initial.data)),
+          );
+        }
+      }),
+    );
     FirebaseMessaging.instance.onTokenRefresh.listen(
       (_) => syncTokenWithBackend(),
     );
@@ -143,18 +178,30 @@ class FcmService {
 
   void _showLocalNotification(RemoteMessage message) {
     // Any push while the app is foregrounded is order-related (accepted,
-    // status change, cancelled...) — nudge the history/home screens to
-    // re-fetch regardless of whether this message carries a displayable
-    // notification payload (some backend pushes are data-only).
+    // status change, cancelled...) — nudge the history/home/store/driver
+    // screens to re-fetch regardless of whether this message carries a
+    // displayable notification payload.
     _ordersHistoryStore.notifyOrdersChanged();
+    final type = message.data['type']?.toString();
+    if (type == 'STORE_NEW_ORDER' || type == 'STORE_ORDER_CANCELLED') {
+      storeOrdersChanged.value++;
+    } else if (type == 'SHOP_PREPARED' || type == 'NEW_ORDER') {
+      if (getIt.isRegistered<DriverSessionCubit>() &&
+          _storageService.getUserRole() == 'driver') {
+        unawaited(getIt<DriverSessionCubit>().refreshNow());
+      }
+    }
 
     final notification = message.notification;
     if (notification == null) return;
     _notificationStore.add(NotificationStore.fromRemoteMessage(message));
+    final payloadJson =
+        message.data.isNotEmpty ? jsonEncode(message.data) : null;
     _localNotifications.show(
       id: notification.hashCode,
       title: notification.title,
       body: notification.body,
+      payload: payloadJson,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           _androidChannel.id,
@@ -166,5 +213,52 @@ class FcmService {
         iOS: const DarwinNotificationDetails(),
       ),
     );
+  }
+
+  Future<void> _handleNotificationOpen(Map<String, dynamic> data) async {
+    final targetRole = data['targetRole']?.toString();
+    if (targetRole == null || targetRole.isEmpty) return;
+
+    final currentLocalRole = _storageService.getUserRole();
+    final desiredLocalRole = RoleSwitchService.localRoleForApiRole(targetRole);
+    if (currentLocalRole == null || currentLocalRole == desiredLocalRole) {
+      if (desiredLocalRole == 'store') {
+        storeOrdersChanged.value++;
+        appRouter.go('/store/orders');
+      } else if (desiredLocalRole == 'driver') {
+        if (getIt.isRegistered<DriverSessionCubit>()) {
+          unawaited(getIt<DriverSessionCubit>().refreshNow());
+        }
+        appRouter.go('/driver/home');
+      }
+      return;
+    }
+
+    if (!_storageService.getAvailableRoles().contains(targetRole)) return;
+    if (_promptingRoleSwitch) return;
+
+    final context = rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+
+    _promptingRoleSwitch = true;
+    try {
+      final isStore = targetRole == 'STORE';
+      final confirmed = await AppDialog.confirm(
+        context,
+        title: isStore ? 'إشعار خاص بحساب المتجر' : 'إشعار خاص بوضع الكابتن',
+        message: isStore
+            ? 'وصل إشعار جديد لحساب المتجر. هل تريد التبديل إلى وضع المتجر الآن لعرض الطلبات؟'
+            : 'وصل إشعار خاص بالكابتن. هل تريد التبديل إلى وضع الكابتن الآن؟',
+        primaryLabel: isStore ? 'الانتقال للمتجر' : 'الانتقال للكابتن',
+        secondaryLabel: 'لاحقاً',
+      );
+      if (confirmed != true) return;
+      final res = await getIt<RoleSwitchService>().switchRole(targetRole);
+      if (res is Failure<String> && context.mounted) {
+        AppSnackbar.error(context, res.message);
+      }
+    } finally {
+      _promptingRoleSwitch = false;
+    }
   }
 }

@@ -13,6 +13,7 @@ import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import 'otp_verify_screen.dart';
 import 'register_screen.dart';
+import 'role_selection_screen.dart';
 
 /// The credential and the three entry steps share one route-scoped cubit.
 class LoginScreen extends StatelessWidget {
@@ -25,6 +26,7 @@ class LoginScreen extends StatelessWidget {
       listener: (context, state) {
         if (state is AuthenticatedAsCustomer) context.go('/customer');
         if (state is AuthenticatedAsDriver) context.go('/driver');
+        if (state is AuthenticatedAsStore) context.go('/store/orders');
         final message = switch (state) {
           AuthError(:final message) => message,
           OtpSendError(:final message) => message,
@@ -35,6 +37,12 @@ class LoginScreen extends StatelessWidget {
       },
       builder: (context, state) {
         final cubit = context.read<AuthCubit>();
+        if (state is RoleSelectionRequired) {
+          return RoleSelectionScreen(
+            user: state.user,
+            onSelectRole: (role) => cubit.selectInitialRole(state.user, role),
+          );
+        }
         if (cubit.needsProfile) return const RegisterScreen();
         if (cubit.phoneNumber != null) {
           return OtpVerifyScreen(phoneNumber: cubit.phoneNumber!);

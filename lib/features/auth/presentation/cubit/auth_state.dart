@@ -31,6 +31,20 @@ final class AuthenticatedAsDriver extends AuthState {
   List<Object?> get props => [user];
 }
 
+final class AuthenticatedAsStore extends AuthState {
+  final AuthUser user;
+  const AuthenticatedAsStore(this.user);
+  @override
+  List<Object?> get props => [user];
+}
+
+final class RoleSelectionRequired extends AuthState {
+  final AuthUser user;
+  const RoleSelectionRequired(this.user);
+  @override
+  List<Object?> get props => [user];
+}
+
 final class AuthError extends AuthState {
   final String message;
   const AuthError(this.message);

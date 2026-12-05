@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:injectable/injectable.dart';
+import '../models/store_summary.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
 import 'storage_service.dart';
@@ -92,6 +93,23 @@ class UserProfileService {
         suggestedAreaName: user['suggestedAreaName']?.toString(),
         markSynced: true,
       );
+      final rawRoles = user['availableRoles'];
+      final availableRoles = rawRoles is List
+          ? rawRoles.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+          : null;
+      final primaryRole = user['primaryRole']?.toString();
+      final rawStore = user['store'];
+      final storeSummary = rawStore is Map<String, dynamic>
+          ? StoreSummary.fromJson(rawStore)
+          : null;
+      if (availableRoles != null || primaryRole != null || user.containsKey('store')) {
+        await _storage.saveRoleMetadata(
+          availableRoles: availableRoles,
+          primaryRole: primaryRole,
+          store: storeSummary,
+          updateStore: user.containsKey('store'),
+        );
+      }
       return _storage.isCurrentSession(generation) &&
           id == _storage.getUserId();
     } finally {

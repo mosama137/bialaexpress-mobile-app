@@ -8,6 +8,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/fcm_service.dart';
+import '../../../../core/services/role_switch_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/whats_new_release.dart';
 import '../../../../core/storage/token_storage.dart';
@@ -248,7 +249,9 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> _handleResult(Result<AuthUser> result) async {
     switch (result) {
       case Success(data: final user):
-        if (user.role != 'USER' && user.role != 'CAPTAIN') {
+        if (user.role != 'USER' &&
+            user.role != 'CAPTAIN' &&
+            user.role != 'STORE') {
           emit(const AuthError('تعذر تسجيل الدخول بهذا الرقم'));
           return;
         }
@@ -267,28 +270,73 @@ class AuthCubit extends Cubit<AuthState> {
           suggestedAreaName: user.suggestedAreaName,
           markSynced: true,
         );
+        await _storageService.saveRoleMetadata(
+          availableRoles: user.availableRoles,
+          primaryRole: user.primaryRole,
+          store: user.store,
+          updateStore: true,
+        );
         _registrationToken = null;
         _phoneNumber = null;
-        if (user.role == 'CAPTAIN') {
-          // Finish the fresh-login reset before the driver shell can read or
-          // change availability. Restored sessions do not run this reset.
-          final generation = _storageService.sessionGeneration;
-          await getIt<UpdateStatusUseCase>().call(false);
-          if (isClosed || !_storageService.isCurrentSession(generation)) return;
-          await _storageService.setUserRole('driver');
-          if (isClosed || !_storageService.isCurrentSession(generation)) return;
-          emit(AuthenticatedAsDriver(user));
-        } else {
-          await _storageService.setUserRole('customer');
-          emit(AuthenticatedAsCustomer(user));
-        }
-        // Re-associate this device's FCM token with the freshly logged-in
-        // account — without this, the backend keeps whichever account last
-        // synced (e.g. a previous session-restore), so pushes for THIS user
-        // can land on a different account still holding the same token.
+
+        // Re-associate this device's FCM token with the freshly logged-in account.
         unawaited(getIt<FcmService>().syncTokenWithBackend());
+
+        // Multi-role accounts (CAPTAIN + USER, or STORE + USER) choose how to enter.
+        if (user.availableRoles.length > 1) {
+          emit(RoleSelectionRequired(user));
+          return;
+        }
+
+        await _completeSignInForRole(user, user.role);
       case Failure(message: final message):
         emit(AuthError(message));
+    }
+  }
+
+  /// Finalizes login after the user selects a role on [RoleSelectionScreen].
+  Future<void> selectInitialRole(AuthUser user, String chosenApiRole) async {
+    if (isClosed) return;
+    if (chosenApiRole == user.role) {
+      await _completeSignInForRole(user, chosenApiRole);
+      return;
+    }
+    final switched = await getIt<RoleSwitchService>().switchRole(
+      chosenApiRole,
+      navigate: false,
+    );
+    if (isClosed) return;
+    switch (switched) {
+      case Success():
+        if (chosenApiRole == 'CAPTAIN') {
+          emit(AuthenticatedAsDriver(user));
+        } else if (chosenApiRole == 'STORE') {
+          emit(AuthenticatedAsStore(user));
+        } else {
+          emit(AuthenticatedAsCustomer(user));
+        }
+      case Failure(message: final message):
+        emit(AuthError(message));
+        emit(RoleSelectionRequired(user));
+    }
+  }
+
+  Future<void> _completeSignInForRole(AuthUser user, String activeApiRole) async {
+    if (activeApiRole == 'CAPTAIN') {
+      // Finish the fresh-login reset before the driver shell can read or
+      // change availability. Restored sessions do not run this reset.
+      final generation = _storageService.sessionGeneration;
+      await getIt<UpdateStatusUseCase>().call(false);
+      if (isClosed || !_storageService.isCurrentSession(generation)) return;
+      await _storageService.setUserRole('driver');
+      if (isClosed || !_storageService.isCurrentSession(generation)) return;
+      emit(AuthenticatedAsDriver(user));
+    } else if (activeApiRole == 'STORE') {
+      await _storageService.setUserRole('store');
+      if (!isClosed) emit(AuthenticatedAsStore(user));
+    } else {
+      await _storageService.setUserRole('customer');
+      if (!isClosed) emit(AuthenticatedAsCustomer(user));
     }
   }
 

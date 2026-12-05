@@ -39,6 +39,12 @@ import '../../features/driver_earnings/presentation/views/driver_earnings_screen
 import '../../features/driver_earnings/presentation/cubit/driver_stats_cubit.dart';
 import '../../features/driver_profile/presentation/views/driver_profile_screen.dart';
 import '../../features/driver_profile/presentation/cubit/driver_profile_cubit.dart';
+import '../../features/store/presentation/cubit/store_orders_cubit.dart';
+import '../../features/store/presentation/cubit/store_products_cubit.dart';
+import '../../features/store/presentation/views/store_account_screen.dart';
+import '../../features/store/presentation/views/store_layout_screen.dart';
+import '../../features/store/presentation/views/store_orders_screen.dart';
+import '../../features/store/presentation/views/store_products_screen.dart';
 
 import '../../features/maintenance/presentation/views/maintenance_screen.dart';
 
@@ -49,9 +55,10 @@ import '../widgets/update_required_screen.dart';
 import '../widgets/coverage_check_host.dart';
 import '../services/storage_service.dart';
 
-final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>(
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'root',
 );
+final GlobalKey<NavigatorState> _rootNavigatorKey = rootNavigatorKey;
 
 final coverageNavigationObserver = CoverageNavigationObserver();
 
@@ -120,6 +127,8 @@ final GoRouter appRouter = GoRouter(
         return '/customer/home';
       } else if (role == 'driver') {
         return '/driver/home';
+      } else if (role == 'store') {
+        return '/store/orders';
       }
     }
 
@@ -424,6 +433,52 @@ final GoRouter appRouter = GoRouter(
                 create: (context) => getIt<DriverProfileCubit>()..loadProfile(),
                 child: const DriverProfileScreen(),
               ),
+            ),
+          ],
+        ),
+      ],
+    ),
+
+    // ── Store Layout Shell Route ──────────────────────────────────────────────
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) {
+        return StoreLayoutScreen(navigationShell: navigationShell);
+      },
+      branches: [
+        // Store Orders Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/store',
+              redirect: (context, state) => '/store/orders',
+            ),
+            GoRoute(
+              path: '/store/orders',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<StoreOrdersCubit>()..loadAll(),
+                child: const StoreOrdersScreen(),
+              ),
+            ),
+          ],
+        ),
+        // Store Products Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/store/products',
+              builder: (context, state) => BlocProvider(
+                create: (context) => getIt<StoreProductsCubit>()..load(),
+                child: const StoreProductsScreen(),
+              ),
+            ),
+          ],
+        ),
+        // Store Account Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/store/account',
+              builder: (context, state) => const StoreAccountScreen(),
             ),
           ],
         ),

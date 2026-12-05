@@ -214,29 +214,37 @@ class CaptainShopItem extends Equatable {
 
 class CaptainShopDetail extends Equatable {
   final int id;
+  final int? storeId;
   final int shopSequence;
   final String shopName;
   final List<CaptainShopItem> items;
   final String status;
   final String? paidAmount;
+  final DateTime? preparedAt;
 
   const CaptainShopDetail({
     required this.id,
+    this.storeId,
     required this.shopSequence,
     required this.shopName,
     required this.items,
     required this.status,
     this.paidAmount,
+    this.preparedAt,
   });
+
+  bool get isPrepared => preparedAt != null;
 
   @override
   List<Object?> get props => [
     id,
+    storeId,
     shopSequence,
     shopName,
     items,
     status,
     paidAmount,
+    preparedAt,
   ];
 }
 

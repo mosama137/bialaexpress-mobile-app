@@ -6,6 +6,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/app_rating_service.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
@@ -19,6 +20,7 @@ import '../../../../core/widgets/app_rating_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/customer_service_card.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
+import '../../../../core/widgets/role_switch_card.dart';
 import '../../../../core/widgets/service_area_picker.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../cubit/profile_cubit.dart';
@@ -136,6 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     }
 
                     final isRated = getIt<AppRatingService>().isRated;
+                    final storage = getIt<StorageService>();
 
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -145,6 +148,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                           AccountHeader(
                             name: profile.name,
                             phone: profile.phone,
+                          ),
+                          const RoleSwitchCard(
+                            currentApiRole: 'USER',
+                            margin: EdgeInsets.only(top: 18),
                           ),
                           const SizedBox(height: 22),
                           AccountSection(
@@ -266,7 +273,20 @@ class _ProfileScreenState extends State<ProfileScreen>
                           AccountSection(
                             title: 'الحساب',
                             children: [
-                              _buildDeleteButton(context),
+                              ListenableBuilder(
+                                listenable: storage,
+                                builder: (context, _) {
+                                  final primaryRole = storage.getPrimaryRole();
+                                  final canSelfDelete =
+                                      !storage.canSwitchRole &&
+                                      (primaryRole == null ||
+                                          primaryRole == 'USER');
+                                  if (!canSelfDelete) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return _buildDeleteButton(context);
+                                },
+                              ),
                               _buildLogoutButton(context),
                             ],
                           ),

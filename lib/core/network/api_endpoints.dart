@@ -21,6 +21,7 @@ class ApiEndpoints {
   static const String logout = '/auth/logout';
   static const String updateProfile = '/auth/user';
   static const String refreshFcmToken = '/auth/refresh-fcmtoken';
+  static const String switchRole = '/auth/switch-role';
 
   // Client
   static const String clientCoverageCheck = '/client/coverage-check';
@@ -54,4 +55,15 @@ class ApiEndpoints {
   static const String captainOrderDelivered = '/order/captain/delivered';
   static const String captainOrderOnTheWay = '/order/captain/on-the-way';
   static const String captainShopStatus = '/order/captain/shop/status';
+
+  // Store
+  static const String storeProfile = '/store/profile';
+  static const String storeOrders = '/store/orders';
+  static String storeOrderPrepared(int shopOrderId) =>
+      '/store/orders/$shopOrderId/prepared';
+  static const String storeSubcategories = '/store/subcategories';
+  static const String storeProducts = '/store/products';
+  static const String storeProductStatus = '/store/products/status';
+  static String storeProductById(int id) => '/store/products/$id';
+  static String storeProductOffer(int id) => '/store/products/$id/offer';
 }

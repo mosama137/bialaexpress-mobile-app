@@ -1,3 +1,4 @@
+import '../../../../core/models/store_summary.dart';
 import '../../domain/entities/auth_user.dart';
 
 class AuthResponseModel {
@@ -11,6 +12,9 @@ class AuthResponseModel {
   final String? serviceAreaName;
   final String? suggestedAreaName;
   final String role;
+  final String primaryRole;
+  final List<String> availableRoles;
+  final StoreSummary? store;
   final String fcmToken;
   final bool isActive;
   final bool isVerified;
@@ -26,6 +30,9 @@ class AuthResponseModel {
     this.serviceAreaName,
     this.suggestedAreaName,
     required this.role,
+    required this.primaryRole,
+    required this.availableRoles,
+    this.store,
     required this.fcmToken,
     required this.isActive,
     required this.isVerified,
@@ -33,6 +40,17 @@ class AuthResponseModel {
 
   factory AuthResponseModel.fromJson(Map<String, dynamic> json) {
     final user = json['user'] as Map<String, dynamic>;
+    final role = (json['activeRole'] ?? user['role']) as String;
+    final primaryRole = (user['primaryRole'] ?? role) as String;
+    final rawRoles = json['availableRoles'] ?? user['availableRoles'];
+    final availableRoles = rawRoles is List
+        ? rawRoles.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : <String>[role];
+    final rawStore = json['store'] ?? user['store'];
+    final store = rawStore is Map<String, dynamic>
+        ? StoreSummary.fromJson(rawStore)
+        : null;
+
     return AuthResponseModel(
       // login response uses lowercase 'accesstoken'/'refreshtoken'; refresh-token endpoint uses camelCase.
       token: (json['accesstoken'] ?? json['accessToken']) as String,
@@ -44,7 +62,10 @@ class AuthResponseModel {
       serviceAreaId: user['serviceAreaId']?.toString(),
       serviceAreaName: user['serviceAreaName']?.toString(),
       suggestedAreaName: user['suggestedAreaName']?.toString(),
-      role: user['role'] as String,
+      role: role,
+      primaryRole: primaryRole,
+      availableRoles: availableRoles,
+      store: store,
       fcmToken: user['fcmToken'] as String? ?? '',
       isActive: user['isActive'] as bool,
       isVerified: user['isVerified'] as bool,
@@ -62,6 +83,9 @@ class AuthResponseModel {
     serviceAreaName: serviceAreaName,
     suggestedAreaName: suggestedAreaName,
     role: role,
+    primaryRole: primaryRole,
+    availableRoles: availableRoles,
+    store: store,
     fcmToken: fcmToken,
     isActive: isActive,
     isVerified: isVerified,

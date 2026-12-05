@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/models/store_summary.dart';
 
 class AuthUser extends Equatable {
   final int userId;
@@ -11,6 +12,9 @@ class AuthUser extends Equatable {
   final String? serviceAreaName;
   final String? suggestedAreaName;
   final String role;
+  final String primaryRole;
+  final List<String> availableRoles;
+  final StoreSummary? store;
   final String fcmToken;
   final bool isActive;
   final bool isVerified;
@@ -26,10 +30,14 @@ class AuthUser extends Equatable {
     this.serviceAreaName,
     this.suggestedAreaName,
     required this.role,
+    String? primaryRole,
+    List<String>? availableRoles,
+    this.store,
     required this.fcmToken,
     required this.isActive,
     required this.isVerified,
-  });
+  }) : primaryRole = primaryRole ?? role,
+       availableRoles = availableRoles ?? const ['USER'];
 
   @override
   List<Object?> get props => [
@@ -43,6 +51,9 @@ class AuthUser extends Equatable {
     serviceAreaName,
     suggestedAreaName,
     role,
+    primaryRole,
+    availableRoles,
+    store,
     fcmToken,
     isActive,
     isVerified,

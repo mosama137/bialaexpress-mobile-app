@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/store_summary.dart';
 
 @lazySingleton
 class StorageService extends ChangeNotifier {
@@ -23,6 +24,9 @@ class StorageService extends ChangeNotifier {
   static const String _serviceAreaIdKey = 'user_service_area_id';
   static const String _serviceAreaNameKey = 'user_service_area_name';
   static const String _suggestedAreaNameKey = 'user_suggested_area_name';
+  static const String _availableRolesKey = 'user_available_roles';
+  static const String _primaryRoleKey = 'user_primary_role';
+  static const String _storeSummaryKey = 'user_store_summary';
   bool _profileSyncedThisSession = false;
   bool get profileSyncedThisSession => _profileSyncedThisSession;
   int _sessionGeneration = 0;
@@ -80,6 +84,12 @@ class StorageService extends ChangeNotifier {
   }
 
   void endLogout() => _isLoggingOut = false;
+
+  /// Invalidates in-flight role-scoped requests when switching active session roles.
+  void bumpSessionGeneration() {
+    _sessionGeneration++;
+    sessionInvalidation.notifyListeners();
+  }
 
   /// Check if the user has completed the onboarding flow.
   bool isOnboardingCompleted() {
@@ -198,6 +208,59 @@ class StorageService extends ChangeNotifier {
   String? getServiceAreaName() => _prefs.getString(_serviceAreaNameKey);
   String? getSuggestedAreaName() => _prefs.getString(_suggestedAreaNameKey);
   bool get isOtherServiceArea => getServiceAreaId() == 'OTHER';
+
+  /// Available backend roles for this account (e.g. ['STORE', 'USER'], ['CAPTAIN', 'USER'], ['USER']).
+  List<String> getAvailableRoles() {
+    final stored = _prefs.getStringList(_availableRolesKey);
+    if (stored != null && stored.isNotEmpty) return List<String>.unmodifiable(stored);
+    final role = getUserRole();
+    if (role == 'driver') return const ['CAPTAIN', 'USER'];
+    if (role == 'store') return const ['STORE', 'USER'];
+    return const ['USER'];
+  }
+
+  bool get canSwitchRole => getAvailableRoles().length > 1;
+
+  String? getPrimaryRole() => _prefs.getString(_primaryRoleKey);
+
+  StoreSummary? getStoreSummary() {
+    final raw = _prefs.getString(_storeSummaryKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return StoreSummary.fromJson(decoded);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> saveRoleMetadata({
+    List<String>? availableRoles,
+    String? primaryRole,
+    StoreSummary? store,
+    bool updateStore = false,
+  }) async {
+    if (_isLoggingOut) return;
+    final writes = <Future<bool>>[];
+    if (availableRoles != null && availableRoles.isNotEmpty) {
+      writes.add(_prefs.setStringList(_availableRolesKey, availableRoles));
+    }
+    if (primaryRole != null && primaryRole.isNotEmpty) {
+      writes.add(_prefs.setString(_primaryRoleKey, primaryRole));
+    }
+    if (updateStore) {
+      if (store == null) {
+        writes.add(_prefs.remove(_storeSummaryKey));
+      } else {
+        writes.add(_prefs.setString(_storeSummaryKey, jsonEncode(store.toJson())));
+      }
+    }
+    if (writes.isNotEmpty) {
+      await Future.wait(writes);
+      notifyListeners();
+    }
+  }
 
   /// Recent shipping recipients for the store quick-add flow. Scoped to the
   /// signed-in account so switching users never leaks recipients.
@@ -583,6 +646,9 @@ class StorageService extends ChangeNotifier {
       _prefs.remove(_serviceAreaIdKey),
       _prefs.remove(_serviceAreaNameKey),
       _prefs.remove(_suggestedAreaNameKey),
+      _prefs.remove(_availableRolesKey),
+      _prefs.remove(_primaryRoleKey),
+      _prefs.remove(_storeSummaryKey),
       _prefs.remove(_userIdKey),
       _prefs.remove(_fullNameKey),
       _prefs.remove(_phoneNumberKey),

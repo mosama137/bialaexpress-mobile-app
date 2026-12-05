@@ -66,6 +66,7 @@ class CaptainShopDetailModel {
     final rawItems = json['items'];
     return CaptainShopDetail(
       id: json['id'] as int? ?? 0,
+      storeId: (json['storeId'] as num?)?.toInt(),
       shopSequence: json['shopSequence'] as int? ?? 0,
       shopName: json['shopName'] as String? ?? '',
       items: rawItems is List
@@ -80,16 +81,22 @@ class CaptainShopDetailModel {
           : '${json['paidAmount']}'.trim().isEmpty
           ? null
           : '${json['paidAmount']}'.trim(),
+      preparedAt: json['preparedAt'] != null
+          ? DateTime.tryParse('${json['preparedAt']}')?.toLocal()
+          : null,
     );
   }
 
   static Map<String, dynamic> toJson(CaptainShopDetail detail) => {
     'id': detail.id,
+    if (detail.storeId != null) 'storeId': detail.storeId,
     'shopSequence': detail.shopSequence,
     'shopName': detail.shopName,
     'items': detail.items.map(CaptainShopItemModel.toJson).toList(),
     'status': detail.status,
     'paidAmount': detail.paidAmount,
+    if (detail.preparedAt != null)
+      'preparedAt': detail.preparedAt!.toIso8601String(),
   };
 }
 

@@ -11,6 +11,7 @@ import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_rating_dialog.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/edit_name_dialog.dart';
+import '../../../../core/widgets/role_switch_card.dart';
 import '../../../customer_profile/presentation/cubit/profile_state.dart';
 import '../cubit/driver_profile_cubit.dart';
 
@@ -85,6 +86,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                             name: profile.name,
                             phone: profile.phone,
                           ),
+                          const SizedBox(height: 18),
+                          const RoleSwitchCard(currentApiRole: 'CAPTAIN'),
                           const SizedBox(height: 22),
                           AccountSection(
                             title: 'بياناتي',

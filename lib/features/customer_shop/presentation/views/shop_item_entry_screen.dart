@@ -807,11 +807,19 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           : null;
     }
 
+    final resolvedStoreId = _categoryMeta?.apiCategory != null
+        ? context.read<ShopStoresCubit>().state.storeIdFor(
+              _categoryMeta!.apiCategory,
+              placeName,
+            )
+        : null;
+
     if (_isPharmacy && _pendingPrescriptionUrl != null) {
       shopCubit.setPrescriptionForPlace(
         placeName,
         _pendingPrescriptionUrl!,
         category: placeCategory,
+        storeId: resolvedStoreId,
       );
       _pendingPrescriptionUrl = null;
       unawaited(shopCubit.clearPrescriptionDraft());
@@ -822,6 +830,7 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
         placeName,
         List.of(_draftItems),
         category: placeCategory,
+        storeId: resolvedStoreId,
       );
     } else {
       context.push('/customer/shop/cart');
