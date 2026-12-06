@@ -199,12 +199,25 @@ build, app publication or device E2E ran.
 
 - Rule: before implementing any change in this app (code, UI, tests, documentation or configuration), present the user with concrete options and wait for their explicit selection/confirmation. Do not start editing before that, even when the request itself seems clear.
 - Rule: in build mode, before the first code edit of every task, ask the user questions with concrete choices that confirm the scope (which files or areas will change) and the exact steps you will take. Wait for explicit confirmation; do not begin editing until the user answers.
-- Rule: before starting any task, check and run `git pull` across all three repositories (API, Admin, and Client/Captain Mobile App) to ensure local working trees are fully up to date with remote HEAD before beginning any work. Preserve any existing uncommitted changes.
+- Rule: before starting any task, check and run `git pull` across all three repositories (API, Admin, and Customer/Captain/Store Mobile App) to ensure local working trees are fully up to date with remote HEAD before beginning any work. Preserve any existing uncommitted changes.
 - Inspect this repository's Git status and preserve existing/concurrent edits, ignored configuration and build artifacts. Never reset or clean the worktree to start a task.
 - Keep documentation-only work to source/document inspection and `git diff --check`: no tests, analyzer, installs, codegen, builds, service commands or production flows. Do not read `.env`, secrets, signing material or credential-bearing logs.
 - Rule: any change to the app's UI (شكل) must review and update the app's guidance in the same task — keep the affected screen's AppTour steps, target keys and Arabic copy in sync, and update the detailed guide/README UI notes. A UI change is incomplete while its tour or guide notes are stale.
 - For future edit tasks, the user gives standing approval to commit and push the task's changes after implementation and required verification are complete, unless the user explicitly says otherwise. Do not commit after every individual file edit; commit the completed task. Inspect `git status`, `git diff` and `git log --oneline -10` before committing; stage only intended task changes and preserve unrelated work. Use a concise commit message matching the repository's style; check the current branch, remote and upstream before pushing; never force-push, amend commits or skip hooks. Dispatching workflows, signing, publishing or releasing still require separate explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.
-- This is an independent repository at `/home/ubuntu/apps/api/.related_apps/client-captain-app`. The live API is `/home/ubuntu/apps/api`, relative path `../..`; its guide is [../../AGENTS.md](../../AGENTS.md). The admin app is `../admin-app`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
+- This is an independent repository under `.related_apps/bialaexpress-mobile-app` locally (VPS path: `/home/ubuntu/apps/api/.related_apps/client-captain-app`). The parent API is `../..` (`bialaexpress-api` locally / `/home/ubuntu/apps/api` on VPS); its guide is [../../AGENTS.md](../../AGENTS.md). The sibling admin app is `../bialaexpress-admin-app` locally (VPS: `../admin-app`). Check whichever folder name exists under `.related_apps/`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
+
+## Recent Mobile Source Updates (December 4–6, 2026): Source Only
+
+- **Store Shell, Role Selection & Switching, Preparation Status (`88f6726`, Dec 6, 2026):**
+  Adds the unified `STORE` role shell (`store_layout_screen`, active & 30-day history
+  `store_orders_screen` with «تم التجهيز» action, `store_products_screen` CRUD/offers,
+  `store_account_screen`), post-login `role_selection_screen` and profile role switching
+  between `STORE`/`CAPTAIN` and `USER`, plus store-prepared badges in captain/order views.
+- **OTP Hardening, Caching, Network Resilience & App Size Reduction (`4360162`, `c23fda3`, `96c1869`, `7a1d85d`, Dec 4, 2026):**
+  Adds persistent OTP device IDs, slow-network resilience and auto-recovery, client image/data
+  caching improvements, asset/font/dependency size reduction across Android/iOS builds, and
+  disables iOS SwiftPM so CocoaPods applies the geolocator always-location bypass.
+- **No app build, signing or publication occurred** for these source-only notes.
 
 ## Location / GPS Issue: Source Updated December 1, 2026
 
