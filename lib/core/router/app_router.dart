@@ -43,6 +43,7 @@ import '../../features/store/presentation/cubit/store_orders_cubit.dart';
 import '../../features/store/presentation/cubit/store_products_cubit.dart';
 import '../../features/store/presentation/views/store_account_screen.dart';
 import '../../features/store/presentation/views/store_layout_screen.dart';
+import '../../features/store/presentation/views/store_offers_screen.dart';
 import '../../features/store/presentation/views/store_orders_screen.dart';
 import '../../features/store/presentation/views/store_products_screen.dart';
 
@@ -442,7 +443,17 @@ final GoRouter appRouter = GoRouter(
     // ── Store Layout Shell Route ──────────────────────────────────────────────
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
-        return StoreLayoutScreen(navigationShell: navigationShell);
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (context) => getIt<StoreOrdersCubit>()..loadAll(),
+            ),
+            BlocProvider(
+              create: (context) => getIt<StoreProductsCubit>()..load(),
+            ),
+          ],
+          child: StoreLayoutScreen(navigationShell: navigationShell),
+        );
       },
       branches: [
         // Store Orders Branch
@@ -454,10 +465,7 @@ final GoRouter appRouter = GoRouter(
             ),
             GoRoute(
               path: '/store/orders',
-              builder: (context, state) => BlocProvider(
-                create: (context) => getIt<StoreOrdersCubit>()..loadAll(),
-                child: const StoreOrdersScreen(),
-              ),
+              builder: (context, state) => const StoreOrdersScreen(),
             ),
           ],
         ),
@@ -466,10 +474,16 @@ final GoRouter appRouter = GoRouter(
           routes: [
             GoRoute(
               path: '/store/products',
-              builder: (context, state) => BlocProvider(
-                create: (context) => getIt<StoreProductsCubit>()..load(),
-                child: const StoreProductsScreen(),
-              ),
+              builder: (context, state) => const StoreProductsScreen(),
+            ),
+          ],
+        ),
+        // Store Offers Branch
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/store/offers',
+              builder: (context, state) => const StoreOffersScreen(),
             ),
           ],
         ),

@@ -1,18 +1,20 @@
-import 'dart:io';
-
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_dialog.dart';
-import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/list_skeleton.dart';
+import '../../../../core/widgets/shimmer.dart';
 import '../../data/models/store_models.dart';
 import '../cubit/store_products_cubit.dart';
+import '../widgets/store_offer_sheet.dart';
+import '../widgets/store_product_card.dart';
+import '../widgets/store_product_form_sheet.dart';
+
+enum _ProductStatusFilter { all, activeOffers, available, inactive }
 
 class StoreProductsScreen extends StatefulWidget {
   const StoreProductsScreen({super.key});
@@ -25,6 +27,8 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
   final _searchController = TextEditingController();
   String _searchQuery = '';
   int? _selectedSubcategoryId;
+  _ProductStatusFilter _statusFilter = _ProductStatusFilter.all;
+  bool _isGridView = true;
 
   @override
   void dispose() {
@@ -35,6 +39,16 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
   List<StoreProductModel> _filter(List<StoreProductModel> products) {
     final q = _searchQuery.trim().toLowerCase();
     return products.where((p) {
+      switch (_statusFilter) {
+        case _ProductStatusFilter.all:
+          break;
+        case _ProductStatusFilter.activeOffers:
+          if (!p.hasActiveOffer) return false;
+        case _ProductStatusFilter.available:
+          if (!p.isActive) return false;
+        case _ProductStatusFilter.inactive:
+          if (p.isActive) return false;
+      }
       if (_selectedSubcategoryId != null &&
           p.subcategoryId != _selectedSubcategoryId) {
         return false;
@@ -44,43 +58,6 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
       }
       return true;
     }).toList();
-  }
-
-  Future<void> _openProductSheet(
-    List<StoreSubcategoryModel> subcategories, {
-    StoreProductModel? existing,
-  }) async {
-    final cubit = context.read<StoreProductsCubit>();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (_) => BlocProvider.value(
-        value: cubit,
-        child: _AddEditStoreProductSheet(
-          subcategories: subcategories,
-          existing: existing,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openOfferDialog(StoreProductModel product) async {
-    if (product.price == null || product.price!.trim().isEmpty) {
-      AppSnackbar.error(context, 'أضف سعراً للمنتج أولاً قبل إضافة عرض');
-      return;
-    }
-    final cubit = context.read<StoreProductsCubit>();
-    await showDialog<void>(
-      context: context,
-      builder: (_) => BlocProvider.value(
-        value: cubit,
-        child: _SetProductOfferDialog(product: product),
-      ),
-    );
   }
 
   Future<void> _confirmDeleteProduct(StoreProductModel product) async {
@@ -107,7 +84,7 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
   Future<void> _confirmDeleteOffer(StoreProductModel product) async {
     final confirmed = await AppDialog.confirm(
       context,
-      title: 'حذف العرض',
+      title: 'إلغاء العرض',
       message: 'هل تريد إلغاء العرض الحالي على "${product.name}"؟',
       primaryLabel: 'إلغاء العرض',
       secondaryLabel: 'تراجع',
@@ -121,7 +98,16 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
     if (error != null) {
       AppSnackbar.error(context, error);
     } else {
-      AppSnackbar.success(context, 'تم حذف العرض');
+      AppSnackbar.success(context, 'تم إلغاء العرض');
+    }
+  }
+
+  Future<void> _toggleStatus(StoreProductModel product, bool value) async {
+    final err = await context
+        .read<StoreProductsCubit>()
+        .toggleStatus(product.id, value);
+    if (err != null && mounted) {
+      AppSnackbar.error(context, err);
     }
   }
 
@@ -130,12 +116,22 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
     return BlocBuilder<StoreProductsCubit, StoreProductsState>(
       builder: (context, state) {
         final filtered = _filter(state.products);
+        final activeCount = state.products.where((p) => p.isActive).length;
+        final inactiveCount = state.products.length - activeCount;
+        final offersCount =
+            state.products.where((p) => p.hasActiveOffer).length;
+
         return Scaffold(
-          backgroundColor: AppColors.white,
+          backgroundColor: AppColors.surface,
           floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openProductSheet(state.subcategories),
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.primaryDeep,
+            heroTag: 'store_add_product_fab',
+            onPressed: () => showStoreProductFormSheet(
+              context,
+              subcategories: state.subcategories,
+            ),
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: AppColors.white,
+            elevation: 3,
             icon: const Icon(Icons.add_rounded),
             label: const Text(
               'إضافة منتج',
@@ -147,45 +143,113 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
           ),
           body: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              // Sticky Header: title + view toggle + search + filter chips
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.white,
+                  border: const Border(
+                    bottom: BorderSide(color: AppColors.border),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.black.withValues(alpha: 0.025),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'إدارة المنتجات',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'منتجات المتجر',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                '${state.products.length} منتج • $activeCount متاح • $offersCount عرض',
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 11.5,
+                                  color: AppColors.olive,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Text(
-                          '${state.products.length} منتج',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
+                        // Grid / List segmented toggle
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _ViewModeButton(
+                                icon: Icons.grid_view_rounded,
+                                tooltip: 'عرض شبكي',
+                                selected: _isGridView,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _isGridView = true);
+                                },
+                              ),
+                              const SizedBox(width: 2),
+                              _ViewModeButton(
+                                icon: Icons.view_agenda_outlined,
+                                tooltip: 'عرض قائمة',
+                                selected: !_isGridView,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _isGridView = false);
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
+                    // Modern search input
                     TextField(
                       controller: _searchController,
                       onChanged: (v) => setState(() => _searchQuery = v),
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13.5,
+                      ),
                       decoration: InputDecoration(
                         hintText: 'ابحث باسم المنتج...',
-                        hintStyle: const TextStyle(fontFamily: 'Cairo'),
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13.5,
+                          color: AppColors.olive,
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: AppColors.primaryDark,
+                          size: 20,
+                        ),
                         suffixIcon: _searchQuery.isNotEmpty
                             ? IconButton(
-                                icon: const Icon(Icons.clear_rounded),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: AppColors.olive,
+                                ),
                                 onPressed: () {
                                   _searchController.clear();
                                   setState(() => _searchQuery = '');
@@ -193,56 +257,111 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
                               )
                             : null,
                         filled: true,
-                        fillColor: Colors.grey.shade100,
+                        fillColor: AppColors.shopSurface,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryLightTint,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryLightTint,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppColors.primaryDark,
+                            width: 1.4,
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    // Quick status filter chips
+                    SizedBox(
+                      height: 34,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _FilterPill(
+                            label: 'الكل (${state.products.length})',
+                            selected: _statusFilter == _ProductStatusFilter.all,
+                            onTap: () => setState(
+                              () => _statusFilter = _ProductStatusFilter.all,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _FilterPill(
+                            label: 'عروض نشطة ($offersCount)',
+                            selected: _statusFilter ==
+                                _ProductStatusFilter.activeOffers,
+                            accentColor: AppColors.error,
+                            icon: Icons.local_offer_outlined,
+                            onTap: () => setState(
+                              () => _statusFilter =
+                                  _ProductStatusFilter.activeOffers,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _FilterPill(
+                            label: 'متاح ($activeCount)',
+                            selected:
+                                _statusFilter == _ProductStatusFilter.available,
+                            onTap: () => setState(
+                              () => _statusFilter =
+                                  _ProductStatusFilter.available,
+                            ),
+                          ),
+                          if (inactiveCount > 0) ...[
+                            const SizedBox(width: 8),
+                            _FilterPill(
+                              label: 'موقوف ($inactiveCount)',
+                              selected: _statusFilter ==
+                                  _ProductStatusFilter.inactive,
+                              accentColor: AppColors.olive,
+                              onTap: () => setState(
+                                () => _statusFilter =
+                                    _ProductStatusFilter.inactive,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    // Subcategories strip
                     if (state.subcategories.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       SizedBox(
-                        height: 36,
+                        height: 32,
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           children: [
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 8),
-                              child: ChoiceChip(
-                                label: const Text(
-                                  'الكل',
-                                  style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                                ),
-                                selected: _selectedSubcategoryId == null,
-                                selectedColor: AppColors.primary,
-                                onSelected: (_) =>
-                                    setState(() => _selectedSubcategoryId = null),
-                              ),
+                            _SubcategoryChip(
+                              label: 'كل الأقسام',
+                              selected: _selectedSubcategoryId == null,
+                              onTap: () =>
+                                  setState(() => _selectedSubcategoryId = null),
                             ),
-                            for (final sub in state.subcategories)
-                              Padding(
-                                padding: const EdgeInsetsDirectional.only(end: 8),
-                                child: ChoiceChip(
-                                  label: Text(
-                                    sub.name,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  selected: _selectedSubcategoryId == sub.id,
-                                  selectedColor: AppColors.primary,
-                                  onSelected: (sel) => setState(
-                                    () => _selectedSubcategoryId =
-                                        sel ? sub.id : null,
-                                  ),
+                            for (final sub in state.subcategories) ...[
+                              const SizedBox(width: 6),
+                              _SubcategoryChip(
+                                label: sub.name,
+                                selected: _selectedSubcategoryId == sub.id,
+                                onTap: () => setState(
+                                  () => _selectedSubcategoryId =
+                                      _selectedSubcategoryId == sub.id
+                                      ? null
+                                      : sub.id,
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -250,83 +369,10 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
                   ],
                 ),
               ),
+
+              // Content area
               Expanded(
-                child: state.loading && state.products.isEmpty
-                    ? const Center(child: AppLoadingIndicator())
-                    : state.error != null && state.products.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              state.error!,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                color: AppColors.error,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: () =>
-                                  context.read<StoreProductsCubit>().load(),
-                              child: const Text(
-                                'إعادة المحاولة',
-                                style: TextStyle(fontFamily: 'Cairo'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : filtered.isEmpty
-                    ? AppRefreshIndicator(
-                        onRefresh: () =>
-                            context.read<StoreProductsCubit>().load(),
-                        padding: const EdgeInsets.all(32),
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: Column(
-                              children: [
-                                const SizedBox(height: 48),
-                                Icon(
-                                  Icons.inventory_2_outlined,
-                                  size: 54,
-                                  color: AppColors.textSecondary.withValues(
-                                    alpha: 0.45,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  state.products.isEmpty
-                                      ? 'لا توجد منتجات مضافة لمتجرك بعد'
-                                      : 'لا توجد منتجات مطابقة للبحث',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      )
-                    : AppRefreshIndicator(
-                        onRefresh: () =>
-                            context.read<StoreProductsCubit>().load(),
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 88),
-                        slivers: [
-                          SliverList.separated(
-                            itemCount: filtered.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) => _buildProductCard(
-                              filtered[index],
-                              state.subcategories,
-                            ),
-                          ),
-                        ],
-                      ),
+                child: _buildBody(context, state, filtered),
               ),
             ],
           ),
@@ -335,539 +381,279 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
     );
   }
 
-  Widget _buildProductCard(
-    StoreProductModel product,
-    List<StoreSubcategoryModel> subcategories,
+  Widget _buildBody(
+    BuildContext context,
+    StoreProductsState state,
+    List<StoreProductModel> filtered,
   ) {
-    final hasImage = product.imgUrl != null && product.imgUrl!.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: product.isActive
-              ? AppColors.textSecondary.withValues(alpha: 0.18)
-              : AppColors.error.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    if (state.loading && state.products.isEmpty) {
+      if (_isGridView) {
+        return const _ProductGridSkeleton();
+      }
+      return const ListSkeleton(
+        itemCount: 5,
+        itemHeight: 142,
+        padding: EdgeInsets.all(16),
+        spacing: 12,
+        borderRadius: 16,
+      );
+    }
+
+    if (state.error != null && state.products.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: hasImage
-                    ? CachedNetworkImage(
-                        imageUrl: product.imgUrl!,
-                        width: 64,
-                        height: 64,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) => _placeholderThumb(),
-                      )
-                    : _placeholderThumb(),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.name,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    if (product.subcategoryName != null &&
-                        product.subcategoryName!.isNotEmpty)
-                      Text(
-                        product.subcategoryName!,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (product.hasActiveOffer) ...[
-                          Text(
-                            '${product.offerPrice} ج.م',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.error,
-                            ),
-                          ),
-                          if (product.price != null)
-                            Text(
-                              '${product.price} ج.م',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                decoration: TextDecoration.lineThrough,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                        ] else if (product.price != null)
-                          Text(
-                            '${product.price} ج.م',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDark,
-                            ),
-                          )
-                        else
-                          const Text(
-                            'بدون سعر',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: AppColors.error.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
                 ),
-              ),
-              Switch(
-                value: product.isActive,
-                activeThumbColor: AppColors.primary,
-                onChanged: (v) async {
-                  final err = await context
-                      .read<StoreProductsCubit>()
-                      .toggleStatus(product.id, v);
-                  if (err != null && mounted) {
-                    AppSnackbar.error(context, err);
-                  }
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Divider(
-            height: 1,
-            color: AppColors.textSecondary.withValues(alpha: 0.14),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              TextButton.icon(
-                onPressed: () =>
-                    _openProductSheet(subcategories, existing: product),
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                label: const Text(
-                  'تعديل',
-                  style: TextStyle(fontFamily: 'Cairo', fontSize: 12.5),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: () => _openOfferDialog(product),
-                icon: const Icon(Icons.local_offer_outlined, size: 17),
-                label: Text(
-                  product.hasActiveOffer ? 'تعديل العرض' : 'إضافة عرض',
-                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5),
-                ),
-              ),
-              if (product.hasActiveOffer)
-                IconButton(
-                  tooltip: 'إلغاء العرض',
-                  icon: const Icon(
-                    Icons.money_off_csred_outlined,
-                    size: 18,
-                    color: Colors.orange,
-                  ),
-                  onPressed: () => _confirmDeleteOffer(product),
-                ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'حذف المنتج',
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
+                child: const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 34,
                   color: AppColors.error,
                 ),
-                onPressed: () => _confirmDeleteProduct(product),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                state.error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton.icon(
+                onPressed: () => context.read<StoreProductsCubit>().load(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryDark,
+                  foregroundColor: AppColors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text(
+                  'إعادة المحاولة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _placeholderThumb() => Container(
-    width: 64,
-    height: 64,
-    color: AppColors.primaryGlow,
-    child: const Icon(
-      Icons.image_outlined,
-      color: AppColors.primaryDark,
-      size: 26,
-    ),
-  );
-}
-
-class _AddEditStoreProductSheet extends StatefulWidget {
-  final List<StoreSubcategoryModel> subcategories;
-  final StoreProductModel? existing;
-
-  const _AddEditStoreProductSheet({
-    required this.subcategories,
-    this.existing,
-  });
-
-  @override
-  State<_AddEditStoreProductSheet> createState() =>
-      _AddEditStoreProductSheetState();
-}
-
-class _AddEditStoreProductSheetState extends State<_AddEditStoreProductSheet> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _nameController;
-  late final TextEditingController _priceController;
-  late final TextEditingController _comparePriceController;
-
-  int? _subcategoryId;
-  bool _isActive = true;
-  String? _pickedImagePath;
-  bool _removeExistingImage = false;
-  bool _saving = false;
-
-  bool get _isEdit => widget.existing != null;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.existing?.name ?? '');
-    _priceController = TextEditingController(text: widget.existing?.price ?? '');
-    _comparePriceController =
-        TextEditingController(text: widget.existing?.compareAtPrice ?? '');
-    _subcategoryId = widget.existing?.subcategoryId;
-    if (_subcategoryId != null &&
-        !widget.subcategories.any((s) => s.id == _subcategoryId)) {
-      _subcategoryId = null;
-    }
-    _isActive = widget.existing?.isActive ?? true;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _priceController.dispose();
-    _comparePriceController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickImage(ImageSource source) async {
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1200,
-        imageQuality: 85,
-      );
-      if (picked != null && mounted) {
-        setState(() {
-          _pickedImagePath = picked.path;
-          _removeExistingImage = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        AppSnackbar.error(context, 'تعذر اختيار الصورة');
-      }
-    }
-  }
-
-  Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
-    final cubit = context.read<StoreProductsCubit>();
-    final String? error;
-    if (_isEdit) {
-      error = await cubit.updateProduct(
-        widget.existing!.id,
-        name: _nameController.text.trim(),
-        price: _priceController.text.trim(),
-        compareAtPrice: _comparePriceController.text.trim(),
-        subcategoryId: _subcategoryId,
-        isActive: _isActive,
-        imagePath: _pickedImagePath,
-        removeImage: _removeExistingImage,
-      );
-    } else {
-      error = await cubit.createProduct(
-        name: _nameController.text.trim(),
-        price: _priceController.text.trim(),
-        compareAtPrice: _comparePriceController.text.trim(),
-        subcategoryId: _subcategoryId,
-        isActive: _isActive,
-        imagePath: _pickedImagePath,
+        ),
       );
     }
 
-    if (!mounted) return;
-    setState(() => _saving = false);
-
-    if (error != null) {
-      AppSnackbar.error(context, error);
-      return;
-    }
-
-    AppSnackbar.success(
-      context,
-      _isEdit ? 'تم تحديث المنتج بنجاح' : 'تم إضافة المنتج بنجاح',
-    );
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final existingImg = !_removeExistingImage ? widget.existing?.imgUrl : null;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomInset),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
+    if (filtered.isEmpty) {
+      final hasFilters =
+          _searchQuery.trim().isNotEmpty ||
+          _selectedSubcategoryId != null ||
+          _statusFilter != _ProductStatusFilter.all;
+      return AppRefreshIndicator(
+        onRefresh: () => context.read<StoreProductsCubit>().load(),
+        padding: const EdgeInsets.all(32),
+        slivers: [
+          SliverToBoxAdapter(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 44),
+                Container(
+                  width: 82,
+                  height: 82,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryFaintTint,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    hasFilters
+                        ? Icons.search_off_rounded
+                        : Icons.inventory_2_outlined,
+                    size: 38,
+                    color: AppColors.primaryDark.withValues(alpha: 0.75),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 Text(
-                  _isEdit ? 'تعديل المنتج' : 'إضافة منتج جديد',
+                  state.products.isEmpty
+                      ? 'لا توجد منتجات مضافة لمتجرك بعد'
+                      : 'لا توجد منتجات مطابقة للفلاتر الحالية',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 18,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 14),
-
-                // Image picker preview
-                Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: _pickedImagePath != null
-                          ? Image.file(
-                              File(_pickedImagePath!),
-                              width: 72,
-                              height: 72,
-                              fit: BoxFit.cover,
-                            )
-                          : (existingImg != null && existingImg.isNotEmpty)
-                          ? CachedNetworkImage(
-                              imageUrl: existingImg,
-                              width: 72,
-                              height: 72,
-                              fit: BoxFit.cover,
-                            )
-                          : Container(
-                              width: 72,
-                              height: 72,
-                              color: AppColors.primaryGlow,
-                              child: const Icon(
-                                Icons.add_a_photo_outlined,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => _pickImage(ImageSource.gallery),
-                            icon: const Icon(Icons.photo_library_outlined, size: 17),
-                            label: const Text(
-                              'المعرض',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => _pickImage(ImageSource.camera),
-                            icon: const Icon(Icons.camera_alt_outlined, size: 17),
-                            label: const Text(
-                              'الكاميرا',
-                              style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
-                          ),
-                          if (_pickedImagePath != null ||
-                              (existingImg != null && existingImg.isNotEmpty))
-                            TextButton(
-                              onPressed: () => setState(() {
-                                _pickedImagePath = null;
-                                _removeExistingImage = true;
-                              }),
-                              child: const Text(
-                                'إزالة الصورة',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  color: AppColors.error,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                TextFormField(
-                  controller: _nameController,
-                  style: const TextStyle(fontFamily: 'Cairo'),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم المنتج',
-                    labelStyle: TextStyle(fontFamily: 'Cairo'),
-                    border: OutlineInputBorder(),
+                const SizedBox(height: 6),
+                Text(
+                  state.products.isEmpty
+                      ? 'ابدأ بإضافة منتجاتك مع صور وأسعار واضحة ليستطيع العملاء طلبها بسهولة.'
+                      : 'جرّب مسح البحث أو اختيار تصنيف آخر.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12.5,
+                    color: AppColors.olive,
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'أدخل اسم المنتج' : null,
                 ),
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _priceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'السعر (ج.م)',
-                          labelStyle: TextStyle(fontFamily: 'Cairo'),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          final trimmed = v?.trim() ?? '';
-                          if (trimmed.isEmpty) return null;
-                          if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(trimmed)) {
-                            return 'سعر غير صالح';
-                          }
-                          return null;
-                        },
+                if (hasFilters) ...[
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                        _selectedSubcategoryId = null;
+                        _statusFilter = _ProductStatusFilter.all;
+                      });
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryDark,
+                      side: const BorderSide(color: AppColors.primaryLightTint),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _comparePriceController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(
-                          labelText: 'السعر قبل الخصم',
-                          labelStyle: TextStyle(fontFamily: 'Cairo'),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          final trimmed = v?.trim() ?? '';
-                          if (trimmed.isEmpty) return null;
-                          if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(trimmed)) {
-                            return 'سعر غير صالح';
-                          }
-                          return null;
-                        },
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                    label: const Text(
+                      'إعادة ضبط الفلاتر',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
-                ),
-                if (widget.subcategories.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int?>(
-                    initialValue: _subcategoryId,
-                    decoration: const InputDecoration(
-                      labelText: 'التصنيف الفرعي (اختياري)',
-                      labelStyle: TextStyle(fontFamily: 'Cairo'),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem<int?>(
-                        value: null,
-                        child: Text(
-                          'بدون تصنيف فرعي',
-                          style: TextStyle(fontFamily: 'Cairo'),
-                        ),
-                      ),
-                      ...widget.subcategories.map(
-                        (s) => DropdownMenuItem<int?>(
-                          value: s.id,
-                          child: Text(
-                            s.name,
-                            style: const TextStyle(fontFamily: 'Cairo'),
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => _subcategoryId = v),
                   ),
                 ],
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'المنتج متاح للعملاء',
-                    style: TextStyle(fontFamily: 'Cairo', fontSize: 14),
-                  ),
-                  value: _isActive,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: (v) => setState(() => _isActive = v),
-                ),
-                const SizedBox(height: 14),
-                ElevatedButton(
-                  onPressed: _saving ? null : _save,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.primaryDeep,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 0,
-                  ),
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: AppLoadingIndicator(
-                            size: 20,
-                            strokeWidth: 2,
-                            color: AppColors.primaryDeep,
-                          ),
-                        )
-                      : Text(
-                          _isEdit ? 'حفظ التعديلات' : 'إضافة المنتج',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
               ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_isGridView) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final crossAxisCount = constraints.maxWidth >= 680 ? 3 : 2;
+          return AppRefreshIndicator(
+            onRefresh: () => context.read<StoreProductsCubit>().load(),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 92),
+            slivers: [
+              SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  mainAxisExtent: 266,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final product = filtered[index];
+                    return StoreProductGridCard(
+                      product: product,
+                      onEdit: () => showStoreProductFormSheet(
+                        context,
+                        subcategories: state.subcategories,
+                        existing: product,
+                      ),
+                      onManageOffer: () =>
+                          showStoreOfferSheet(context, product: product),
+                      onDeleteOffer: () => _confirmDeleteOffer(product),
+                      onDelete: () => _confirmDeleteProduct(product),
+                      onToggleActive: (v) => _toggleStatus(product, v),
+                    );
+                  },
+                  childCount: filtered.length,
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    return AppRefreshIndicator(
+      onRefresh: () => context.read<StoreProductsCubit>().load(),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 92),
+      slivers: [
+        SliverList.separated(
+          itemCount: filtered.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final product = filtered[index];
+            return StoreProductListCard(
+              product: product,
+              onEdit: () => showStoreProductFormSheet(
+                context,
+                subcategories: state.subcategories,
+                existing: product,
+              ),
+              onManageOffer: () =>
+                  showStoreOfferSheet(context, product: product),
+              onDeleteOffer: () => _confirmDeleteOffer(product),
+              onDelete: () => _confirmDeleteProduct(product),
+              onToggleActive: (v) => _toggleStatus(product, v),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ViewModeButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ViewModeButton({
+    required this.icon,
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: selected ? AppColors.white : AppColors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(9),
+          child: Container(
+            width: 34,
+            height: 32,
+            decoration: selected
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.black.withValues(alpha: 0.06),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  )
+                : null,
+            child: Icon(
+              icon,
+              size: 19,
+              color: selected ? AppColors.primaryDark : AppColors.olive,
             ),
           ),
         ),
@@ -876,157 +662,135 @@ class _AddEditStoreProductSheetState extends State<_AddEditStoreProductSheet> {
   }
 }
 
-class _SetProductOfferDialog extends StatefulWidget {
-  final StoreProductModel product;
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color accentColor;
+  final IconData? icon;
 
-  const _SetProductOfferDialog({required this.product});
-
-  @override
-  State<_SetProductOfferDialog> createState() => _SetProductOfferDialogState();
-}
-
-class _SetProductOfferDialogState extends State<_SetProductOfferDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _offerPriceController;
-  DateTime? _expiresAt;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _offerPriceController = TextEditingController(
-      text: widget.product.offerPrice ?? '',
-    );
-    _expiresAt = widget.product.offerExpiresAt;
-  }
-
-  @override
-  void dispose() {
-    _offerPriceController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickExpiryDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _expiresAt != null && _expiresAt!.isAfter(now)
-          ? _expiresAt!
-          : now.add(const Duration(days: 7)),
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365)),
-    );
-    if (picked != null && mounted) {
-      setState(
-        () => _expiresAt = DateTime(picked.year, picked.month, picked.day, 23, 59),
-      );
-    }
-  }
-
-  Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
-    final err = await context.read<StoreProductsCubit>().setOffer(
-      widget.product.id,
-      offerPrice: _offerPriceController.text.trim(),
-      offerExpiresAt: _expiresAt,
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (err != null) {
-      AppSnackbar.error(context, err);
-      return;
-    }
-    AppSnackbar.success(context, 'تم حفظ العرض بنجاح');
-    Navigator.of(context).pop();
-  }
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.accentColor = AppColors.primaryDark,
+    this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final basePrice = double.tryParse(widget.product.price ?? '') ?? 0;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(
-          'عرض على ${widget.product.name}',
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
+    return Material(
+      color: selected ? accentColor : AppColors.shopSurface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? accentColor : AppColors.primaryLightTint,
+            ),
           ),
-        ),
-        content: Form(
-          key: _formKey,
-          child: Column(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? AppColors.white : accentColor,
+                ),
+                const SizedBox(width: 4),
+              ],
               Text(
-                'السعر الأساسي: ${widget.product.price} ج.م',
-                style: const TextStyle(
+                label,
+                style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _offerPriceController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                textDirection: TextDirection.ltr,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'سعر العرض (ج.م)',
-                  labelStyle: TextStyle(fontFamily: 'Cairo'),
-                  border: OutlineInputBorder(),
-                ),
-                validator: (v) {
-                  final trimmed = v?.trim() ?? '';
-                  if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(trimmed)) {
-                    return 'أدخل سعر عرض صحيح';
-                  }
-                  final offerVal = double.tryParse(trimmed) ?? 0;
-                  if (offerVal <= 0 || offerVal >= basePrice) {
-                    return 'يجب أن يكون سعر العرض أقل من السعر الأساسي';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _pickExpiryDate,
-                icon: const Icon(Icons.event_outlined, size: 18),
-                label: Text(
-                  _expiresAt == null
-                      ? 'تاريخ انتهاء العرض (اختياري)'
-                      : 'ينتهي في: ${_expiresAt!.day}/${_expiresAt!.month}/${_expiresAt!.year}',
-                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 12.5),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: selected ? AppColors.white : AppColors.textSecondary,
                 ),
               ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
-          ),
-          ElevatedButton(
-            onPressed: _saving ? null : _submit,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.primaryDeep,
-              elevation: 0,
+      ),
+    );
+  }
+}
+
+class _SubcategoryChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _SubcategoryChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.primaryFaintTint : AppColors.white,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? AppColors.primaryDark : AppColors.border,
             ),
-            child: const Text(
-              'حفظ العرض',
-              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11.5,
+              fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+              color: selected ? AppColors.primaryDark : AppColors.olive,
             ),
           ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductGridSkeleton extends StatelessWidget {
+  const _ProductGridSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppShimmer(
+      child: GridView.builder(
+        padding: const EdgeInsets.all(14),
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 256,
+        ),
+        itemCount: 6,
+        itemBuilder: (_, _) => const ShimmerBox(
+          height: 256,
+          borderRadius: 18,
+        ),
       ),
     );
   }

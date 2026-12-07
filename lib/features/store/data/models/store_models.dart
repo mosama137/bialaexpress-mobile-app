@@ -94,6 +94,9 @@ class StoreOrderModel extends Equatable {
 
   bool get isPrepared => preparedAt != null;
   bool get isPickedUp => shopStatus == 'COMPLETED';
+  bool get isCancelled =>
+      orderStatus == 'CANCELLED' || shopStatus == 'CANCELLED';
+  bool get isCompleted => orderStatus == 'COMPLETED';
   bool get isActiveOrder =>
       orderStatus == 'PENDING' || orderStatus == 'IN_PROGRESS';
   bool get canMarkPrepared =>
@@ -101,6 +104,22 @@ class StoreOrderModel extends Equatable {
       !isPrepared &&
       shopStatus != 'COMPLETED' &&
       shopStatus != 'CANCELLED';
+
+  int get totalItemsCount => items.length;
+
+  double? get estimatedItemsSubtotal {
+    if (items.isEmpty) return null;
+    double sum = 0;
+    var hasAnyPrice = false;
+    for (final item in items) {
+      final p = double.tryParse(item.price?.trim() ?? '');
+      if (p != null && p > 0) {
+        sum += p * item.quantity;
+        hasAnyPrice = true;
+      }
+    }
+    return hasAnyPrice ? sum : null;
+  }
 
   factory StoreOrderModel.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
@@ -225,12 +244,48 @@ class StoreProductModel extends Equatable {
     this.isActive = true,
   });
 
+  double? get priceValue => double.tryParse(price?.trim() ?? '');
+  double? get compareAtPriceValue =>
+      double.tryParse(compareAtPrice?.trim() ?? '');
+  double? get offerPriceValue => double.tryParse(offerPrice?.trim() ?? '');
+
+  bool get hasValidPrice => (priceValue ?? 0) > 0;
+
   bool get hasActiveOffer {
     if (offerPrice == null || offerPrice!.trim().isEmpty) return false;
     if (offerExpiresAt != null && offerExpiresAt!.isBefore(DateTime.now())) {
       return false;
     }
-    return true;
+    return (offerPriceValue ?? 0) > 0;
+  }
+
+  /// Discount percentage (1..99) for active offer relative to base/compare price.
+  int? get discountPercent {
+    if (!hasActiveOffer) return null;
+    final offer = offerPriceValue;
+    final base = priceValue ?? compareAtPriceValue;
+    if (offer == null || base == null || base <= 0 || offer >= base) {
+      return null;
+    }
+    final pct = (((base - offer) / base) * 100).round();
+    if (pct <= 0) return null;
+    return pct.clamp(1, 99);
+  }
+
+  /// Monetary savings for active offer.
+  double? get savingsAmount {
+    if (!hasActiveOffer) return null;
+    final offer = offerPriceValue;
+    final base = priceValue;
+    if (offer == null || base == null || base <= offer) return null;
+    return base - offer;
+  }
+
+  /// True when an active offer expires within the next 48 hours.
+  bool get isOfferExpiringSoon {
+    if (!hasActiveOffer || offerExpiresAt == null) return false;
+    final diff = offerExpiresAt!.difference(DateTime.now());
+    return !diff.isNegative && diff.inHours <= 48;
   }
 
   factory StoreProductModel.fromJson(Map<String, dynamic> json) =>

@@ -206,8 +206,20 @@ build, app publication or device E2E ran.
 - For future edit tasks, the user gives standing approval to commit and push the task's changes after implementation and required verification are complete, unless the user explicitly says otherwise. Do not commit after every individual file edit; commit the completed task. Inspect `git status`, `git diff` and `git log --oneline -10` before committing; stage only intended task changes and preserve unrelated work. Use a concise commit message matching the repository's style; check the current branch, remote and upstream before pushing; never force-push, amend commits or skip hooks. Dispatching workflows, signing, publishing or releasing still require separate explicit approval. Pushed source and configured CI uploads are not evidence of a shipped mobile release.
 - This is an independent repository under `.related_apps/bialaexpress-mobile-app` locally (VPS path: `/home/ubuntu/apps/api/.related_apps/client-captain-app`). The parent API is `../..` (`bialaexpress-api` locally / `/home/ubuntu/apps/api` on VPS); its guide is [../../AGENTS.md](../../AGENTS.md). The sibling admin app is `../bialaexpress-admin-app` locally (VPS: `../admin-app`). Check whichever folder name exists under `.related_apps/`. Keep edits within the assigned repository; cross-repository work and deployment require separate scope and approval.
 
-## Recent Mobile Source Updates (December 4–6, 2026): Source Only
+## Recent Mobile Source Updates (December 4–7, 2026): Source Only
 
+- **Store UI Redesign — Orders, Products, Dedicated Offers Tab & Product Cards (Dec 7, 2026):**
+  Upgrades the `STORE` shell (`app_router`, `store_layout_screen`) to share `StoreOrdersCubit`
+  and `StoreProductsCubit` at the shell level with 4 bottom tabs (`الطلبات` • `المنتجات` •
+  `العروض` • `حسابي`), live pending-order & active-offer badges, and `PopScope` back handling.
+  Redesigns `store_orders_screen` (segmented tab bar with counts, quick status filters,
+  3-step active-order progress bar, relative timestamps, highlighted quantity pills, captain
+  card, shimmer skeletons); upgrades `store_products_screen` with a default 2-column Grid /
+  compact List toggle (`store_product_card.dart`), status & subcategory filter chips, modern
+  add/edit form bottom sheet (`store_product_form_sheet.dart`) and offer bottom sheet with
+  quick discount & expiry presets (`store_offer_sheet.dart`); adds dedicated `store_offers_screen`
+  with KPI stats, product picker sheet, and offer cards; and adds a live overview strip to
+  `store_account_screen`.
 - **Store Shell, Role Selection & Switching, Preparation Status (`88f6726`, Dec 6, 2026):**
   Adds the unified `STORE` role shell (`store_layout_screen`, active & 30-day history
   `store_orders_screen` with «تم التجهيز» action, `store_products_screen` CRUD/offers,
