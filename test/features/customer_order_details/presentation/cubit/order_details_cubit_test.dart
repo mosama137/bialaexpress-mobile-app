@@ -10,12 +10,15 @@ import 'package:tawseel/features/customer_history/data/orders_history_store.dart
 import 'package:tawseel/features/customer_history/data/repositories/order_repository_impl.dart';
 import 'package:tawseel/features/customer_history/domain/entities/history_order.dart';
 import 'package:tawseel/features/customer_history/domain/entities/remote_order_summary.dart';
+import 'package:tawseel/features/customer_history/domain/usecases/cancel_order_usecase.dart';
 import 'package:tawseel/features/customer_history/domain/usecases/list_orders_usecase.dart';
 import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_cubit.dart';
 import 'package:tawseel/features/customer_order_details/presentation/cubit/order_details_state.dart';
 import 'package:tawseel/features/customer_shop/presentation/cubit/shop_state.dart';
 
 class MockListOrdersUseCase extends Mock implements ListOrdersUseCase {}
+
+class MockCancelOrderUseCase extends Mock implements CancelOrderUseCase {}
 
 RemoteOrderSummary _summary(int id) => RemoteOrderSummary(
       id: id,
@@ -148,4 +151,42 @@ void main() {
     await connectivity.close();
   });
 
+  test('cancelOrder calls use case, notifies store, and reloads order', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final localStore = OrdersHistoryStore(prefs);
+    final list = MockListOrdersUseCase();
+    final cancel = MockCancelOrderUseCase();
+    when(
+      () => list.call(page: 1, limit: 20),
+    ).thenAnswer((_) async => Success([_summary(9)]));
+    when(() => cancel.call(9)).thenAnswer((_) async => const Success(null));
+
+    connectivity = ConnectivityCubit(
+      initial: ConnectivityResult.wifi,
+      stream: const Stream.empty(),
+    );
+    final cubit = OrderDetailsCubit(
+      localStore,
+      list,
+      CacheStore(prefs),
+      connectivity,
+      cancelOrderUseCase: cancel,
+    );
+
+    var notified = false;
+    final sub = localStore.onOrderCreated.listen((_) => notified = true);
+
+    await cubit.loadOrderDetails('9');
+    final err = await cubit.cancelOrder('9');
+
+    expect(err, isNull);
+    expect(notified, isTrue);
+    verify(() => cancel.call(9)).called(1);
+    verify(() => list.call(page: 1, limit: 20)).called(2);
+
+    await sub.cancel();
+    await cubit.close();
+    await connectivity.close();
+  });
 }

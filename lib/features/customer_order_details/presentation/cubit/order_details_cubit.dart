@@ -2,10 +2,12 @@ import 'package:collection/collection.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 import '../../../../core/cache/cache_store.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/network/connectivity_cubit.dart';
 import '../../../../core/network/result.dart';
 import '../../../customer_history/data/orders_history_store.dart';
 import '../../../customer_history/data/repositories/order_repository_impl.dart';
+import '../../../customer_history/domain/usecases/cancel_order_usecase.dart';
 import '../../../customer_history/domain/usecases/list_orders_usecase.dart';
 import 'order_details_state.dart';
 
@@ -15,14 +17,17 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
   final ListOrdersUseCase _listOrdersUseCase;
   final CacheStore _cache;
   final ConnectivityCubit _connectivity;
+  final CancelOrderUseCase? _cancelOrderUseCase;
   int _generation = 0;
 
   OrderDetailsCubit(
     this._store,
     this._listOrdersUseCase,
     this._cache,
-    this._connectivity,
-  ) : super(OrderDetailsInitial());
+    this._connectivity, {
+    CancelOrderUseCase? cancelOrderUseCase,
+  }) : _cancelOrderUseCase = cancelOrderUseCase,
+       super(OrderDetailsInitial());
 
   Future<void> loadOrderDetails(String id) async {
     final generation = ++_generation;
@@ -92,6 +97,38 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
         } else {
           emit(OrderDetailsError(message));
         }
+    }
+  }
+
+  /// Cancels a pending order live; returns `null` on success or an Arabic error.
+  Future<String?> cancelOrder(String id) async {
+    final current = state;
+    if (current is! OrderDetailsSuccess || current.isCancelling) return null;
+    if (_connectivity.isOffline) return 'لا يوجد اتصال بالإنترنت';
+
+    final parsedOrderId = int.tryParse(id);
+    if (parsedOrderId == null) return 'رقم الطلب غير صالح';
+
+    final useCase =
+        _cancelOrderUseCase ??
+        (getIt.isRegistered<CancelOrderUseCase>()
+            ? getIt<CancelOrderUseCase>()
+            : null);
+    if (useCase == null) return 'تعذر إلغاء الطلب حالياً';
+
+    emit(current.copyWith(isCancelling: true));
+    final result = await useCase.call(parsedOrderId);
+    if (isClosed) return null;
+
+    switch (result) {
+      case Success():
+        // Notify HistoryCubit and HomeCubit so lists reflect the cancellation.
+        _store.notifyOrdersChanged();
+        await loadOrderDetails(id);
+        return null;
+      case Failure(message: final message):
+        await loadOrderDetails(id);
+        return message;
     }
   }
 }

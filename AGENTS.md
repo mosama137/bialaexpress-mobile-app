@@ -208,6 +208,17 @@ build, app publication or device E2E ran.
 
 ## Recent Mobile Source Updates (December 4–7, 2026): Source Only
 
+- **Customer Orders History, Home Recent Orders & Order Details Redesign (Dec 7, 2026):**
+  Unifies customer order cards (`customer_order_card.dart`) in `history_screen` and
+  `home_screen` («آخر الطلبات») to match the Store's compact tappable card layout (order type
+  icon, order ID, status badge, chevron, captain summary, compact type/date/price footer,
+  no inline call/cancel buttons). Redesigns `order_details_screen` to match
+  `store_order_details_screen` (clean surface canvas, white `AppBar`, summary card with
+  active 3-step progress strip, dedicated captain card with phone and «اتصال» button,
+  framed 50dp/56dp item thumbnails with quantity pills, unified white section cards, and a
+  sticky bottom «إلغاء الطلب» footer wired through `OrderDetailsCubit.cancelOrder` with
+  `OrdersHistoryStore.notifyOrdersChanged`). Keeps `history_screen_tour` and
+  `order_details_screen_tour` keys/copy in sync.
 - **Store UI Redesign — Orders, Products, Dedicated Offers Tab & Product Cards (Dec 7, 2026):**
   Upgrades the `STORE` shell (`app_router`, `store_layout_screen`) to share `StoreOrdersCubit`
   and `StoreProductsCubit` at the shell level with 4 bottom tabs (`الطلبات` • `المنتجات` •

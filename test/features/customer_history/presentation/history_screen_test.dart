@@ -120,9 +120,11 @@ void main() {
         await tester.pump();
         expect(tester.takeException(), isNull);
         if (state is HistorySuccess && state.orders.isNotEmpty) {
+          expect(find.byTooltip('اتصال بالكابتن'), findsNothing);
+          expect(find.text('إلغاء الطلب'), findsNothing);
           expect(
-            tester.getSize(find.byTooltip('اتصال بالكابتن')).shortestSide,
-            greaterThanOrEqualTo(48),
+            find.textContaining('اسم كابتن طويل'),
+            findsOneWidget,
           );
         }
         controller.jumpTo(0);

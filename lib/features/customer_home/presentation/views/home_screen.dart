@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/order_pressure_controller.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
@@ -17,6 +16,7 @@ import '../../../customer_pricing/presentation/cubit/pricing_cubit.dart';
 import '../../../customer_pricing/presentation/cubit/pricing_state.dart';
 import '../../../../core/widgets/shimmer.dart';
 import '../../../customer_history/domain/entities/history_order.dart';
+import '../../../customer_history/presentation/widgets/customer_order_card.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
@@ -289,122 +289,9 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildActivityCard(BuildContext context, HistoryOrder activity) {
-    final isShipping = activity.type == OrderType.shipping;
-    final hasShipments =
-        activity.details is ShippingOrderDetails &&
-        (activity.details as ShippingOrderDetails).shipments.isNotEmpty;
-    final statusColor = orderStatusColor(activity);
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primaryMuted.withAlpha(50)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.black.withAlpha(5),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Status accent bar — quick visual scan without reading the chip.
-            Container(width: 5, color: statusColor),
-            Expanded(
-              child: InkWell(
-                onTap: () =>
-                    context.push('/customer/order_details/${activity.orderId}'),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: statusColor.withAlpha(25),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          isShipping
-                              ? Icons.local_shipping_outlined
-                              : Icons.storefront_outlined,
-                          color: statusColor,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${isShipping ? 'طلب شحن' : 'طلب تسوق'} ${activity.displayLabel}',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColor.withAlpha(30),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    activity.status,
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 11,
-                                      color: statusLabelColor(statusColor),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  activity.date,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '${activity.totalPrice.toStringAsFixed(hasShipments ? 2 : 0)} ج.م',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryDark,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return CustomerOrderCard(
+      order: activity,
+      onTap: () => context.push('/customer/order_details/${activity.orderId}'),
     );
   }
 }

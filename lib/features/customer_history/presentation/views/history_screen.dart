@@ -1,39 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/order_status_colors.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
-import '../../../../core/widgets/app_dialog.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/app_snackbar.dart';
 import '../../../../core/widgets/cached_data_banner.dart';
 import '../../../../core/widgets/network_state_view.dart';
 import '../../../../core/widgets/shimmer.dart';
-import '../../domain/entities/history_order.dart';
 import '../../domain/entities/order_status_mapper.dart';
 import '../cubit/history_cubit.dart';
 import '../cubit/history_state.dart';
-
-/// Captain name/phone live on the type-specific details object — this reads
-/// through either without the call site needing to know which one it has.
-(String, String?)? _captainOf(HistoryOrder order) => switch (order.details) {
-  ShippingOrderDetails(:final captainName?, :final captainPhone) => (
-    captainName,
-    captainPhone,
-  ),
-  ShoppingOrderDetails(:final captainName?, :final captainPhone) => (
-    captainName,
-    captainPhone,
-  ),
-  _ => null,
-};
-
-Future<void> _call(String phoneNumber) =>
-    launchUrl(Uri(scheme: 'tel', path: phoneNumber));
+import '../widgets/customer_order_card.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -81,399 +62,218 @@ class _HistoryScreenState extends State<HistoryScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: BlocConsumer<HistoryCubit, HistoryState>(
-        listenWhen: (previous, current) =>
-            current is HistorySuccess && current.snackbarMessage != null,
-        listener: (context, state) {
-          final message = (state as HistorySuccess).snackbarMessage;
-          if (message != null) AppSnackbar.error(context, message);
-        },
-        builder: (context, state) {
-          setTourAvailable(minimumDelayElapsed && state is HistorySuccess);
-          final Widget sliver;
-          if (state is HistoryLoading || !minimumDelayElapsed) {
-            sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
-          } else if (state is HistorySuccess) {
-            if (!_tourStarted) {
-              _tourStarted = true;
-              startTourOnce(
-                tourId: 'history_screen_tour',
-                prepare: () async {
-                  if (!mounted || !_scrollController.hasClients) return;
-                  // Replay may start with the first lazy card unmounted.
-                  if (_scrollController.offset != 0) {
-                    await _scrollController.animateTo(
-                      0,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                    );
-                  }
-                  if (!mounted) return;
-                  await WidgetsBinding.instance.endOfFrame;
-                },
-                steps: () => [
-                  AppTourStep(
-                    targetKey: _allChipKey,
-                    title: 'فلترة الطلبات',
-                    description:
-                        'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
-                  ),
-                  AppTourStep(
-                    targetKey: _firstOrderCardKey,
-                    title: 'تفاصيل الطلب',
-                    description: 'اضغط على أي طلب عشان تشوف تفاصيله.',
-                  ),
-                ],
-              );
-            }
-            final orders = state.orders;
-            if (orders.isEmpty) {
-              sliver = SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      _selectedStatus == null
-                          ? 'لا توجد طلبات سابقة في السجل'
-                          : 'لا توجد طلبات بحالة ${mapOrderStatus(_selectedStatus!).label}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 16,
-                        color: AppColors.textSecondary,
+    return ColoredBox(
+      color: AppColors.surface,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: BlocConsumer<HistoryCubit, HistoryState>(
+          listenWhen: (previous, current) =>
+              current is HistorySuccess && current.snackbarMessage != null,
+          listener: (context, state) {
+            final message = (state as HistorySuccess).snackbarMessage;
+            if (message != null) AppSnackbar.error(context, message);
+          },
+          builder: (context, state) {
+            setTourAvailable(minimumDelayElapsed && state is HistorySuccess);
+            final Widget sliver;
+            if (state is HistoryLoading || !minimumDelayElapsed) {
+              sliver = const SliverToBoxAdapter(child: _HistorySkeleton());
+            } else if (state is HistorySuccess) {
+              if (!_tourStarted) {
+                _tourStarted = true;
+                startTourOnce(
+                  tourId: 'history_screen_tour',
+                  prepare: () async {
+                    if (!mounted || !_scrollController.hasClients) return;
+                    // Replay may start with the first lazy card unmounted.
+                    if (_scrollController.offset != 0) {
+                      await _scrollController.animateTo(
+                        0,
+                        duration: const Duration(milliseconds: 250),
+                        curve: Curves.easeOut,
+                      );
+                    }
+                    if (!mounted) return;
+                    await WidgetsBinding.instance.endOfFrame;
+                  },
+                  steps: () => [
+                    AppTourStep(
+                      targetKey: _allChipKey,
+                      title: 'فلترة الطلبات',
+                      description:
+                          'اضغط على أي فلتر عشان تشوف الطلبات حسب حالتها.',
+                    ),
+                    AppTourStep(
+                      targetKey: _firstOrderCardKey,
+                      title: 'تفاصيل الطلب',
+                      description:
+                          'اضغط على أي طلب عشان تشوف تفاصيله وتتواصل مع الكابتن أو تلغيه.',
+                    ),
+                  ],
+                );
+              }
+              final orders = state.orders;
+              if (orders.isEmpty) {
+                sliver = SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 78,
+                            height: 78,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primaryFaintTint,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.receipt_long_outlined,
+                              size: 36,
+                              color: AppColors.primaryDark.withValues(
+                                alpha: 0.75,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            _selectedStatus == null
+                                ? 'لا توجد طلبات سابقة في السجل'
+                                : 'لا توجد طلبات بحالة ${mapOrderStatus(_selectedStatus!).label}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
+                );
+              } else {
+                sliver = SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  sliver: SliverList.separated(
+                    itemCount: orders.length + (state.isLoadingMore ? 1 : 0),
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      if (index == orders.length) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: AppLoadingIndicator(
+                              size: 24,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
+                        );
+                      }
+                      final order = orders[index];
+                      return CustomerOrderCard(
+                        key: index == 0 ? _firstOrderCardKey : null,
+                        order: order,
+                        onTap: () => context.push(
+                          '/customer/order_details/${order.orderId}',
+                        ),
+                      );
+                    },
+                  ),
+                );
+              }
+            } else if (state is HistoryError) {
+              sliver = SliverFillRemaining(
+                hasScrollBody: false,
+                child: NetworkStateView(
+                  kind: NetworkViewKind.error,
+                  message: state.message,
+                  onRetry: () => context.read<HistoryCubit>().loadHistory(),
                 ),
               );
             } else {
-              sliver = SliverPadding(
-                padding: const EdgeInsets.all(16.0),
-                sliver: SliverList.builder(
-                  itemCount: orders.length + (state.isLoadingMore ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == orders.length) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 20),
-                        child: Center(
-                          child: AppLoadingIndicator(
-                            size: 24,
-                            strokeWidth: 2.5,
+              sliver = const SliverToBoxAdapter(child: SizedBox.shrink());
+            }
+
+            return AppRefreshIndicator(
+              controller: _scrollController,
+              onRefresh: () =>
+                  context.read<HistoryCubit>().loadHistory(refresh: true),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      border: const Border(
+                        bottom: BorderSide(color: AppColors.border),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.black.withValues(alpha: 0.025),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(16, 14, 16, 10),
+                          child: Text(
+                            'سجل الطلبات',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
-                      );
-                    }
-                    final order = orders[index];
-                    final statusColor = orderStatusColor(order);
-                    final captain = _captainOf(order);
-                    final captainName = captain?.$1.trim();
-                    final captainPhone = captain?.$2?.trim();
-                    return Card(
-                      key: index == 0 ? _firstOrderCardKey : null,
-                      margin: const EdgeInsets.only(bottom: 14.0),
-                      color: AppColors.white,
-                      surfaceTintColor: AppColors.white,
-                      elevation: 2,
-                      shadowColor: AppColors.black.withAlpha(20),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: AppColors.border.withAlpha(80),
-                          width: 1,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        _buildFilterChips(),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: state is HistorySuccess && state.cachedAt != null
+                      ? Column(
                           children: [
-                            // Status accent bar — quick visual scan without reading the chip.
-                            Container(width: 5, color: statusColor),
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => context.push(
-                                  '/customer/order_details/${order.orderId}',
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 3,
-                                            child: Text(
-                                              order.displayLabel,
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Flexible(
-                                            flex: 2,
-                                            child: Align(
-                                              alignment: AlignmentDirectional
-                                                  .centerEnd,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 4,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: statusColor.withAlpha(
-                                                    30,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  border: Border.all(
-                                                    color: statusColor
-                                                        .withAlpha(80),
-                                                    width: 1,
-                                                  ),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Container(
-                                                      width: 8,
-                                                      height: 8,
-                                                      decoration: BoxDecoration(
-                                                        color: statusColor,
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Flexible(
-                                                      child: Text(
-                                                        order.status,
-                                                        style: TextStyle(
-                                                          fontFamily: 'Cairo',
-                                                          fontSize: 12,
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color:
-                                                              statusLabelColor(
-                                                                statusColor,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              order.date,
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 13,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Flexible(
-                                            child: Align(
-                                              alignment: AlignmentDirectional
-                                                  .centerEnd,
-                                              child: Text(
-                                                '${order.totalPrice.toStringAsFixed(order.details is ShippingOrderDetails && (order.details as ShippingOrderDetails).shipments.isNotEmpty ? 2 : 0)} ج.م',
-                                                textAlign: TextAlign.end,
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: AppColors.primaryDark,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              'الكابتن: ${captainName != null && captainName.isNotEmpty ? captainName : 'لم يتم التعيين'}',
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          if (order.isActive &&
-                                              captainPhone != null &&
-                                              captainPhone.isNotEmpty)
-                                            IconButton(
-                                              tooltip: 'اتصال بالكابتن',
-                                              onPressed: () =>
-                                                  _call(captainPhone),
-                                              icon: Container(
-                                                width: 32,
-                                                height: 32,
-                                                decoration: const BoxDecoration(
-                                                  color: AppColors
-                                                      .primaryLightTint,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                                child: const Icon(
-                                                  Icons.call_rounded,
-                                                  color: AppColors.primaryDark,
-                                                  size: 16,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      if (order.canCancel) ...[
-                                        const SizedBox(height: 12),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: OutlinedButton(
-                                            onPressed: () async {
-                                              final confirmed =
-                                                  await AppDialog.confirm(
-                                                    context,
-                                                    title: 'إلغاء الطلب',
-                                                    message:
-                                                        'هل أنت متأكد من إلغاء هذا الطلب؟',
-                                                    secondaryLabel: 'تراجع',
-                                                    primaryLabel: 'نعم، إلغاء',
-                                                    isDestructive: true,
-                                                  );
-                                              if (confirmed == true &&
-                                                  context.mounted) {
-                                                context
-                                                    .read<HistoryCubit>()
-                                                    .cancelOrder(order.orderId);
-                                              }
-                                            },
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: AppColors.error,
-                                              side: const BorderSide(
-                                                color: AppColors.error,
-                                              ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(10),
-                                              ),
-                                            ),
-                                            child: const Text(
-                                              'إلغاء الطلب',
-                                              style: TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                            CachedDataBanner(
+                              cachedAt: state.cachedAt!,
+                              onRetry: () =>
+                                  context.read<HistoryCubit>().loadHistory(),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                              child: Text(
+                                'تظهر الطلبات المحفوظة فقط. اتصل بالإنترنت لعرض كل النتائج.',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                    );
-                  },
+                        )
+                      : const SizedBox.shrink(),
                 ),
-              );
-            }
-          } else if (state is HistoryError) {
-            sliver = SliverFillRemaining(
-              hasScrollBody: false,
-              child: NetworkStateView(
-                kind: NetworkViewKind.error,
-                message: state.message,
-                onRetry: () => context.read<HistoryCubit>().loadHistory(),
-              ),
+                sliver,
+              ],
             );
-          } else {
-            sliver = const SliverToBoxAdapter(child: SizedBox.shrink());
-          }
-          return AppRefreshIndicator(
-            controller: _scrollController,
-            onRefresh: () =>
-                context.read<HistoryCubit>().loadHistory(refresh: true),
-            slivers: [
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Text(
-                        'سجل الطلبات',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    _buildFilterChips(),
-                  ],
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: state is HistorySuccess && state.cachedAt != null
-                    ? Column(
-                        children: [
-                          CachedDataBanner(
-                            cachedAt: state.cachedAt!,
-                            onRetry: () =>
-                                context.read<HistoryCubit>().loadHistory(),
-                          ),
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-                            child: Text(
-                              'تظهر الطلبات المحفوظة فقط. اتصل بالإنترنت لعرض كل النتائج.',
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              sliver,
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }
 
   Widget _buildFilterChips() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
+      padding: const EdgeInsets.only(bottom: 12.0),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -496,19 +296,15 @@ class _HistoryScreenState extends State<HistoryScreen>
     required String? status,
   }) {
     final isSelected = _selectedStatus == status;
-    // Unselected: soft grey text on a light grey fill, no harsh black.
-    // Selected: green with the same transparency the order cards' status
-    // chip uses (color.withAlpha(30) fill, withAlpha(80) border).
-    const color = AppColors.primary;
     return ChoiceChip(
       key: key,
       label: Text(
         label,
         style: TextStyle(
           fontFamily: 'Cairo',
-          fontSize: 13,
+          fontSize: 12.5,
           fontWeight: FontWeight.bold,
-          color: isSelected ? AppColors.primaryDark : AppColors.textSecondary,
+          color: isSelected ? AppColors.white : AppColors.textSecondary,
         ),
       ),
       selected: isSelected,
@@ -518,18 +314,18 @@ class _HistoryScreenState extends State<HistoryScreen>
         setState(() {});
         if (_scrollController.hasClients) _scrollController.jumpTo(0);
       },
-      selectedColor: color.withAlpha(30),
-      backgroundColor: AppColors.background,
+      selectedColor: AppColors.primaryDark,
+      backgroundColor: AppColors.shopSurface,
       side: BorderSide(
-        color: isSelected ? color.withAlpha(80) : AppColors.border,
+        color: isSelected ? AppColors.primaryDark : AppColors.primaryLightTint,
       ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       showCheckmark: false,
     );
   }
 }
 
-/// Mirrors the loaded order-list shape: a few order-card placeholders,
-/// each matching a card's status pill + order-number + price/date row.
+/// Mirrors the compact customer order-card shape while loading.
 class _HistorySkeleton extends StatelessWidget {
   const _HistorySkeleton();
 
@@ -537,13 +333,13 @@ class _HistorySkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppShimmer(
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         child: Column(
           children: [
             for (var index = 0; index < 4; index++) ...[
               if (index > 0) const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppColors.white,
                   borderRadius: BorderRadius.circular(16),
@@ -553,22 +349,24 @@ class _HistorySkeleton extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: const [
-                        ShimmerBox(width: 80, height: 16, borderRadius: 4),
-                        ShimmerBox(width: 90, height: 22, borderRadius: 20),
+                        ShimmerBox(width: 36, height: 36, borderRadius: 10),
+                        SizedBox(width: 10),
+                        ShimmerBox(width: 90, height: 16, borderRadius: 4),
+                        Spacer(),
+                        ShimmerBox(width: 76, height: 22, borderRadius: 20),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
+                    const ShimmerBox(width: 140, height: 14, borderRadius: 4),
+                    const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: const [
-                        ShimmerBox(width: 100, height: 16, borderRadius: 4),
+                        ShimmerBox(width: 110, height: 16, borderRadius: 6),
                         ShimmerBox(width: 60, height: 16, borderRadius: 4),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    const ShimmerBox(width: 140, height: 16, borderRadius: 4),
                   ],
                 ),
               ),
