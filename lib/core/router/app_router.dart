@@ -44,6 +44,7 @@ import '../../features/store/presentation/cubit/store_products_cubit.dart';
 import '../../features/store/presentation/views/store_account_screen.dart';
 import '../../features/store/presentation/views/store_layout_screen.dart';
 import '../../features/store/presentation/views/store_offers_screen.dart';
+import '../../features/store/presentation/views/store_order_details_screen.dart';
 import '../../features/store/presentation/views/store_orders_screen.dart';
 import '../../features/store/presentation/views/store_products_screen.dart';
 
@@ -321,6 +322,29 @@ final GoRouter appRouter = GoRouter(
         return BlocProvider.value(
           value: getIt<DriverSessionCubit>(),
           child: OrderCompletionScreen(orderId: id),
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/store/orders/:shopOrderId',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) {
+        final shopOrderId =
+            int.tryParse(state.pathParameters['shopOrderId'] ?? '') ?? 0;
+        final extra = state.extra;
+        if (extra is StoreOrderDetailsArgs) {
+          return BlocProvider.value(
+            value: extra.cubit,
+            child: StoreOrderDetailsScreen(
+              shopOrderId: shopOrderId,
+              initialOrder: extra.order,
+            ),
+          );
+        }
+        return BlocProvider(
+          create: (context) => getIt<StoreOrdersCubit>()..loadAll(),
+          child: StoreOrderDetailsScreen(shopOrderId: shopOrderId),
         );
       },
     ),

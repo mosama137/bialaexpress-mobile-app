@@ -244,7 +244,8 @@ void main() {
   });
 
   group('StoreOrdersScreen UI', () {
-    testWidgets('displays active order with progress strip, quantity badge, and prepare CTA',
+    testWidgets(
+        'displays compact tappable order card and opens details screen with items, captain call, and prepare CTA',
         (tester) async {
       final cubit = _FakeStoreOrdersCubit();
       whenListen(
@@ -271,11 +272,25 @@ void main() {
       );
       await tester.pump();
 
+      // Compact card in list: shows order ID, captain name, item count, and no buttons
       expect(find.text('طلب #9001'), findsOneWidget);
+      expect(find.text('الكابتن: أحمد كابتن'), findsOneWidget);
+      expect(find.text('1 صنف'), findsOneWidget);
+      expect(find.text('1 بانتظار التجهيز'), findsOneWidget);
+      expect(find.text('عرض تفاصيل الطلب'), findsNothing);
+      expect(find.text('تم تجهيز الطلب'), findsNothing);
+
+      // Tapping the order card opens the StoreOrderDetailsScreen directly
+      await tester.tap(find.text('طلب #9001'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('الأصناف المطلوبة'), findsOneWidget);
+      expect(find.text('شاورما عربي كبير'), findsOneWidget);
       expect(find.text('×2 قطعة'), findsOneWidget);
       expect(find.text('الكابتن: أحمد كابتن'), findsOneWidget);
-      expect(find.text('تم التجهيز — إشعار الكابتن'), findsOneWidget);
-      expect(find.text('1 بانتظار التجهيز'), findsOneWidget);
+      expect(find.text('01012345678'), findsOneWidget);
+      expect(find.text('اتصال'), findsOneWidget);
+      expect(find.text('تم تجهيز الطلب'), findsOneWidget);
     });
   });
 }

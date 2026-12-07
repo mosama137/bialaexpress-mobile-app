@@ -212,9 +212,14 @@ build, app publication or device E2E ran.
   Upgrades the `STORE` shell (`app_router`, `store_layout_screen`) to share `StoreOrdersCubit`
   and `StoreProductsCubit` at the shell level with 4 bottom tabs (`الطلبات` • `المنتجات` •
   `العروض` • `حسابي`), live pending-order & active-offer badges, and `PopScope` back handling.
-  Redesigns `store_orders_screen` (segmented tab bar with counts, quick status filters,
-  3-step active-order progress bar, relative timestamps, highlighted quantity pills, captain
-  card, shimmer skeletons); upgrades `store_products_screen` with a default 2-column Grid /
+  Redesigns `store_orders_screen` as compact tappable order cards (order ID, status, captain
+  name, item count, relative time, segmented tabs, quick status filters, shimmer skeletons)
+  that navigate directly to the dedicated `store_order_details_screen` (`/store/orders/:shopOrderId`)
+  showing the 3-step active-order progress bar, requested items, captain card with phone/call
+  button, and sticky bottom «تم تجهيز الطلب» CTA. Also removes the redundant «عرض تفاصيل الطلب»
+  button from the captain active order card in `driver_dashboard_screen` (keeping direct
+  whole-card tap navigation with a trailing chevron). Upgrades `store_products_screen` with a
+  default 2-column Grid /
   compact List toggle (`store_product_card.dart`), status & subcategory filter chips, modern
   add/edit form bottom sheet (`store_product_form_sheet.dart`) and offer bottom sheet with
   quick discount & expiry presets (`store_offer_sheet.dart`); adds dedicated `store_offers_screen`

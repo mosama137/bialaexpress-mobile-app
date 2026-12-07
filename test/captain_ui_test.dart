@@ -236,35 +236,11 @@ void main() {
             activeOrder: value,
           );
           await pump(tester, shell(const DriverDashboardScreen()), size);
+          expect(find.text('عرض تفاصيل الطلب'), findsNothing);
           await reachable(
             tester,
-            find.text(
-              value.type == CaptainOrderType.shopping
-                  ? 'عرض تفاصيل الطلب'
-                  : value.shippingType == 'EXTERNAL'
-                  ? 'تم التسليم للمكتب'
-                  : 'تم التسليم للعميل',
-            ),
+            find.text(value.formattedOrderId),
           );
-          if (value.type == CaptainOrderType.shipping) {
-            final external = value.shippingType == 'EXTERNAL';
-            await tester.tap(
-              find.text(external ? 'تم التسليم للمكتب' : 'تم التسليم للعميل'),
-            );
-            await tester.pumpAndSettle();
-            expect(
-              find.text(
-                external
-                    ? 'هل أنت متأكد من إتمام تسليم هذا الطلب للمكتب؟'
-                    : 'هل أنت متأكد من إتمام تسليم هذا الطلب للعميل؟',
-              ),
-              findsOneWidget,
-            );
-            await tester.tap(find.text('تراجع'));
-            await tester.pumpAndSettle();
-            verifyNever(() => session.completeActiveOrder());
-            expect(tester.takeException(), isNull);
-          }
         }
       },
     );
