@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,5 +181,54 @@ void main() {
     expect(options.extra, {ApiClient.sessionGenerationKey: generation});
     expect(service.cachedToken, 'device-token');
     verifyNoMoreInteractions(dio);
+  });
+
+  group('NotificationStore imageUrl extraction & persistence', () {
+    test('extracts imageUrl from android notification or data fallback', () {
+      final fromAndroid = RemoteMessage.fromMap({
+        'notification': {
+          'title': 'عرض',
+          'body': 'تفاصيل',
+          'android': {'imageUrl': 'https://130.110.247.98/img/temp-notifications/a.jpg'},
+        },
+      });
+      expect(
+        NotificationStore.extractImageUrl(fromAndroid),
+        'https://130.110.247.98/img/temp-notifications/a.jpg',
+      );
+
+      final fromData = RemoteMessage.fromMap({
+        'notification': {'title': 'عرض', 'body': 'تفاصيل'},
+        'data': {'imageUrl': 'https://130.110.247.98/img/temp-notifications/b.jpg'},
+      });
+      expect(
+        NotificationStore.extractImageUrl(fromData),
+        'https://130.110.247.98/img/temp-notifications/b.jpg',
+      );
+
+      final invalidScheme = RemoteMessage.fromMap({
+        'notification': {'title': 'عرض', 'body': 'تفاصيل'},
+        'data': {'imageUrl': 'file:///etc/passwd'},
+      });
+      expect(NotificationStore.extractImageUrl(invalidScheme), isNull);
+    });
+
+    test('round-trips imageUrl through NotificationStore JSON storage', () async {
+      final store = NotificationStore(prefs);
+      await store.add(
+        AppNotification(
+          title: 'عرض بالصورة',
+          body: 'خصم اليوم',
+          receivedAt: DateTime(2026, 12, 8, 14, 0),
+          imageUrl: 'https://130.110.247.98/img/temp-notifications/c.jpg',
+        ),
+      );
+      final items = store.readAll();
+      expect(items, hasLength(1));
+      expect(
+        items.first.imageUrl,
+        'https://130.110.247.98/img/temp-notifications/c.jpg',
+      );
+    });
   });
 }

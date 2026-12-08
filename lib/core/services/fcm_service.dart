@@ -65,6 +65,18 @@ class FcmService {
   /// listeners — every push would then raise two local notifications.
   bool _initialized = false;
   bool _promptingRoleSwitch = false;
+  bool _topicSubscribed = false;
+  Future<void>? _topicSubscribeInFlight;
+
+  /// Dedicated unauthenticated client for fetching remote notification images
+  /// on Android foreground display without sending API auth headers.
+  final Dio _imageDownloadDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 6),
+      responseType: ResponseType.bytes,
+    ),
+  );
 
   /// Notifies the Store Orders screen to refresh immediately on foreground push.
   final ValueNotifier<int> storeOrdersChanged = ValueNotifier<int>(0);
@@ -113,7 +125,9 @@ class FcmService {
       },
     );
 
-    FirebaseMessaging.onMessage.listen(_showLocalNotification);
+    FirebaseMessaging.onMessage.listen(
+      (message) => unawaited(_showLocalNotification(message)),
+    );
     FirebaseMessaging.onMessageOpenedApp.listen(
       (message) => unawaited(_handleNotificationOpen(message.data)),
     );
@@ -127,14 +141,57 @@ class FcmService {
         }
       }),
     );
-    FirebaseMessaging.instance.onTokenRefresh.listen(
-      (_) => syncTokenWithBackend(),
-    );
+    FirebaseMessaging.instance.onTokenRefresh.listen((_) {
+      unawaited(syncTokenWithBackend());
+      unawaited(_ensureTopicSubscribed());
+    });
 
+    unawaited(_ensureTopicSubscribed());
+  }
+
+  /// Subscribes this device to [_broadcastTopic] once APNs (on iOS) and FCM
+  /// are ready. Retried automatically on token refresh and backend sync if a
+  /// previous startup attempt failed (e.g. offline launch or iOS APNs delay).
+  Future<void> _ensureTopicSubscribed() {
+    if (_topicSubscribed) return Future.value();
+    final existing = _topicSubscribeInFlight;
+    if (existing != null) return existing;
+
+    final future = _subscribeToBroadcastTopic();
+    _topicSubscribeInFlight = future;
+    future.whenComplete(() {
+      if (identical(_topicSubscribeInFlight, future)) {
+        _topicSubscribeInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _subscribeToBroadcastTopic() async {
     try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        // iOS rejects subscribeToTopic with `apns-token-not-set` if called
+        // before APNs delivers the device token after permission grant.
+        String? apnsToken;
+        for (var attempt = 0; attempt < 6; attempt++) {
+          apnsToken = await FirebaseMessaging.instance
+              .getAPNSToken()
+              .timeout(const Duration(seconds: 5));
+          if (apnsToken != null && apnsToken.isNotEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+        }
+        if (apnsToken == null || apnsToken.isEmpty) {
+          if (kDebugMode) {
+            debugPrint('[fcm] APNs token unavailable; will retry topic subscribe later');
+          }
+          return;
+        }
+      }
+
       await FirebaseMessaging.instance
           .subscribeToTopic(_broadcastTopic)
           .timeout(const Duration(seconds: 10));
+      _topicSubscribed = true;
     } catch (e) {
       if (kDebugMode) debugPrint('[fcm] topic subscribe failed: $e');
     }
@@ -174,9 +231,26 @@ class FcmService {
     } catch (e) {
       if (kDebugMode) debugPrint('[fcm] token sync failed: $e');
     }
+    if (_initialized && !_topicSubscribed) {
+      unawaited(_ensureTopicSubscribed());
+    }
   }
 
-  void _showLocalNotification(RemoteMessage message) {
+  Future<Uint8List?> _downloadNotificationImage(String imageUrl) async {
+    try {
+      final response = await _imageDownloadDio.get<List<int>>(imageUrl);
+      final data = response.data;
+      if (data == null || data.isEmpty || data.length > 2 * 1024 * 1024) {
+        return null;
+      }
+      return Uint8List.fromList(data);
+    } catch (e) {
+      if (kDebugMode) debugPrint('[fcm] image download failed: $e');
+      return null;
+    }
+  }
+
+  Future<void> _showLocalNotification(RemoteMessage message) async {
     // Any push while the app is foregrounded is order-related (accepted,
     // status change, cancelled...) — nudge the history/home/store/driver
     // screens to re-fetch regardless of whether this message carries a
@@ -195,9 +269,32 @@ class FcmService {
     final notification = message.notification;
     if (notification == null) return;
     _notificationStore.add(NotificationStore.fromRemoteMessage(message));
+
+    // iOS AppDelegate.willPresent already displays the native system banner
+    // (including rich attachments from ImageNotification). Only Android needs
+    // flutter_local_notifications for foreground presentation.
+    if (defaultTargetPlatform == TargetPlatform.iOS) return;
+
+    StyleInformation? androidStyle;
+    final imageUrl = NotificationStore.extractImageUrl(message);
+    if (imageUrl != null) {
+      final bytes = await _downloadNotificationImage(imageUrl);
+      if (bytes != null) {
+        final bitmap = ByteArrayAndroidBitmap(bytes);
+        androidStyle = BigPictureStyleInformation(
+          bitmap,
+          largeIcon: bitmap,
+          contentTitle: notification.title,
+          summaryText: notification.body,
+          hideExpandedLargeIcon: true,
+          showBigPictureWhenCollapsed: true,
+        );
+      }
+    }
+
     final payloadJson =
         message.data.isNotEmpty ? jsonEncode(message.data) : null;
-    _localNotifications.show(
+    await _localNotifications.show(
       id: notification.hashCode,
       title: notification.title,
       body: notification.body,
@@ -208,7 +305,9 @@ class FcmService {
           _androidChannel.name,
           channelDescription: _androidChannel.description,
           importance: Importance.high,
+          priority: Priority.high,
           icon: '@drawable/ic_stat_notify',
+          styleInformation: androidStyle,
         ),
         iOS: const DarwinNotificationDetails(),
       ),

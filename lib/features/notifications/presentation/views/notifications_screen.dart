@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/services/notification_store.dart';
@@ -208,6 +209,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       fontFamily: 'Cairo',
                                       fontSize: 13,
                                       color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                                if (n.imageUrl != null) ...[
+                                  const SizedBox(height: 10),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: CachedNetworkImage(
+                                      imageUrl: n.imageUrl!,
+                                      width: double.infinity,
+                                      fit: BoxFit.cover,
+                                      errorWidget: (_, _, _) =>
+                                          const SizedBox.shrink(),
                                     ),
                                   ),
                                 ],

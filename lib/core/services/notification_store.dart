@@ -10,12 +10,14 @@ class AppNotification {
   final String title;
   final String body;
   final DateTime receivedAt;
+  final String? imageUrl;
   bool read;
 
   AppNotification({
     required this.title,
     required this.body,
     required this.receivedAt,
+    this.imageUrl,
     this.read = false,
   });
 
@@ -23,18 +25,22 @@ class AppNotification {
     'title': title,
     'body': body,
     'receivedAt': receivedAt.toIso8601String(),
+    if (imageUrl != null && imageUrl!.isNotEmpty) 'imageUrl': imageUrl,
     'read': read,
   };
 
-  factory AppNotification.fromJson(Map<String, dynamic> json) =>
-      AppNotification(
-        title: json['title'] as String? ?? '',
-        body: json['body'] as String? ?? '',
-        receivedAt:
-            DateTime.tryParse(json['receivedAt'] as String? ?? '') ??
-            DateTime.now(),
-        read: json['read'] as bool? ?? false,
-      );
+  factory AppNotification.fromJson(Map<String, dynamic> json) {
+    final rawImage = (json['imageUrl'] as String?)?.trim();
+    return AppNotification(
+      title: json['title'] as String? ?? '',
+      body: json['body'] as String? ?? '',
+      receivedAt:
+          DateTime.tryParse(json['receivedAt'] as String? ?? '') ??
+          DateTime.now(),
+      imageUrl: (rawImage != null && rawImage.isNotEmpty) ? rawImage : null,
+      read: json['read'] as bool? ?? false,
+    );
+  }
 }
 
 /// Persists received push notifications so client/captain can revisit them
@@ -172,11 +178,28 @@ class NotificationStore {
     );
   }
 
+  static String? extractImageUrl(RemoteMessage message) {
+    final candidates = <String?>[
+      message.notification?.android?.imageUrl,
+      message.notification?.apple?.imageUrl,
+      message.data['imageUrl']?.toString(),
+    ];
+    for (final raw in candidates) {
+      final trimmed = raw?.trim();
+      if (trimmed != null &&
+          (trimmed.startsWith('https://') || trimmed.startsWith('http://'))) {
+        return trimmed;
+      }
+    }
+    return null;
+  }
+
   static AppNotification fromRemoteMessage(RemoteMessage message) =>
       AppNotification(
         title: message.notification?.title ?? 'إشعار جديد',
         body: message.notification?.body ?? '',
         receivedAt: DateTime.now(),
+        imageUrl: extractImageUrl(message),
       );
 }
 
