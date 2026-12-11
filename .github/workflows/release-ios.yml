@@ -10,10 +10,6 @@ on:
         description: "Version name shown to users, e.g. 1.0.2"
         type: string
         required: true
-      app_token:
-        description: "APP_TOKEN value to write into .env, e.g. v1.0.1.25"
-        type: string
-        required: true
       publish_to_testflight:
         description: "Also publish this .ipa to TestFlight?"
         type: boolean
@@ -67,46 +63,35 @@ jobs:
           echo "code=$(( ${{ github.run_number }} + 25 ))" >> "$GITHUB_OUTPUT"
 
       - name: Restore client configuration
-        run: echo "${{ secrets.ENV_FILE }}" > .env
-
-      - name: Override APP_TOKEN in .env
-        if: github.event_name == 'workflow_dispatch'
         env:
-          APP_TOKEN_VALUE: ${{ inputs.app_token }}
-        run: |
-          grep -v '^APP_TOKEN=' .env > .env.tmp || true
-          mv .env.tmp .env
-          printf 'APP_TOKEN=%s\n' "$APP_TOKEN_VALUE" >> .env
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
+        run: printf '%s\n' "$ENV_FILE_CONTENT" > .env
 
-      - name: Validate APP_TOKEN (value redacted)
-        env:
-          EXPECTED_APP_TOKEN: ${{ inputs.app_token }}
+      - name: Validate client configuration (values redacted)
         run: |
           if [ "$(grep -c '^APP_TOKEN=' .env || true)" != "1" ]; then
-            echo "::error::Expected exactly one APP_TOKEN entry in .env."
+            echo "::error::Expected exactly one APP_TOKEN entry in ENV_FILE secret."
             exit 1
           fi
-          APP_TOKEN_LINE="$(grep '^APP_TOKEN=' .env)"
-          APP_TOKEN_VALUE="${APP_TOKEN_LINE#APP_TOKEN=}"
-          APP_TOKEN_VALUE="${APP_TOKEN_VALUE%$'\r'}"
-          if [ -z "$APP_TOKEN_VALUE" ]; then
-            echo "::error::APP_TOKEN is empty."
+          APP_TOKEN_VAL="$(grep '^APP_TOKEN=' .env | head -n1)"
+          APP_TOKEN_VAL="${APP_TOKEN_VAL#APP_TOKEN=}"
+          APP_TOKEN_VAL="${APP_TOKEN_VAL%$'\r'}"
+          if [ -z "$APP_TOKEN_VAL" ]; then
+            echo "::error::APP_TOKEN in ENV_FILE secret is empty."
             exit 1
           fi
-          printf 'APP_TOKEN: configured (%s characters; value redacted)\n' "${#APP_TOKEN_VALUE}"
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            if [ "$APP_TOKEN_VALUE" != "$EXPECTED_APP_TOKEN" ]; then
-              echo "::error::APP_TOKEN does not match the workflow input."
-              exit 1
-            fi
-            echo "APP_TOKEN matches the workflow input."
+          if [ "$(grep -c '^API_BASE_URL=' .env || true)" != "1" ]; then
+            echo "::error::Expected exactly one API_BASE_URL entry in ENV_FILE secret."
+            exit 1
           fi
-
-      - name: Save updated .env as ENV_FILE secret
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ secrets.ADMIN_GH_TOKEN }}
-        run: gh secret set ENV_FILE --repo "mosama137/bialaexpress-mobile-app" --body "$(cat .env)"
+          API_BASE_URL_VAL="$(grep '^API_BASE_URL=' .env | head -n1)"
+          API_BASE_URL_VAL="${API_BASE_URL_VAL#API_BASE_URL=}"
+          API_BASE_URL_VAL="${API_BASE_URL_VAL%$'\r'}"
+          if [[ ! "$API_BASE_URL_VAL" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::API_BASE_URL in ENV_FILE secret must be a valid https:// URL."
+            exit 1
+          fi
+          printf 'Client config verified: APP_TOKEN (%s chars; redacted) and API_BASE_URL (https; redacted)\n' "${#APP_TOKEN_VAL}"
 
       - name: Restore GoogleService-Info.plist
         env:

@@ -10,10 +10,6 @@ on:
         description: "Version name shown to users, e.g. 1.0.1"
         type: string
         required: true
-      app_token:
-        description: "APP_TOKEN value to write into .env, e.g. v1.0.1.21"
-        type: string
-        required: true
       publish_to_play:
         description: "Also publish this .aab to the selected Google Play track?"
         type: boolean
@@ -87,22 +83,35 @@ jobs:
           EOF
 
       - name: Restore client configuration
-        run: echo "${{ secrets.ENV_FILE }}" > .env
-
-      - name: Override APP_TOKEN in .env
-        if: github.event_name == 'workflow_dispatch'
         env:
-          APP_TOKEN_VALUE: ${{ inputs.app_token }}
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
+        run: printf '%s\n' "$ENV_FILE_CONTENT" > .env
+
+      - name: Validate client configuration (values redacted)
         run: |
-          grep -v '^APP_TOKEN=' .env > .env.tmp || true
-          mv .env.tmp .env
-          printf 'APP_TOKEN=%s\n' "$APP_TOKEN_VALUE" >> .env
-
-      - name: Save updated .env as ENV_FILE secret
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ secrets.ADMIN_GH_TOKEN }}
-        run: gh secret set ENV_FILE --repo "${{ github.repository }}" --body "$(cat .env)"
+          if [ "$(grep -c '^APP_TOKEN=' .env || true)" != "1" ]; then
+            echo "::error::Expected exactly one APP_TOKEN entry in ENV_FILE secret."
+            exit 1
+          fi
+          APP_TOKEN_VAL="$(grep '^APP_TOKEN=' .env | head -n1)"
+          APP_TOKEN_VAL="${APP_TOKEN_VAL#APP_TOKEN=}"
+          APP_TOKEN_VAL="${APP_TOKEN_VAL%$'\r'}"
+          if [ -z "$APP_TOKEN_VAL" ]; then
+            echo "::error::APP_TOKEN in ENV_FILE secret is empty."
+            exit 1
+          fi
+          if [ "$(grep -c '^API_BASE_URL=' .env || true)" != "1" ]; then
+            echo "::error::Expected exactly one API_BASE_URL entry in ENV_FILE secret."
+            exit 1
+          fi
+          API_BASE_URL_VAL="$(grep '^API_BASE_URL=' .env | head -n1)"
+          API_BASE_URL_VAL="${API_BASE_URL_VAL#API_BASE_URL=}"
+          API_BASE_URL_VAL="${API_BASE_URL_VAL%$'\r'}"
+          if [[ ! "$API_BASE_URL_VAL" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::API_BASE_URL in ENV_FILE secret must be a valid https:// URL."
+            exit 1
+          fi
+          printf 'Client config verified: APP_TOKEN (%s chars; redacted) and API_BASE_URL (https; redacted)\n' "${#APP_TOKEN_VAL}"
 
       - name: Install dependencies
         run: flutter pub get
