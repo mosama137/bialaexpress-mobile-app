@@ -55,8 +55,6 @@ import '../../features/customer_home/presentation/cubit/ads_cubit.dart'
     as _i670;
 import '../../features/customer_home/presentation/cubit/home_cubit.dart'
     as _i486;
-import '../../features/customer_order_details/domain/usecases/get_shop_status_usecase.dart'
-    as _i432;
 import '../../features/customer_order_details/presentation/cubit/order_details_cubit.dart'
     as _i975;
 import '../../features/customer_pricing/data/datasources/pricing_remote_datasource.dart'
@@ -311,9 +309,6 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.factory<_i24.ListOrdersUseCase>(
       () => _i24.ListOrdersUseCase(gh<_i278.OrderRepository>()),
-    );
-    gh.factory<_i432.GetShopStatusUseCase>(
-      () => _i432.GetShopStatusUseCase(gh<_i278.OrderRepository>()),
     );
     gh.factory<_i770.GetCaptainStatsUseCase>(
       () => _i770.GetCaptainStatsUseCase(gh<_i234.CaptainStatsRepository>()),

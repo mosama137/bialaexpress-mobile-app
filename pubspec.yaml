@@ -114,7 +114,6 @@ flutter:
     - assets/lottie/onboarding_1.json
     - assets/lottie/onboarding_2.json
     - assets/lottie/onboarding_3.json
-    - .env
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

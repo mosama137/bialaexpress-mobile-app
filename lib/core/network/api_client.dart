@@ -2,16 +2,12 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:injectable/injectable.dart';
 
-import '../../features/driver_home/data/active_order_store.dart';
-import '../../features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../di/injection.dart';
-import '../router/app_router.dart';
+import '../services/session_lifecycle_hooks.dart';
 import '../services/storage_service.dart';
 import '../storage/token_storage.dart';
-import '../widgets/app_snackbar.dart';
 import 'api_endpoints.dart';
 import 'installed_app_headers.dart';
 import 'maintenance_notifier.dart';
@@ -47,7 +43,7 @@ class ApiClient {
       dio = Dio(
         BaseOptions(
           baseUrl: ApiConfig.baseUrl,
-          headers: {'Content-Type': 'application/json', 'x-app-token': dotenv.env['APP_TOKEN'] ?? ''},
+          headers: {'Content-Type': 'application/json', 'x-app-token': ApiConfig.appToken},
           // Without these, a request with no clean response (a slow
           // backend, a dropped connection the OS never reports) can hang
           // forever — the caller's `await` never resolves, so e.g. the
@@ -61,7 +57,7 @@ class ApiClient {
     _refreshDio = Dio(
       BaseOptions(
         baseUrl: ApiConfig.baseUrl,
-        headers: {'Content-Type': 'application/json', 'x-app-token': dotenv.env['APP_TOKEN'] ?? ''},
+        headers: {'Content-Type': 'application/json', 'x-app-token': ApiConfig.appToken},
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(seconds: 30),
         sendTimeout: const Duration(seconds: 30),
@@ -200,8 +196,11 @@ class ApiClient {
     _storageService.beginLogout();
     _sessionRequests.cancel('Session ended');
     final cancellation = CancelToken();
+    final hooks = getIt.isRegistered<SessionLifecycleHooks>()
+        ? getIt<SessionLifecycleHooks>()
+        : null;
     try {
-      getIt<DriverSessionCubit>().reset();
+      hooks?.onResetDriverSession?.call();
       if (notifyServer) {
         try {
           await _notifyServerLogout(
@@ -219,7 +218,8 @@ class ApiClient {
         await Future.wait<void>([
           _tokenStorage.clearToken(),
           _storageService.clearSession().then<void>((_) {}),
-          Future<void>.sync(() => getIt<ActiveOrderStore>().clear()),
+          if (hooks?.onClearActiveOrderStore != null)
+            Future<void>.sync(() => hooks!.onClearActiveOrderStore!()),
         ]);
       } finally {
         _sessionRequests = CancelToken();
@@ -269,12 +269,14 @@ class ApiClient {
     _forcingDisabledLogout = true;
     try {
       await logout(notifyServer: false);
-      appRouter.go('/login');
+      final hooks = getIt.isRegistered<SessionLifecycleHooks>()
+          ? getIt<SessionLifecycleHooks>()
+          : null;
+      hooks?.onNavigate?.call('/login');
       if (showDisabledMessage) {
-        final context = appRouter.routerDelegate.navigatorKey.currentContext;
-        if (context != null && context.mounted) {
-          AppSnackbar.error(context, 'تم تعطيل حسابك من قبل الإدارة. تواصل مع الدعم الفني لتفعيله.');
-        }
+        hooks?.onShowError?.call(
+          'تم تعطيل حسابك من قبل الإدارة. تواصل مع الدعم الفني لتفعيله.',
+        );
       }
     } catch (_) {
       // This cleanup must never surface as an unhandled exception out of a

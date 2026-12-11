@@ -15,6 +15,7 @@ import 'package:tawseel/core/di/injection.dart';
 import 'package:tawseel/core/network/api_client.dart';
 import 'package:tawseel/core/network/maintenance_notifier.dart';
 import 'package:tawseel/core/network/update_required_notifier.dart';
+import 'package:tawseel/core/services/session_lifecycle_hooks.dart';
 import 'package:tawseel/core/services/storage_service.dart';
 import 'package:tawseel/core/services/user_profile_service.dart';
 import 'package:tawseel/core/storage/token_storage.dart';
@@ -186,6 +187,12 @@ void main() {
     getIt.registerSingleton<StorageService>(storage);
     getIt.registerSingleton<DriverSessionCubit>(driver);
     getIt.registerSingleton<ActiveOrderStore>(activeOrders);
+    getIt.registerSingleton<SessionLifecycleHooks>(
+      SessionLifecycleHooks(
+        onResetDriverSession: driver.reset,
+        onClearActiveOrderStore: activeOrders.clear,
+      ),
+    );
     await seedSession();
   });
 

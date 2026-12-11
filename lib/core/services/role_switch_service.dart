@@ -2,20 +2,15 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
-import '../../features/customer_history/data/orders_history_store.dart';
-import '../../features/customer_shop/presentation/cubit/shop_cubit.dart';
-import '../../features/driver_home/data/active_order_store.dart';
-import '../../features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../di/injection.dart';
 import '../models/store_summary.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
 import '../network/map_dio_error.dart';
 import '../network/result.dart';
-import '../router/app_router.dart';
 import '../storage/token_storage.dart';
 import 'fcm_service.dart';
-import 'order_pressure_controller.dart';
+import 'session_lifecycle_hooks.dart';
 import 'storage_service.dart';
 
 /// Coordinates switching the active session role (`USER` <-> `CAPTAIN` or
@@ -93,17 +88,19 @@ class RoleSwitchService {
       _apiClient.cancelSessionRequests('Role switched');
       _storageService.bumpSessionGeneration();
 
+      final hooks = getIt.isRegistered<SessionLifecycleHooks>()
+          ? getIt<SessionLifecycleHooks>()
+          : null;
+
       // 2. Reset role-specific singletons when leaving a role.
       if (activeRole != 'CAPTAIN') {
-        if (getIt.isRegistered<DriverSessionCubit>()) {
-          getIt<DriverSessionCubit>().reset();
-        }
-        if (getIt.isRegistered<ActiveOrderStore>()) {
-          getIt<ActiveOrderStore>().clear();
+        hooks?.onResetDriverSession?.call();
+        if (hooks?.onClearActiveOrderStore != null) {
+          await Future<void>.sync(() => hooks!.onClearActiveOrderStore!());
         }
       }
-      if (activeRole != 'USER' && getIt.isRegistered<OrderPressureController>()) {
-        getIt<OrderPressureController>().reset();
+      if (activeRole != 'USER') {
+        hooks?.onResetOrderPressure?.call();
       }
 
       // 3. Persist fresh token pair & role metadata.
@@ -125,12 +122,7 @@ class RoleSwitchService {
       // USER mode so a prior role switch never leaves the cart/history empty
       // and causes subsequent writes to overwrite persisted disk snapshots.
       if (localRole == 'customer') {
-        if (getIt.isRegistered<ShopCubit>()) {
-          getIt<ShopCubit>().restoreForCurrentSession();
-        }
-        if (getIt.isRegistered<OrdersHistoryStore>()) {
-          getIt<OrdersHistoryStore>().reloadFromDisk();
-        }
+        hooks?.onRestoreCustomerSession?.call();
       }
 
       // Re-sync FCM token in background with the fresh role session.
@@ -140,7 +132,7 @@ class RoleSwitchService {
 
       final route = homeRouteForApiRole(activeRole);
       if (navigate) {
-        appRouter.go(route);
+        hooks?.onNavigate?.call(route);
       }
       return Success(route);
     } on DioException catch (e) {

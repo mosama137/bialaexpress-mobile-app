@@ -4,15 +4,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
-import '../../../../core/models/store_summary.dart';
 import '../../../../core/network/api_client.dart';
-import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/account_section.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/role_switch_card.dart';
-import '../../data/datasources/store_remote_datasource.dart';
+import '../cubit/store_account_cubit.dart';
 import '../cubit/store_orders_cubit.dart';
 import '../cubit/store_products_cubit.dart';
 
@@ -24,36 +22,22 @@ class StoreAccountScreen extends StatefulWidget {
 }
 
 class _StoreAccountScreenState extends State<StoreAccountScreen> {
-  StoreSummary? _store;
-  bool _loading = false;
+  late final StoreAccountCubit _accountCubit;
   bool _isLoggingOut = false;
 
   @override
   void initState() {
     super.initState();
-    _store = getIt<StorageService>().getStoreSummary();
-    _refreshStoreProfile();
+    _accountCubit = getIt<StoreAccountCubit>()..refreshProfile();
   }
 
-  Future<void> _refreshStoreProfile() async {
-    setState(() => _loading = true);
-    final res = await getIt<StoreRemoteDataSource>().getProfile();
-    if (!mounted) return;
-    if (res is Success<StoreSummary>) {
-      await getIt<StorageService>().saveRoleMetadata(
-        store: res.data,
-        updateStore: true,
-      );
-      if (mounted) {
-        setState(() {
-          _store = res.data;
-          _loading = false;
-        });
-      }
-    } else {
-      setState(() => _loading = false);
-    }
+  @override
+  void dispose() {
+    _accountCubit.close();
+    super.dispose();
   }
+
+  Future<void> _refreshStoreProfile() => _accountCubit.refreshProfile();
 
   @override
   Widget build(BuildContext context) {
@@ -61,9 +45,13 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
     final phone = storage.getPhoneNumber() ?? '';
     final areaName =
         storage.getServiceAreaName() ?? storage.getServiceAreaId() ?? '—';
-    final store = _store;
 
-    return ColoredBox(
+    return BlocBuilder<StoreAccountCubit, StoreAccountState>(
+      bloc: _accountCubit,
+      builder: (context, accountState) {
+        final store = accountState.store;
+        final isLoading = accountState.loading;
+        return ColoredBox(
       color: AppColors.surface,
       child: RefreshIndicator(
         color: AppColors.primaryDark,
@@ -198,7 +186,7 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
                                     ],
                                   ),
                                 ),
-                                if (_loading) ...[
+                                if (isLoading) ...[
                                   const SizedBox(width: 8),
                                   const SizedBox(
                                     width: 14,
@@ -319,6 +307,8 @@ class _StoreAccountScreenState extends State<StoreAccountScreen> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 

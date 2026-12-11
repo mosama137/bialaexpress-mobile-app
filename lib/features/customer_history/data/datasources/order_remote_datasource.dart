@@ -5,7 +5,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/models/internal_shipment.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/services/coverage_controller.dart';
-import '../../../customer_order_details/domain/entities/shop_status_entry.dart';
 import '../models/order_list_response_model.dart';
 
 abstract class OrderRemoteDataSource {
@@ -19,7 +18,6 @@ abstract class OrderRemoteDataSource {
   });
   Future<void> cancelOrder(int orderId);
   Future<int?> checkPromoCode(String promoCode);
-  Future<List<ShopStatusEntry>> getShopStatus(int shoppingOrderId);
 }
 
 @LazySingleton(as: OrderRemoteDataSource)
@@ -112,19 +110,5 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
       }
     }
     return null;
-  }
-
-  @override
-  Future<List<ShopStatusEntry>> getShopStatus(int shoppingOrderId) async {
-    final response = await _apiClient.dio.get(
-      ApiEndpoints.clientShopStatus,
-      queryParameters: {'shoppingOrderId': shoppingOrderId.toString()},
-    );
-    final data = response.data['data'];
-    if (data is! List) return [];
-    return data
-        .cast<Map<String, dynamic>>()
-        .map(ShopStatusEntry.fromJson)
-        .toList();
   }
 }

@@ -27,35 +27,46 @@ class RoleSwitchCard extends StatefulWidget {
 }
 
 class _RoleSwitchCardState extends State<RoleSwitchCard> {
-  bool _busy = false;
+  String? _busyRole;
 
-  String? _resolveTargetRole(List<String> availableRoles) {
-    if (availableRoles.length <= 1) return null;
-    if (widget.currentApiRole == 'USER') {
-      if (availableRoles.contains('STORE')) return 'STORE';
-      if (availableRoles.contains('CAPTAIN')) return 'CAPTAIN';
-      return null;
-    }
-    return availableRoles.contains('USER') ? 'USER' : null;
+  /// Resolves every switchable role other than [currentApiRole] in deterministic
+  /// priority order, remaining open to multi-role accounts with 3+ roles.
+  List<String> _resolveTargetRoles(List<String> availableRoles) {
+    const priority = ['STORE', 'CAPTAIN', 'USER'];
+    final targets = availableRoles
+        .where((r) => r.isNotEmpty && r != widget.currentApiRole)
+        .toSet()
+        .toList();
+    targets.sort((a, b) {
+      final ia = priority.indexOf(a);
+      final ib = priority.indexOf(b);
+      if (ia == -1 && ib == -1) return a.compareTo(b);
+      if (ia == -1) return 1;
+      if (ib == -1) return -1;
+      return ia.compareTo(ib);
+    });
+    return targets;
   }
 
   Future<void> _onTap(String targetRole) async {
-    if (_busy) return;
+    if (_busyRole != null) return;
 
     // Switching away from CAPTAIN pauses availability without cancelling orders.
-    if (widget.currentApiRole == 'CAPTAIN' && targetRole == 'USER') {
+    if (widget.currentApiRole == 'CAPTAIN' && targetRole != 'CAPTAIN') {
       final confirmed = await AppDialog.confirm(
         context,
-        title: 'التبديل إلى حساب العميل',
+        title: targetRole == 'STORE'
+            ? 'التبديل إلى حساب المتجر'
+            : 'التبديل إلى حساب العميل',
         message:
-            'سيتم إيقاف استقبال طلبات الكابتن الجديدة مؤقتاً أثناء استخدام وضع العميل، مع الاحتفاظ بأي طلبات مسندة إليك حالياً. هل تريد المتابعة؟',
-        primaryLabel: 'التبديل للعميل',
+            'سيتم إيقاف استقبال طلبات الكابتن الجديدة مؤقتاً أثناء التبديل، مع الاحتفاظ بأي طلبات مسندة إليك حالياً. هل تريد المتابعة؟',
+        primaryLabel: targetRole == 'STORE' ? 'التبديل للمتجر' : 'التبديل للعميل',
         secondaryLabel: 'إلغاء',
       );
       if (confirmed != true || !mounted) return;
     }
 
-    setState(() => _busy = true);
+    setState(() => _busyRole = targetRole);
     try {
       final result = await getIt<RoleSwitchService>().switchRole(targetRole);
       if (!mounted) return;
@@ -63,7 +74,7 @@ class _RoleSwitchCardState extends State<RoleSwitchCard> {
         AppSnackbar.error(context, result.message);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyRole = null);
     }
   }
 
@@ -73,109 +84,121 @@ class _RoleSwitchCardState extends State<RoleSwitchCard> {
     return ListenableBuilder(
       listenable: storage,
       builder: (context, _) {
-        final availableRoles = storage.getAvailableRoles();
-        final targetRole = _resolveTargetRole(availableRoles);
-        if (targetRole == null) return const SizedBox.shrink();
+        final targetRoles = _resolveTargetRoles(storage.getAvailableRoles());
+        if (targetRoles.isEmpty) return const SizedBox.shrink();
 
         final store = storage.getStoreSummary();
-        final (IconData icon, String title, String subtitle) = switch (targetRole) {
-          'STORE' => (
-            Icons.storefront_rounded,
-            'التبديل إلى حساب المتجر',
-            store != null && store.name.isNotEmpty
-                ? 'إدارة طلبات ومنتجات ${store.name}'
-                : 'استقبال طلبات المتجر وإدارة المنتجات',
-          ),
-          'CAPTAIN' => (
-            Icons.delivery_dining_rounded,
-            'التبديل إلى وضع الكابتن',
-            'استقبال وتوصيل الطلبات ككابتن',
-          ),
-          _ => (
-            Icons.shopping_bag_outlined,
-            'التبديل إلى حساب العميل',
-            'الطلب من المتاجر واستخدام خدمات التوصيل كعميل',
-          ),
-        };
-
         return Padding(
           padding: widget.margin,
-          child: Material(
-            color: AppColors.primaryGlow,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              onTap: _busy ? null : () => _onTap(targetRole),
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.45),
-                    width: 1.2,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: AppColors.primaryDeep, size: 24),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primaryDeep,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 12,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (_busy)
-                      const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: AppLoadingIndicator(
-                          size: 22,
-                          strokeWidth: 2.2,
-                          color: AppColors.primaryDeep,
-                        ),
-                      )
-                    else
-                      const Icon(
-                        Icons.swap_horiz_rounded,
-                        color: AppColors.primaryDeep,
-                        size: 24,
-                      ),
-                  ],
-                ),
-              ),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < targetRoles.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _buildRoleCard(targetRoles[i], store?.name),
+              ],
+            ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildRoleCard(String targetRole, String? storeName) {
+    final isThisBusy = _busyRole == targetRole;
+    final (IconData icon, String title, String subtitle) = switch (targetRole) {
+      'STORE' => (
+        Icons.storefront_rounded,
+        'التبديل إلى حساب المتجر',
+        storeName != null && storeName.isNotEmpty
+            ? 'إدارة طلبات ومنتجات $storeName'
+            : 'استقبال طلبات المتجر وإدارة المنتجات',
+      ),
+      'CAPTAIN' => (
+        Icons.delivery_dining_rounded,
+        'التبديل إلى وضع الكابتن',
+        'استقبال وتوصيل الطلبات ككابتن',
+      ),
+      _ => (
+        Icons.shopping_bag_outlined,
+        'التبديل إلى حساب العميل',
+        'الطلب من المتاجر واستخدام خدمات التوصيل كعميل',
+      ),
+    };
+
+    return Material(
+      color: AppColors.primaryGlow,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: _busyRole != null ? null : () => _onTap(targetRole),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.45),
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: AppColors.primaryDeep, size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isThisBusy)
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: AppLoadingIndicator(
+                    size: 22,
+                    strokeWidth: 2.2,
+                    color: AppColors.primaryDeep,
+                  ),
+                )
+              else
+                const Icon(
+                  Icons.swap_horiz_rounded,
+                  color: AppColors.primaryDeep,
+                  size: 24,
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

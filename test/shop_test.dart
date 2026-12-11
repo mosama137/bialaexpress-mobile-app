@@ -47,10 +47,6 @@ class FakeOrderRepository implements OrderRepository {
   @override
   Future<Result<int>> checkPromoCode(String promoCode) =>
       throw UnimplementedError();
-
-  @override
-  Future<Result<List<ShopStatusEntry>>> getShopStatus(int shoppingOrderId) =>
-      throw UnimplementedError();
 }
 
 class MockStorageService extends Mock implements StorageService {}

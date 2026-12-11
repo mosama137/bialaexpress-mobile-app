@@ -1,30 +1,28 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
-import '../../../../core/network/result.dart';
 import '../../../../core/services/app_tour_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/tour/app_tour_help_button.dart';
 import '../../../../core/tour/app_tour_mixin.dart';
 import '../../../../core/tour/app_tour_step.dart';
-import '../../../../core/utils/retry_scheduler.dart';
 import '../../../../core/widgets/app_input_decoration.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../../../core/widgets/gradient_scaffold.dart';
 import '../../../../core/widgets/list_skeleton.dart';
-import '../../../customer_products/data/models/catalog_product_model.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/repositories/products_repository.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart';
 import '../../../customer_shop/presentation/shop_categories.dart';
 import '../../../customer_stores/presentation/cubit/shop_stores_cubit.dart';
+import '../../data/offers_cache_store.dart';
+import '../cubit/offers_cubit.dart';
 import '../widgets/home_offer_card.dart';
 import '../widgets/offer_cart_actions.dart';
 
@@ -51,7 +49,7 @@ class AllOffersScreen extends StatefulWidget {
 class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
+  late final OffersCubit _offersCubit;
   final _searchKey = GlobalKey();
   final _categoriesKey = GlobalKey();
   final _sortDropdownKey = GlobalKey();
@@ -59,12 +57,7 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
   Timer? _searchDebounce;
   Future<void>? _loadFuture;
 
-  late List<CatalogProduct> _offers = widget.initialOffers != null
-      ? List<CatalogProduct>.from(widget.initialOffers!)
-      : [];
-  late bool _isLoading =
-      widget.initialOffers == null || widget.initialOffers!.isEmpty;
-  String? _errorMessage;
+  List<CatalogProduct> get _offers => _offersCubit.state.offers;
   String _searchQuery = '';
   String? _selectedCategory;
   OfferSortOrder _sortOrder = OfferSortOrder.featured;
@@ -72,11 +65,24 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
   @override
   void initState() {
     super.initState();
+    final repo = getIt.isRegistered<ProductsRepository>()
+        ? getIt<ProductsRepository>()
+        : null;
+    final cacheStore = getIt.isRegistered<OffersCacheStore>()
+        ? getIt<OffersCacheStore>()
+        : (getIt.isRegistered<StorageService>()
+            ? OffersCacheStore(getIt<StorageService>())
+            : null);
+    _offersCubit = OffersCubit(
+      repository: repo,
+      cacheStore: cacheStore,
+      initialOffers: widget.initialOffers,
+      shuffleOnLoad: false,
+    );
     if (getIt.isRegistered<ShopStoresCubit>()) {
       getIt<ShopStoresCubit>().load();
     }
-    if (_offers.isEmpty) {
-      _hydrateFromCache();
+    if (widget.initialOffers == null || widget.initialOffers!.isEmpty) {
       _loadFuture = _loadOffers();
     }
     if (getIt.isRegistered<AppTourService>()) {
@@ -128,126 +134,15 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
 
   @override
   void dispose() {
-    _retryScheduler.dispose();
+    _offersCubit.close();
     _searchDebounce?.cancel();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _hydrateFromCache() {
-    if (!getIt.isRegistered<StorageService>()) return;
-    final raw = getIt<StorageService>().getHomeOffersJson();
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final now = DateTime.now();
-      final cached = decoded
-          .whereType<Map<String, dynamic>>()
-          .map((e) => CatalogProductModel.fromJson(e).toEntity())
-          .where(
-            (p) =>
-                p.hasOffer &&
-                (p.offerExpiresAt == null || p.offerExpiresAt!.isAfter(now)),
-          )
-          .toList();
-      if (cached.isNotEmpty) {
-        _offers = cached;
-        _isLoading = false;
-      }
-    } catch (_) {
-      // Ignore corrupt cache; network reload will overwrite it.
-    }
-  }
-
-  Future<void> _persistCache(List<CatalogProduct> offers) async {
-    if (!getIt.isRegistered<StorageService>()) return;
-    final storage = getIt<StorageService>();
-    if (offers.isEmpty) {
-      await storage.clearHomeOffersCache();
-      return;
-    }
-    try {
-      final payload = offers
-          .map(
-            (p) => {
-              'id': p.id,
-              'category': p.category,
-              'subcategoryId': p.subcategoryId,
-              'subcategoryName': p.subcategoryName,
-              'storeId': p.storeId,
-              'storeName': p.storeName,
-              'name': p.name,
-              'imgUrl': p.imgUrl,
-              'price': p.price,
-              'compareAtPrice': p.compareAtPrice,
-              'offerPrice': p.offerPrice,
-              'offerExpiresAt': p.offerExpiresAt?.toIso8601String(),
-              'isOfferActive': p.isOfferActive,
-            },
-          )
-          .toList();
-      await storage.saveHomeOffersJson(jsonEncode(payload));
-    } catch (_) {
-      // Non-critical cache write failure.
-    }
-  }
-
-  Future<void> _loadOffers({bool isRetry = false}) async {
-    if (!isRetry) {
-      _retryScheduler.reset();
-    } else {
-      _retryScheduler.cancel();
-    }
-    if (!getIt.isRegistered<ProductsRepository>()) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = null;
-        });
-      }
-      return;
-    }
-    if (_offers.isEmpty && mounted) {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = null;
-      });
-    }
-    try {
-      final result = await getIt<ProductsRepository>().getOffers();
-      if (!mounted) return;
-      switch (result) {
-        case Success(data: final offers):
-          _retryScheduler.reset();
-          unawaited(_persistCache(offers));
-          setState(() {
-            _offers = List<CatalogProduct>.from(offers);
-            _isLoading = false;
-            _errorMessage = null;
-          });
-        case Failure(message: final message):
-          setState(() {
-            _isLoading = false;
-            if (_offers.isEmpty) _errorMessage = message;
-          });
-          _retryScheduler.schedule(() {
-            if (mounted) _loadOffers(isRetry: true);
-          });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          if (_offers.isEmpty) _errorMessage = 'تعذر تحميل العروض حالياً';
-        });
-        _retryScheduler.schedule(() {
-          if (mounted) _loadOffers(isRetry: true);
-        });
-      }
-    }
-  }
+  Future<void> _loadOffers({bool isRetry = false}) =>
+      _offersCubit.reload(isRetry: isRetry);
 
   List<String> get _availableCategories {
     final seen = <String>{};
@@ -331,8 +226,6 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final crossAxisCount = (screenWidth / 180).floor().clamp(2, 4);
-    final categories = _availableCategories;
-    final visible = _visibleOffers;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -392,152 +285,163 @@ class _AllOffersScreenState extends State<AllOffersScreen> with AppTourMixin {
               AppTourHelpButton(controller: tourController),
           ],
         ),
-        body: AppRefreshIndicator(
-          controller: _scrollController,
-          onRefresh: _loadOffers,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Search Bar
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _searchController,
-                    builder: (context, value, _) => TextField(
-                      key: _searchKey,
-                      controller: _searchController,
-                      onChanged: _onSearchChanged,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 13.5,
-                        color: AppColors.textPrimary,
-                      ),
-                      decoration: modernInputDecoration(
-                        'ابحث عن عرض أو اسم متجر...',
-                        prefixIcon: Icons.search_rounded,
-                        suffixIcon: value.text.isNotEmpty
-                            ? IconButton(
-                                tooltip: 'مسح البحث',
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: AppColors.textSecondary,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _searchDebounce?.cancel();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                      ).copyWith(fillColor: AppColors.white),
-                    ),
-                  ),
-                  if (categories.length > 1) ...[
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      key: _categoriesKey,
-                      height: 36,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: categories.length + 1,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final isAll = index == 0;
-                          final label = isAll ? 'الكل' : categories[index - 1];
-                          final selected = isAll
-                              ? _selectedCategory == null
-                              : _selectedCategory == label;
-                          return _CategoryFilterPill(
-                            label: label,
-                            selected: selected,
-                            onTap: () => setState(
-                              () => _selectedCategory = isAll ? null : label,
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  // Count + Elegant Sort Dropdown Row
-                  Row(
+        body: BlocBuilder<OffersCubit, OffersState>(
+          bloc: _offersCubit,
+          builder: (context, offersState) {
+            final categories = _availableCategories;
+            final visible = _visibleOffers;
+            return AppRefreshIndicator(
+              controller: _scrollController,
+              onRefresh: _loadOffers,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryFaintTint,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '${visible.length} عرض متاح',
+                      // Search Bar
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchController,
+                        builder: (context, value, _) => TextField(
+                          key: _searchKey,
+                          controller: _searchController,
+                          onChanged: _onSearchChanged,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primaryDark,
+                            fontSize: 13.5,
+                            color: AppColors.textPrimary,
+                          ),
+                          decoration: modernInputDecoration(
+                            'ابحث عن عرض أو اسم متجر...',
+                            prefixIcon: Icons.search_rounded,
+                            suffixIcon: value.text.isNotEmpty
+                                ? IconButton(
+                                    tooltip: 'مسح البحث',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      _searchDebounce?.cancel();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  )
+                                : null,
+                          ).copyWith(fillColor: AppColors.white),
+                        ),
+                      ),
+                      if (categories.length > 1) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          key: _categoriesKey,
+                          height: 36,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: categories.length + 1,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final isAll = index == 0;
+                              final label =
+                                  isAll ? 'الكل' : categories[index - 1];
+                              final selected = isAll
+                                  ? _selectedCategory == null
+                                  : _selectedCategory == label;
+                              return _CategoryFilterPill(
+                                label: label,
+                                selected: selected,
+                                onTap: () => setState(
+                                  () =>
+                                      _selectedCategory = isAll ? null : label,
+                                ),
+                              );
+                            },
                           ),
                         ),
+                      ],
+                      const SizedBox(height: 14),
+                      // Count + Elegant Sort Dropdown Row
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryFaintTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${visible.length} عرض متاح',
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          KeyedSubtree(
+                            key: _sortDropdownKey,
+                            child: _OffersSortDropdown(
+                              value: _sortOrder,
+                              onChanged: (next) =>
+                                  setState(() => _sortOrder = next),
+                            ),
+                          ),
+                        ],
                       ),
-                      const Spacer(),
-                      KeyedSubtree(
-                        key: _sortDropdownKey,
-                        child: _OffersSortDropdown(
-                          value: _sortOrder,
-                          onChanged: (next) =>
-                              setState(() => _sortOrder = next),
-                        ),
-                      ),
+                      const SizedBox(height: 14),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                ],
-              ),
-            ),
-            if (_isLoading)
-              const SliverToBoxAdapter(child: ListSkeleton())
-            else if (_errorMessage != null)
-              SliverToBoxAdapter(
-                child: _OffersFeedbackCard(
-                  icon: Icons.wifi_off_rounded,
-                  title: _errorMessage!,
-                  actionLabel: 'إعادة المحاولة',
-                  onAction: _loadOffers,
                 ),
-              )
-            else if (visible.isEmpty)
-              SliverToBoxAdapter(
-                child: _OffersFeedbackCard(
-                  icon: Icons.search_off_rounded,
-                  title: _searchQuery.isNotEmpty || _selectedCategory != null
-                      ? 'لا توجد عروض مطابقة لخيارات البحث الحالية'
-                      : 'لا توجد عروض متاحة حالياً',
-                  actionLabel:
-                      _searchQuery.isNotEmpty || _selectedCategory != null
+                if (offersState.isLoading)
+                  const SliverToBoxAdapter(child: ListSkeleton())
+                else if (offersState.errorMessage != null)
+                  SliverToBoxAdapter(
+                    child: _OffersFeedbackCard(
+                      icon: Icons.wifi_off_rounded,
+                      title: offersState.errorMessage!,
+                      actionLabel: 'إعادة المحاولة',
+                      onAction: _loadOffers,
+                    ),
+                  )
+                else if (visible.isEmpty)
+                  SliverToBoxAdapter(
+                    child: _OffersFeedbackCard(
+                      icon: Icons.search_off_rounded,
+                      title: _searchQuery.isNotEmpty || _selectedCategory != null
+                          ? 'لا توجد عروض مطابقة لخيارات البحث الحالية'
+                          : 'لا توجد عروض متاحة حالياً',
+                      actionLabel:
+                          _searchQuery.isNotEmpty || _selectedCategory != null
                           ? 'عرض كل العروض'
                           : null,
-                  onAction: _searchQuery.isNotEmpty || _selectedCategory != null
-                      ? () {
-                          _searchController.clear();
-                          setState(() {
-                            _searchQuery = '';
-                            _selectedCategory = null;
-                          });
-                        }
-                      : null,
-                ),
-              )
-            else
-              _OffersGridSliver(
-                offers: visible,
-                crossAxisCount: crossAxisCount,
-                firstCardKey: _firstOfferCardKey,
-              ),
-          ],
+                      onAction:
+                          _searchQuery.isNotEmpty || _selectedCategory != null
+                          ? () {
+                              _searchController.clear();
+                              setState(() {
+                                _searchQuery = '';
+                                _selectedCategory = null;
+                              });
+                            }
+                          : null,
+                    ),
+                  )
+                else
+                  _OffersGridSliver(
+                    offers: visible,
+                    crossAxisCount: crossAxisCount,
+                    firstCardKey: _firstOfferCardKey,
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

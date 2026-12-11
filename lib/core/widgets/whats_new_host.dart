@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -123,7 +124,9 @@ class _WhatsNewHostState extends State<WhatsNewHost> {
         await showWhatsNewDialog(navContext, release: widget.release);
       }
     } catch (e, st) {
-      debugPrint('WhatsNewHost failed to open dialog: $e\n$st');
+      if (kDebugMode) {
+        debugPrint('WhatsNewHost failed to open dialog: $e\n$st');
+      }
     } finally {
       if (mounted) setState(() => _dialogOpen = false);
     }

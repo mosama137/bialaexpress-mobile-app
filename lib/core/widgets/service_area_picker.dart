@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:go_router/go_router.dart';
@@ -583,7 +584,9 @@ class _MandatoryServiceAreaHostState extends State<MandatoryServiceAreaHost> {
         }
         completedWithoutError = true;
       } catch (e, st) {
-        debugPrint('MandatoryServiceAreaHost failed to open dialog: $e\n$st');
+        if (kDebugMode) {
+          debugPrint('MandatoryServiceAreaHost failed to open dialog: $e\n$st');
+        }
       } finally {
         _dialogOpen = false;
         if (mounted) _syncTourBlocking();

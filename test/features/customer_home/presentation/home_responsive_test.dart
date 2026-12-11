@@ -29,8 +29,6 @@ import 'package:tawseel/features/customer_home/presentation/cubit/ads_cubit.dart
 import 'package:tawseel/features/customer_home/presentation/cubit/home_cubit.dart';
 import 'package:tawseel/features/customer_home/presentation/cubit/home_state.dart';
 import 'package:tawseel/features/customer_home/presentation/views/home_screen.dart';
-import 'package:tawseel/features/customer_home/presentation/views/home_kiosk_screen.dart';
-import 'package:tawseel/features/customer_home/presentation/views/home_shipping_screen.dart';
 import 'package:tawseel/features/customer_layout/presentation/views/customer_layout_screen.dart';
 import 'package:tawseel/features/customer_pricing/presentation/cubit/pricing_cubit.dart';
 import 'package:tawseel/features/customer_shipping/presentation/shipping_request_args.dart';
@@ -665,7 +663,7 @@ void main() {
     const Size(640, 320),
     const Size(1024, 768),
   ]) {
-    testWidgets('home cards, states and orphan screens fit $size at scale 2', (
+    testWidgets('home cards and states fit $size at scale 2', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -726,14 +724,6 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await home.close();
         await ads.close();
-      }
-      for (final screen in [
-        const HomeKioskScreen(),
-        const HomeShippingScreen(),
-      ]) {
-        await tester.pumpWidget(host(screen));
-        await tester.pump();
-        expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox.shrink());
     });

@@ -52,10 +52,6 @@ class _FakeOrderRepository implements OrderRepository {
 
   @override
   Future<Result<int>> checkPromoCode(String promoCode) async => const Success(0);
-
-  @override
-  Future<Result<List<ShopStatusEntry>>> getShopStatus(int shoppingOrderId) async =>
-      const Success([]);
 }
 
 class _FakeStoresRepository implements StoresRepository {

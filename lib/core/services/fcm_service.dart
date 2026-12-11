@@ -7,17 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:injectable/injectable.dart';
 
-import '../../features/customer_history/data/orders_history_store.dart';
-import '../../features/driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../di/injection.dart';
 import '../network/api_client.dart';
 import '../network/api_endpoints.dart';
 import '../network/result.dart';
-import '../router/app_router.dart';
-import '../widgets/app_dialog.dart';
-import '../widgets/app_snackbar.dart';
 import 'notification_store.dart';
 import 'role_switch_service.dart';
+import 'session_lifecycle_hooks.dart';
 import 'storage_service.dart';
 
 /// Runs in a separate background isolate (app backgrounded/terminated), so it
@@ -49,7 +45,7 @@ const _broadcastTopic = 'all_users';
 class FcmService {
   final ApiClient _apiClient;
   final NotificationStore _notificationStore;
-  final OrdersHistoryStore _ordersHistoryStore;
+  final OrdersChangeNotifier _ordersHistoryStore;
   final StorageService _storageService;
   final FlutterLocalNotificationsPlugin _localNotifications =
       FlutterLocalNotificationsPlugin();
@@ -236,9 +232,16 @@ class FcmService {
     }
   }
 
+  @visibleForTesting
+  static bool isTrustedNotificationImageUrl(String imageUrl) {
+    final uri = Uri.tryParse(imageUrl.trim());
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  }
+
   Future<Uint8List?> _downloadNotificationImage(String imageUrl) async {
+    if (!isTrustedNotificationImageUrl(imageUrl)) return null;
     try {
-      final response = await _imageDownloadDio.get<List<int>>(imageUrl);
+      final response = await _imageDownloadDio.get<List<int>>(imageUrl.trim());
       final data = response.data;
       if (data == null || data.isEmpty || data.length > 2 * 1024 * 1024) {
         return null;
@@ -256,13 +259,16 @@ class FcmService {
     // screens to re-fetch regardless of whether this message carries a
     // displayable notification payload.
     _ordersHistoryStore.notifyOrdersChanged();
+    final hooks = getIt.isRegistered<SessionLifecycleHooks>()
+        ? getIt<SessionLifecycleHooks>()
+        : null;
     final type = message.data['type']?.toString();
     if (type == 'STORE_NEW_ORDER' || type == 'STORE_ORDER_CANCELLED') {
       storeOrdersChanged.value++;
     } else if (type == 'SHOP_PREPARED' || type == 'NEW_ORDER') {
-      if (getIt.isRegistered<DriverSessionCubit>() &&
-          _storageService.getUserRole() == 'driver') {
-        unawaited(getIt<DriverSessionCubit>().refreshNow());
+      if (_storageService.getUserRole() == 'driver' &&
+          hooks?.onRefreshDriverSession != null) {
+        unawaited(hooks!.onRefreshDriverSession!());
       }
     }
 
@@ -318,32 +324,31 @@ class FcmService {
     final targetRole = data['targetRole']?.toString();
     if (targetRole == null || targetRole.isEmpty) return;
 
+    final hooks = getIt.isRegistered<SessionLifecycleHooks>()
+        ? getIt<SessionLifecycleHooks>()
+        : null;
     final currentLocalRole = _storageService.getUserRole();
     final desiredLocalRole = RoleSwitchService.localRoleForApiRole(targetRole);
     if (currentLocalRole == null || currentLocalRole == desiredLocalRole) {
       if (desiredLocalRole == 'store') {
         storeOrdersChanged.value++;
-        appRouter.go('/store/orders');
+        hooks?.onNavigate?.call('/store/orders');
       } else if (desiredLocalRole == 'driver') {
-        if (getIt.isRegistered<DriverSessionCubit>()) {
-          unawaited(getIt<DriverSessionCubit>().refreshNow());
+        if (hooks?.onRefreshDriverSession != null) {
+          unawaited(hooks!.onRefreshDriverSession!());
         }
-        appRouter.go('/driver/home');
+        hooks?.onNavigate?.call('/driver/home');
       }
       return;
     }
 
     if (!_storageService.getAvailableRoles().contains(targetRole)) return;
-    if (_promptingRoleSwitch) return;
-
-    final context = rootNavigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
+    if (_promptingRoleSwitch || hooks?.onConfirmAction == null) return;
 
     _promptingRoleSwitch = true;
     try {
       final isStore = targetRole == 'STORE';
-      final confirmed = await AppDialog.confirm(
-        context,
+      final confirmed = await hooks!.onConfirmAction!(
         title: isStore ? 'إشعار خاص بحساب المتجر' : 'إشعار خاص بوضع الكابتن',
         message: isStore
             ? 'وصل إشعار جديد لحساب المتجر. هل تريد التبديل إلى وضع المتجر الآن لعرض الطلبات؟'
@@ -351,10 +356,10 @@ class FcmService {
         primaryLabel: isStore ? 'الانتقال للمتجر' : 'الانتقال للكابتن',
         secondaryLabel: 'لاحقاً',
       );
-      if (confirmed != true) return;
+      if (!confirmed) return;
       final res = await getIt<RoleSwitchService>().switchRole(targetRole);
-      if (res is Failure<String> && context.mounted) {
-        AppSnackbar.error(context, res.message);
+      if (res is Failure<String>) {
+        hooks.onShowError?.call(res.message);
       }
     } finally {
       _promptingRoleSwitch = false;

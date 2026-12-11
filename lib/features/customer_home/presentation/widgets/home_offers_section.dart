@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -7,16 +6,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
-import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/retry_scheduler.dart';
 import '../../../../core/widgets/shimmer.dart';
-import '../../../customer_products/data/models/catalog_product_model.dart';
 import '../../../customer_products/domain/entities/catalog_product.dart';
 import '../../../customer_products/domain/repositories/products_repository.dart';
 import '../../../customer_shop/presentation/cubit/shop_cubit.dart';
 import '../../../customer_shop/presentation/cubit/shop_state.dart';
+import '../../data/offers_cache_store.dart';
+import '../cubit/offers_cubit.dart';
 import 'home_offer_card.dart';
 import 'offer_cart_actions.dart';
 
@@ -28,13 +26,12 @@ class HomeOffersSection extends StatefulWidget {
 }
 
 class HomeOffersSectionState extends State<HomeOffersSection> {
-  List<CatalogProduct> _offers = [];
-  bool _isLoading = true;
+  late final OffersCubit _offersCubit;
 
-  bool get hasOffers => _offers.isNotEmpty;
+  List<CatalogProduct> get _offers => _offersCubit.state.offers;
+  bool get hasOffers => _offersCubit.state.hasOffers;
 
   final ScrollController _scrollController = ScrollController();
-  final RetryScheduler _retryScheduler = RetryScheduler(maxAttempts: 3);
   Timer? _timer;
   Timer? _resumeTimer;
   bool _isUserInteracting = false;
@@ -42,120 +39,29 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
   @override
   void initState() {
     super.initState();
-    _hydrateFromCache();
-    if (!getIt.isRegistered<ProductsRepository>()) {
-      _isLoading = false;
-      return;
-    }
-    reload();
-  }
-
-  void _hydrateFromCache() {
-    if (!getIt.isRegistered<StorageService>()) return;
-    final raw = getIt<StorageService>().getHomeOffersJson();
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final now = DateTime.now();
-      final cached = decoded
-          .whereType<Map<String, dynamic>>()
-          .map((e) => CatalogProductModel.fromJson(e).toEntity())
-          .where(
-            (p) =>
-                p.hasOffer &&
-                (p.offerExpiresAt == null || p.offerExpiresAt!.isAfter(now)),
-          )
-          .toList();
-      if (cached.isNotEmpty) {
-        _offers = cached..shuffle();
-        _isLoading = false;
-      }
-    } catch (_) {
-      // Ignore corrupt cache; network reload will overwrite it.
-    }
-  }
-
-  Future<void> _persistCache(List<CatalogProduct> offers) async {
-    if (!getIt.isRegistered<StorageService>()) return;
-    final storage = getIt<StorageService>();
-    if (offers.isEmpty) {
-      await storage.clearHomeOffersCache();
-      return;
-    }
-    try {
-      final payload = offers
-          .map(
-            (p) => {
-              'id': p.id,
-              'category': p.category,
-              'subcategoryId': p.subcategoryId,
-              'subcategoryName': p.subcategoryName,
-              'storeId': p.storeId,
-              'storeName': p.storeName,
-              'name': p.name,
-              'imgUrl': p.imgUrl,
-              'price': p.price,
-              'compareAtPrice': p.compareAtPrice,
-              'offerPrice': p.offerPrice,
-              'offerExpiresAt': p.offerExpiresAt?.toIso8601String(),
-              'isOfferActive': p.isOfferActive,
-            },
-          )
-          .toList();
-      await storage.saveHomeOffersJson(jsonEncode(payload));
-    } catch (_) {
-      // Non-critical cache write failure.
+    final repo = getIt.isRegistered<ProductsRepository>()
+        ? getIt<ProductsRepository>()
+        : null;
+    final cacheStore = getIt.isRegistered<OffersCacheStore>()
+        ? getIt<OffersCacheStore>()
+        : (getIt.isRegistered<StorageService>()
+            ? OffersCacheStore(getIt<StorageService>())
+            : null);
+    _offersCubit = OffersCubit(
+      repository: repo,
+      cacheStore: cacheStore,
+      shuffleOnLoad: true,
+    );
+    if (repo != null) {
+      unawaited(reload());
+    } else {
+      unawaited(_offersCubit.reload());
     }
   }
 
   Future<void> reload({bool isRetry = false}) async {
-    if (!isRetry) {
-      _retryScheduler.reset();
-    } else {
-      _retryScheduler.cancel();
-    }
-    if (!getIt.isRegistered<ProductsRepository>()) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-      return;
-    }
-    if (_offers.isEmpty && !_isLoading && mounted) {
-      setState(() => _isLoading = true);
-    }
-    try {
-      final result = await getIt<ProductsRepository>().getOffers();
-      if (!mounted) return;
-      switch (result) {
-        case Success(data: final offers):
-          _retryScheduler.reset();
-          unawaited(_persistCache(offers));
-          setState(() {
-            _offers = List<CatalogProduct>.from(offers)..shuffle();
-            _isLoading = false;
-          });
-          _updateTimer();
-        case Failure():
-          setState(() {
-            _isLoading = false;
-          });
-          _retryScheduler.schedule(() {
-            if (mounted) reload(isRetry: true);
-          });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-        _retryScheduler.schedule(() {
-          if (mounted) reload(isRetry: true);
-        });
-      }
-    }
+    await _offersCubit.reload(isRetry: isRetry);
+    if (mounted) _updateTimer();
   }
 
   @override
@@ -196,7 +102,7 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
 
   @override
   void dispose() {
-    _retryScheduler.dispose();
+    _offersCubit.close();
     _timer?.cancel();
     _resumeTimer?.cancel();
     _scrollController.dispose();
@@ -219,20 +125,25 @@ class HomeOffersSectionState extends State<HomeOffersSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading && _offers.isEmpty) {
-      return const _HomeOffersSkeleton();
-    }
-    if (_offers.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    return BlocBuilder<OffersCubit, OffersState>(
+      bloc: _offersCubit,
+      builder: (context, offersState) {
+        if (offersState.isLoading && offersState.offers.isEmpty) {
+          return const _HomeOffersSkeleton();
+        }
+        if (offersState.offers.isEmpty) {
+          return const SizedBox.shrink();
+        }
 
-    if (!getIt.isRegistered<ShopCubit>()) {
-      return _buildContent(context, const []);
-    }
+        if (!getIt.isRegistered<ShopCubit>()) {
+          return _buildContent(context, const []);
+        }
 
-    return BlocBuilder<ShopCubit, ShopState>(
-      bloc: getIt<ShopCubit>(),
-      builder: (context, state) => _buildContent(context, state.cart),
+        return BlocBuilder<ShopCubit, ShopState>(
+          bloc: getIt<ShopCubit>(),
+          builder: (context, state) => _buildContent(context, state.cart),
+        );
+      },
     );
   }
 

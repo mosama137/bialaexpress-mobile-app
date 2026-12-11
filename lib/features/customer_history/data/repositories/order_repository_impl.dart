@@ -6,7 +6,6 @@ import '../../../../core/network/connectivity_cubit.dart';
 import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/network/result.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../../customer_order_details/domain/entities/shop_status_entry.dart';
 import '../../domain/entities/remote_order_summary.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../datasources/order_remote_datasource.dart';
@@ -183,17 +182,6 @@ class OrderRepositoryImpl implements OrderRepository {
   Future<Result<int?>> checkPromoCode(String promoCode) async {
     try {
       return Success(await _remote.checkPromoCode(promoCode));
-    } catch (e) {
-      return Failure(mapDioError(e));
-    }
-  }
-
-  @override
-  Future<Result<List<ShopStatusEntry>>> getShopStatus(
-    int shoppingOrderId,
-  ) async {
-    try {
-      return Success(await _remote.getShopStatus(shoppingOrderId));
     } catch (e) {
       return Failure(mapDioError(e));
     }

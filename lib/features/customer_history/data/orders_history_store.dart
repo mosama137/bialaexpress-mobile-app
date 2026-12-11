@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/services/session_lifecycle_hooks.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../customer_shop/presentation/cubit/shop_state.dart'
     show ShopItem, ShopPlace;
@@ -11,7 +12,7 @@ import '../domain/entities/history_order.dart';
 /// Persisted per-order snapshots, seeded at creation and replaced by successful
 /// remote observations on any page. Offline fallback never writes observations.
 @lazySingleton
-class OrdersHistoryStore {
+class OrdersHistoryStore implements OrdersChangeNotifier {
   static const int maxStoredOrders = 100;
 
   final SharedPreferences _prefs;

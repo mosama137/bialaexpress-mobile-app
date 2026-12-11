@@ -3,8 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/result.dart';
 import '../../../../core/services/fcm_service.dart';
-import '../../data/datasources/store_remote_datasource.dart';
 import '../../data/models/store_models.dart';
+import '../../domain/repositories/store_repository.dart';
 
 class StoreOrdersState extends Equatable {
   final List<StoreOrderModel> activeOrders;
@@ -60,7 +60,7 @@ class StoreOrdersState extends Equatable {
 }
 
 class StoreOrdersCubit extends Cubit<StoreOrdersState> {
-  final StoreRemoteDataSource _dataSource;
+  final StoreRepository _dataSource;
   final FcmService _fcmService;
 
   StoreOrdersCubit(this._dataSource, this._fcmService)

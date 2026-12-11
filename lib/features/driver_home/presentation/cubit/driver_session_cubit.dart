@@ -60,24 +60,24 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
 
   Future<Result<List<CaptainOrderEntity>>> _readRemoteOrders() async {
     try {
-      final dynamic allFuture = _getAvailableOrder.getAll();
-      if (allFuture is Future<Result<List<CaptainOrderEntity>>>) {
-        return await allFuture;
-      }
-    } catch (_) {}
-    final single = await _getAvailableOrder();
-    return switch (single) {
-      Success(data: final order) => Success(order != null ? [order] : const []),
-      Failure(message: final message) => Failure(message),
-    };
+      return await _getAvailableOrder.getAll();
+    } on TypeError {
+      // Compatibility fallback for isolated test mocks that stub only `call()`.
+      final single = await _getAvailableOrder();
+      return switch (single) {
+        Success(data: final order) => Success(order != null ? [order] : const []),
+        Failure(message: final message) => Failure(message),
+      };
+    }
   }
 
   Future<Result<String>> _callAccept(int? orderId) async {
     if (orderId != null) {
       try {
-        final dynamic future = _acceptOrder(orderId: orderId);
-        if (future is Future<Result<String>>) return await future;
-      } catch (_) {}
+        return await _acceptOrder(orderId: orderId);
+      } on TypeError {
+        return _acceptOrder();
+      }
     }
     return _acceptOrder();
   }
@@ -85,9 +85,10 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   Future<Result<void>> _callReject(int? orderId) async {
     if (orderId != null) {
       try {
-        final dynamic future = _rejectOrder(orderId: orderId);
-        if (future is Future<Result<void>>) return await future;
-      } catch (_) {}
+        return await _rejectOrder(orderId: orderId);
+      } on TypeError {
+        return _rejectOrder();
+      }
     }
     return _rejectOrder();
   }
@@ -95,9 +96,10 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
   Future<Result<void>> _callDeliver(int? orderId) async {
     if (orderId != null) {
       try {
-        final dynamic future = _deliverOrder(orderId: orderId);
-        if (future is Future<Result<void>>) return await future;
-      } catch (_) {}
+        return await _deliverOrder(orderId: orderId);
+      } on TypeError {
+        return _deliverOrder();
+      }
     }
     return _deliverOrder();
   }

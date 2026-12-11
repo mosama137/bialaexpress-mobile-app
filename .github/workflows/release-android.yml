@@ -112,6 +112,7 @@ jobs:
           flutter build appbundle --release \
             --obfuscate \
             --split-debug-info=build/symbols \
+            --dart-define-from-file=.env \
             --build-name="${{ steps.version.outputs.name }}" \
             --build-number="${{ steps.version.outputs.code }}"
           ls -lh build/app/outputs/bundle/release/app-release.aab

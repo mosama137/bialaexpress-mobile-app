@@ -1,10 +1,45 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 /// Single source of truth for the backend base URL and every API path used
-/// by this app (captain + client). Update an endpoint here, not at the call site.
+/// by this app (captain + client + store). Build with
+/// `--dart-define-from-file=.env` (or explicit `--dart-define=...`).
 class ApiConfig {
   ApiConfig._();
 
-  static const String baseUrl = 'https://130.110.247.98/api/v1';
-  static const String privacyPolicyUrl = 'https://130.110.247.98/privacy';
+  static const String _definedBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String _definedAppToken = String.fromEnvironment('APP_TOKEN');
+  static const String _definedPrivacyPolicyUrl =
+      String.fromEnvironment('PRIVACY_POLICY_URL');
+
+  static String _read(String defined, String key) {
+    final trimmed = defined.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    if (dotenv.isInitialized) {
+      return (dotenv.env[key] ?? '').trim();
+    }
+    return '';
+  }
+
+  static String get baseUrl {
+    final raw = _read(_definedBaseUrl, 'API_BASE_URL');
+    return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+  }
+  static String get appToken => _read(_definedAppToken, 'APP_TOKEN');
+
+  static String get privacyPolicyUrl {
+    final explicit = _read(_definedPrivacyPolicyUrl, 'PRIVACY_POLICY_URL');
+    if (explicit.isNotEmpty) return explicit;
+    final parsed = Uri.tryParse(baseUrl);
+    if (parsed != null && parsed.scheme == 'https' && parsed.host.isNotEmpty) {
+      return Uri(
+        scheme: parsed.scheme,
+        host: parsed.host,
+        port: parsed.hasPort ? parsed.port : null,
+        path: '/privacy',
+      ).toString();
+    }
+    return '';
+  }
 }
 
 class ApiEndpoints {
@@ -35,7 +70,6 @@ class ApiEndpoints {
   static const String clientProducts = '/client/products';
   static const String clientProductOffers = '/client/products/offers';
   static const String clientCheckPromo = '/client/check-promo';
-  static const String clientShopStatus = '/client/shop/status';
   // Note: 'cusomer' typo matches the live backend route exactly — do not "fix" it here.
   static const String customerService = '/client/cusomer-service';
   static const String clientBusyStatus = '/client/busy-status';

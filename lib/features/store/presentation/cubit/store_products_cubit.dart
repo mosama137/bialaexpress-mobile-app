@@ -2,8 +2,8 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/network/result.dart';
-import '../../data/datasources/store_remote_datasource.dart';
 import '../../data/models/store_models.dart';
+import '../../domain/repositories/store_repository.dart';
 
 class StoreProductsState extends Equatable {
   final List<StoreProductModel> products;
@@ -36,7 +36,7 @@ class StoreProductsState extends Equatable {
 }
 
 class StoreProductsCubit extends Cubit<StoreProductsState> {
-  final StoreRemoteDataSource _dataSource;
+  final StoreRepository _dataSource;
 
   StoreProductsCubit(this._dataSource) : super(const StoreProductsState());
 
