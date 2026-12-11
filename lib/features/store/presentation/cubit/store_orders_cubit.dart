@@ -11,7 +11,8 @@ class StoreOrdersState extends Equatable {
   final List<StoreOrderModel> historyOrders;
   final bool loadingActive;
   final bool loadingHistory;
-  final String? error;
+  final String? activeError;
+  final String? historyError;
   final Set<int> preparingIds;
 
   const StoreOrdersState({
@@ -19,24 +20,30 @@ class StoreOrdersState extends Equatable {
     this.historyOrders = const [],
     this.loadingActive = false,
     this.loadingHistory = false,
-    this.error,
+    this.activeError,
+    this.historyError,
     this.preparingIds = const {},
   });
+
+  String? get error => activeError ?? historyError;
 
   StoreOrdersState copyWith({
     List<StoreOrderModel>? activeOrders,
     List<StoreOrderModel>? historyOrders,
     bool? loadingActive,
     bool? loadingHistory,
-    String? error,
-    bool clearError = false,
+    String? activeError,
+    bool clearActiveError = false,
+    String? historyError,
+    bool clearHistoryError = false,
     Set<int>? preparingIds,
   }) => StoreOrdersState(
     activeOrders: activeOrders ?? this.activeOrders,
     historyOrders: historyOrders ?? this.historyOrders,
     loadingActive: loadingActive ?? this.loadingActive,
     loadingHistory: loadingHistory ?? this.loadingHistory,
-    error: clearError ? null : (error ?? this.error),
+    activeError: clearActiveError ? null : (activeError ?? this.activeError),
+    historyError: clearHistoryError ? null : (historyError ?? this.historyError),
     preparingIds: preparingIds ?? this.preparingIds,
   );
 
@@ -46,7 +53,8 @@ class StoreOrdersState extends Equatable {
     historyOrders,
     loadingActive,
     loadingHistory,
-    error,
+    activeError,
+    historyError,
     preparingIds,
   ];
 }
@@ -72,7 +80,7 @@ class StoreOrdersCubit extends Cubit<StoreOrdersState> {
 
   Future<void> loadActive({bool silent = false}) async {
     if (!silent) {
-      emit(state.copyWith(loadingActive: true, clearError: true));
+      emit(state.copyWith(loadingActive: true, clearActiveError: true));
     }
     final res = await _dataSource.getOrders(tab: 'active');
     if (isClosed) return;
@@ -82,17 +90,17 @@ class StoreOrdersCubit extends Cubit<StoreOrdersState> {
           state.copyWith(
             activeOrders: orders,
             loadingActive: false,
-            clearError: true,
+            clearActiveError: true,
           ),
         );
       case Failure(message: final message):
-        emit(state.copyWith(loadingActive: false, error: message));
+        emit(state.copyWith(loadingActive: false, activeError: message));
     }
   }
 
   Future<void> loadHistory({bool silent = false}) async {
     if (!silent) {
-      emit(state.copyWith(loadingHistory: true, clearError: true));
+      emit(state.copyWith(loadingHistory: true, clearHistoryError: true));
     }
     final res = await _dataSource.getOrders(tab: 'history');
     if (isClosed) return;
@@ -102,11 +110,11 @@ class StoreOrdersCubit extends Cubit<StoreOrdersState> {
           state.copyWith(
             historyOrders: orders,
             loadingHistory: false,
-            clearError: true,
+            clearHistoryError: true,
           ),
         );
       case Failure(message: final message):
-        emit(state.copyWith(loadingHistory: false, error: message));
+        emit(state.copyWith(loadingHistory: false, historyError: message));
     }
   }
 

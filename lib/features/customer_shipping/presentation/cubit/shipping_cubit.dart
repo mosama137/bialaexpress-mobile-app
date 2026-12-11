@@ -64,6 +64,7 @@ class ShippingCubit extends Cubit<ShippingState> {
     };
 
     final result = await _createOrderUseCase.call(body);
+    if (isClosed) return;
     switch (result) {
       case Success(data: final orderId):
         _ordersHistoryStore.addOrder(

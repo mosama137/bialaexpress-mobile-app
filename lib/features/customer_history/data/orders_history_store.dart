@@ -34,6 +34,16 @@ class OrdersHistoryStore {
     _detailById.clear();
   }
 
+  /// Rehydrates persisted snapshots from disk when returning to customer mode
+  /// after an in-session role switch.
+  void reloadFromDisk() {
+    if (_detailById.isNotEmpty) return;
+    _detailById.addAll(_load(_prefs));
+    if (!_controller.isClosed) {
+      _controller.add(null);
+    }
+  }
+
   /// Clears both in-memory snapshots and persisted disk history.
   Future<void> clear() async {
     _detailById.clear();
@@ -171,12 +181,21 @@ class OrdersHistoryStore {
         final localItem =
             localItems['${remoteItem.name}\u0000${remoteItem.unit}'];
         final imageUrl = remoteItem.imgUrl ?? localItem?.imgUrl;
-        if (imageUrl == null) return remoteItem;
-        return ShopItem(
-          name: remoteItem.name,
-          quantity: remoteItem.quantity,
-          unit: remoteItem.unit,
+        final price = remoteItem.price ?? localItem?.price;
+        final compareAtPrice =
+            remoteItem.compareAtPrice ?? localItem?.compareAtPrice;
+        final productId = remoteItem.productId ?? localItem?.productId;
+        if (imageUrl == remoteItem.imgUrl &&
+            price == remoteItem.price &&
+            compareAtPrice == remoteItem.compareAtPrice &&
+            productId == remoteItem.productId) {
+          return remoteItem;
+        }
+        return remoteItem.copyWith(
           imgUrl: imageUrl,
+          price: price,
+          compareAtPrice: compareAtPrice,
+          productId: productId,
         );
       }).toList();
 
@@ -186,6 +205,7 @@ class OrdersHistoryStore {
         status: remotePlace.status,
         category: remotePlace.category ?? localPlace.category,
         paidAmount: remotePlace.paidAmount ?? localPlace.paidAmount,
+        storeId: remotePlace.storeId ?? localPlace.storeId,
       );
     }).toList();
 

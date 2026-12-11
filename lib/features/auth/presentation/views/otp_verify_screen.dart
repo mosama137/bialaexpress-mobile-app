@@ -35,19 +35,26 @@ class OtpVerifyScreen extends StatelessWidget {
     }
     if ((phone == null || phone.trim().isEmpty) &&
         getIt.isRegistered<ApiClient>()) {
-      try {
-        final response = await getIt<ApiClient>().dio.get(
-          ApiEndpoints.customerService,
-        );
-        final fetched = response.data['data']['phone'] as String?;
-        if (fetched != null && fetched.trim().isNotEmpty) {
-          phone = fetched;
-          if (getIt.isRegistered<StorageService>()) {
-            await getIt<StorageService>().saveCustomerServicePhone(fetched);
+      final dio = getIt<ApiClient>().dio;
+      for (final endpoint in [
+        ApiEndpoints.publicCustomerService,
+        ApiEndpoints.customerService,
+      ]) {
+        try {
+          final response = await dio.get(endpoint);
+          final body = response.data;
+          final data = body is Map ? body['data'] : null;
+          final fetched = data is Map ? data['phone']?.toString() : null;
+          if (fetched != null && fetched.trim().isNotEmpty) {
+            phone = fetched;
+            if (getIt.isRegistered<StorageService>()) {
+              await getIt<StorageService>().saveCustomerServicePhone(fetched);
+            }
+            break;
           }
+        } catch (_) {
+          // Try next endpoint or fall through to error
         }
-      } catch (_) {
-        // Fall through to error
       }
     }
     if (!context.mounted) return;

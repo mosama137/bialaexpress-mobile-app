@@ -6,6 +6,7 @@ import 'core/network/api_client.dart';
 import 'core/services/app_rating_service.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/coverage_controller.dart';
+import 'core/services/notification_store.dart';
 import 'core/services/order_pressure_controller.dart';
 import 'core/services/user_profile_service.dart';
 import 'core/services/fcm_service.dart';
@@ -70,11 +71,19 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 
       getIt<ApiClient>().checkAppCompatibility();
       getIt<ApiClient>().ensureFreshSession();
-      getIt<OrdersHistoryStore>().notifyOrdersChanged();
+      if (getIt.isRegistered<NotificationStore>()) {
+        getIt<NotificationStore>().reload();
+      }
       final storage = getIt<StorageService>();
-      if (!storage.isLoggingOut && storage.getUserRole() == 'driver') {
+      final role = storage.getUserRole();
+      if (!storage.isLoggingOut && role == 'driver') {
         getIt<DriverSessionCubit>().refreshNow();
-      } else if (!storage.isLoggingOut && storage.getUserRole() == 'customer') {
+      } else if (!storage.isLoggingOut && role == 'store') {
+        if (getIt.isRegistered<FcmService>()) {
+          getIt<FcmService>().storeOrdersChanged.value++;
+        }
+      } else if (!storage.isLoggingOut && role == 'customer') {
+        getIt<OrdersHistoryStore>().notifyOrdersChanged();
         getIt<OrderPressureController>().refresh(force: true);
         getIt<UserProfileService>().refresh();
         if (getIt.isRegistered<PricingCubit>()) {

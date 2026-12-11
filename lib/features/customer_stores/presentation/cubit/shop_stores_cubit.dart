@@ -114,9 +114,23 @@ class ShopStoresCubit extends Cubit<ShopStoresState> {
     return _inFlight ??= _load().whenComplete(() => _inFlight = null);
   }
 
+  bool get _canLoadForCurrentSession {
+    final storage = _storage;
+    if (storage == null) return true;
+    if (storage.isLoggingOut) return false;
+    final role = storage.getUserRole();
+    return role == null || role == 'customer';
+  }
+
   Future<void> _load() async {
+    final generation = _storage?.sessionGeneration;
+    if (!_canLoadForCurrentSession) return;
     final result = await _getStoresUseCase.call();
     if (isClosed) return;
+    if (generation != null && _storage != null && !_storage.isCurrentSession(generation)) {
+      return;
+    }
+    if (!_canLoadForCurrentSession) return;
     switch (result) {
       case Success(data: final stores):
         _retryScheduler.reset();
@@ -128,7 +142,7 @@ class ShopStoresCubit extends Cubit<ShopStoresState> {
           emit(ShopStoresState.failed(message));
         }
         _retryScheduler.schedule(() {
-          if (!isClosed) load(forceRefresh: false);
+          if (!isClosed && _canLoadForCurrentSession) load(forceRefresh: false);
         });
     }
   }

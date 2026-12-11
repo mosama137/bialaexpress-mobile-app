@@ -318,27 +318,57 @@ class ApiClient {
     await _forceLogoutDisabledAccount(showDisabledMessage: false);
   }
 
-  /// True when the API answers with anything other than 503 — i.e. the
-  /// maintenance gate is open again.
+  /// Cancels all in-flight session-scoped requests and rotates the token so
+  /// subsequent requests (e.g. after a role switch) use a fresh cancel scope.
+  void cancelSessionRequests([String reason = 'Session changed']) {
+    _sessionRequests.cancel(reason);
+    _sessionRequests = CancelToken();
+  }
+
+  /// True when the API confirms maintenance mode is off.
   ///
-  /// Deliberately NOT `/health`: that route is registered *before*
-  /// `checkMaintenance` on the backend, so it answers 200 all through
-  /// maintenance and would report "up" forever. `/auth/refresh-token` sits
-  /// behind the gate; with no valid token it just answers 400/401, which is
-  /// all the signal needed here. Uses `_refreshDio` (no interceptors) so a
-  /// probe can't re-trigger the 401 refresh/logout logic.
+  /// Uses the public (app-token gated) `GET /auth/maintenance-status` probe.
+  /// If an older server responds with `404`, falls back to probing a protected
+  /// route behind `checkMaintenance` with the current access token so recovery
+  /// still works accurately without false positives from `/auth/refresh-token`.
   Future<bool> isBackendUp() async {
     try {
-      final response = await _refreshDio.post(
-        ApiEndpoints.refreshToken,
-        data: const <String, dynamic>{},
+      final response = await _refreshDio.get(
+        ApiEndpoints.maintenanceStatus,
         options: Options(validateStatus: (_) => true),
       );
       if (isAppTokenRejected(response.statusCode, response.data)) {
         updateRequiredNotifier.value = true;
         return false;
       }
-      return response.statusCode != 503;
+      if (response.statusCode == 200 && response.data is Map) {
+        final data = (response.data as Map)['data'];
+        if (data is Map && data['maintenance'] is bool) {
+          return !(data['maintenance'] as bool);
+        }
+      }
+      if (response.statusCode == 503) {
+        return false;
+      }
+      if (response.statusCode == 404) {
+        // Backwards-compatible fallback for older servers before
+        // `/auth/maintenance-status` is deployed.
+        final token = await _tokenStorage.getToken();
+        if (token == null || token.isEmpty) return false;
+        final fallback = await _refreshDio.get(
+          ApiEndpoints.clientBusyStatus,
+          options: Options(
+            headers: {'Authorization': 'Bearer $token'},
+            validateStatus: (_) => true,
+          ),
+        );
+        if (isAppTokenRejected(fallback.statusCode, fallback.data)) {
+          updateRequiredNotifier.value = true;
+          return false;
+        }
+        return fallback.statusCode != 503 && fallback.statusCode != 401;
+      }
+      return false;
     } catch (_) {
       // No connection / timeout — can't prove it's back, so treat as still down.
       return false;

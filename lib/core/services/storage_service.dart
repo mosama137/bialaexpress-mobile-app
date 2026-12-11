@@ -122,7 +122,11 @@ class StorageService extends ChangeNotifier {
   Future<void> _clearUserScopedCaches() async {
     final offlineCacheKeys = _prefs
         .getKeys()
-        .where((key) => key.startsWith(_offlineCachePrefix))
+        .where(
+          (key) =>
+              key.startsWith(_offlineCachePrefix) ||
+              key.startsWith('captain_collected_shops_'),
+        )
         .toList();
     await Future.wait([
       _prefs.remove(_cartKey),
@@ -628,7 +632,11 @@ class StorageService extends ChangeNotifier {
     final prescriptionDraftKey = _prescriptionDraftKey;
     final offlineCacheKeys = _prefs
         .getKeys()
-        .where((key) => key.startsWith(_offlineCachePrefix))
+        .where(
+          (key) =>
+              key.startsWith(_offlineCachePrefix) ||
+              key.startsWith('captain_collected_shops_'),
+        )
         .toList();
     final results = await Future.wait([
       _prefs.remove(_userRoleKey),

@@ -79,6 +79,9 @@ class OrderPressureController extends ChangeNotifier {
     }
   }
 
+  /// Resets cached order-pressure state immediately (e.g. on role switch/logout).
+  void reset() => _resetState();
+
   void _resetState() {
     if (_isBusy || _message != null || _lastFetchedAt != null) {
       _isBusy = false;

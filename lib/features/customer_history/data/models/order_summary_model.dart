@@ -14,6 +14,7 @@ List<ShopPlace> _parseShops(dynamic rawShops) {
       name: shop['shopName'] as String? ?? '',
       status: shop['status'] as String?,
       paidAmount: shop['paidAmount']?.toString(),
+      storeId: (shop['storeId'] as num?)?.toInt(),
       items: rawItems is List
           ? rawItems.whereType<Map<String, dynamic>>().map((item) {
               return ShopItem(
@@ -21,6 +22,9 @@ List<ShopPlace> _parseShops(dynamic rawShops) {
                 quantity: double.tryParse('${item['quantity'] ?? 0}') ?? 0,
                 unit: item['unit'] as String? ?? 'قطعة',
                 imgUrl: item['imgUrl'] as String?,
+                price: item['price']?.toString(),
+                compareAtPrice: item['compareAtPrice']?.toString(),
+                productId: (item['productId'] as num?)?.toInt(),
               );
             }).toList()
           : const [],
@@ -90,7 +94,7 @@ class OrderSummaryModel {
     formattedOrderId: json['formattedOrderId'] as String,
     type: json['type'] as String,
     status: json['status'] as String,
-    deliveryCost: double.parse(json['DeliveryCost'] as String),
+    deliveryCost: double.tryParse('${json['DeliveryCost'] ?? json['deliveryCost'] ?? 0}') ?? 0,
     collectedPrice: json['collectedPrice'] != null ? double.tryParse('${json['collectedPrice']}') : null,
     address: json['address'] as String?,
     from: json['from'] as String?,

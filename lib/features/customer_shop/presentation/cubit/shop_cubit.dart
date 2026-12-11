@@ -38,6 +38,18 @@ class ShopCubit extends Cubit<ShopState> {
     }
   }
 
+  /// Restores the persisted cart from disk when returning to customer mode
+  /// after a role switch (`USER` -> `STORE`/`CAPTAIN` -> `USER`).
+  void restoreForCurrentSession() {
+    if (isClosed || state.cart.isNotEmpty) return;
+    _suppressCartPersistence = true;
+    try {
+      _restoreCart();
+    } finally {
+      _suppressCartPersistence = false;
+    }
+  }
+
   /// Clears the in-memory cart and persisted cart snapshot.
   void reset() {
     if (isClosed) return;

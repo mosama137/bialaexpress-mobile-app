@@ -102,12 +102,15 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
     super.dispose();
   }
 
+  int _promoGeneration = 0;
+
   Future<void> _applyPromo() async {
     final code = _promoController.text.trim();
-    if (code.isEmpty) return;
+    if (code.isEmpty || _promoStatus == _PromoStatus.checking) return;
+    final generation = ++_promoGeneration;
     setState(() => _promoStatus = _PromoStatus.checking);
     final result = await _checkPromoUseCase(code);
-    if (!mounted) return;
+    if (!mounted || generation != _promoGeneration) return;
     switch (result) {
       case Success(data: final discount):
         final isValid = discount != null;
@@ -126,6 +129,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
   }
 
   void _clearPromo() {
+    _promoGeneration++;
     setState(() {
       _promoController.clear();
       _promoStatus = _PromoStatus.none;

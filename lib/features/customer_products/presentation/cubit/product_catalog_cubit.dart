@@ -161,15 +161,24 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
         final now = _now();
 
         if (batch.isNotModified && cached != null) {
+          final updatedCacheId = batch.cacheId ?? cached.cacheId;
           _writeMemoryCache(
             category,
             storeId,
             _CachedCatalog(
               fetchedAt: now,
-              cacheId: batch.cacheId ?? cached.cacheId,
+              cacheId: updatedCacheId,
               products: cached.products,
             ),
           );
+          await _persistCatalogToDisk(
+            category: category,
+            storeId: storeId,
+            cacheId: updatedCacheId,
+            fetchedAt: now,
+            products: cached.products,
+          );
+          if (isClosed || generation != _requestGeneration) return;
           emit(
             ProductCatalogState(
               status: ProductCatalogStatus.loaded,
@@ -193,38 +202,13 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
             products: products,
           ),
         );
-        try {
-          await _storageService!.saveProductCatalogJson(
-            category,
-            jsonEncode({
-              'version': 2,
-              'cacheId': batch.cacheId,
-              'fetchedAt': now.toIso8601String(),
-              'storeId': storeId,
-              'items': products
-                  .map(
-                    (product) => {
-                      'id': product.id,
-                      'category': product.category,
-                      'subcategoryId': product.subcategoryId,
-                      'subcategoryName': product.subcategoryName,
-                      'storeId': product.storeId,
-                      'name': product.name,
-                      'imgUrl': product.imgUrl,
-                      'price': product.price,
-                      'compareAtPrice': product.compareAtPrice,
-                      'offerPrice': product.offerPrice,
-                      'offerExpiresAt': product.offerExpiresAt?.toIso8601String(),
-                      'isOfferActive': product.isOfferActive,
-                    },
-                  )
-                  .toList(),
-            }),
-            storeId,
-          );
-        } catch (_) {
-          // A cache write failure must not hide a fresh server response.
-        }
+        await _persistCatalogToDisk(
+          category: category,
+          storeId: storeId,
+          cacheId: batch.cacheId,
+          fetchedAt: now,
+          products: products,
+        );
         if (isClosed || generation != _requestGeneration) return;
         _retryScheduler.reset();
         emit(
@@ -273,6 +257,49 @@ class ProductCatalogCubit extends Cubit<ProductCatalogState> {
     removeSessionInvalidationListener(_storageService, _clearMemoryCache);
     _retryScheduler.dispose();
     return super.close();
+  }
+
+  Future<void> _persistCatalogToDisk({
+    required String category,
+    required int? storeId,
+    required String? cacheId,
+    required DateTime fetchedAt,
+    required List<CatalogProduct> products,
+  }) async {
+    final storage = _storageService;
+    if (storage == null) return;
+    try {
+      await storage.saveProductCatalogJson(
+        category,
+        jsonEncode({
+          'version': 2,
+          'cacheId': cacheId,
+          'fetchedAt': fetchedAt.toIso8601String(),
+          'storeId': storeId,
+          'items': products
+              .map(
+                (product) => {
+                  'id': product.id,
+                  'category': product.category,
+                  'subcategoryId': product.subcategoryId,
+                  'subcategoryName': product.subcategoryName,
+                  'storeId': product.storeId,
+                  'name': product.name,
+                  'imgUrl': product.imgUrl,
+                  'price': product.price,
+                  'compareAtPrice': product.compareAtPrice,
+                  'offerPrice': product.offerPrice,
+                  'offerExpiresAt': product.offerExpiresAt?.toIso8601String(),
+                  'isOfferActive': product.isOfferActive,
+                },
+              )
+              .toList(),
+        }),
+        storeId,
+      );
+    } catch (_) {
+      // A cache write failure must not hide a fresh server response.
+    }
   }
 
   _CachedCatalog? _readCache(String category, int? storeId) {

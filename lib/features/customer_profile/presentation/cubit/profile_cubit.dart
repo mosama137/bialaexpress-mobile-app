@@ -92,9 +92,9 @@ class ProfileCubit extends Cubit<ProfileState> {
       return;
     }
     if (address != null &&
-        (address.trim().isEmpty || address.trim().length > 50)) {
+        (address.trim().isEmpty || address.trim().length > 255)) {
       emit(
-        ProfileNameUpdateError('أدخل العنوان (حتى 50 حرفاً)', currentProfile),
+        ProfileNameUpdateError('أدخل العنوان (حتى 255 حرفاً)', currentProfile),
       );
       return;
     }

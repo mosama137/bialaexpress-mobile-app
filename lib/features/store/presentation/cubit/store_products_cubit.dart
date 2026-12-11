@@ -125,8 +125,14 @@ class StoreProductsCubit extends Cubit<StoreProductsState> {
   }
 
   Future<String?> toggleStatus(int id, bool isActive) async {
-    final previous = state.products;
-    final optimistic = previous
+    bool? previousActive;
+    for (final p in state.products) {
+      if (p.id == id) {
+        previousActive = p.isActive;
+        break;
+      }
+    }
+    final optimistic = state.products
         .map((p) => p.id == id ? p.copyWith(isActive: isActive) : p)
         .toList();
     emit(state.copyWith(products: optimistic));
@@ -134,7 +140,12 @@ class StoreProductsCubit extends Cubit<StoreProductsState> {
     final res = await _dataSource.toggleProductStatus(id, isActive);
     if (isClosed) return null;
     if (res is Failure<void>) {
-      emit(state.copyWith(products: previous));
+      if (previousActive != null) {
+        final rolledBack = state.products
+            .map((p) => p.id == id ? p.copyWith(isActive: previousActive) : p)
+            .toList();
+        emit(state.copyWith(products: rolledBack));
+      }
       return res.message;
     }
     return null;

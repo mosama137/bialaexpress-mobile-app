@@ -130,9 +130,15 @@ class ActiveOrderStore {
       for (final saved in readCompleted()) saved.id: saved,
       active.id: active,
     };
+    const maxCompletedOrders = 100;
+    final bounded = completed.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final trimmed = bounded.length > maxCompletedOrders
+        ? bounded.sublist(0, maxCompletedOrders)
+        : bounded;
     if (!await _prefs.setString(
       _completedOrdersKey,
-      jsonEncode(completed.values.map(_encode).toList()),
+      jsonEncode(trimmed.map(_encode).toList()),
     )) {
       throw StateError('Unable to persist completed order');
     }
@@ -182,6 +188,8 @@ class ActiveOrderStore {
     deliveryCost: order.deliveryCost,
     collectedPrice: order.collectedPrice,
     address: order.address,
+    serviceAreaId: order.serviceAreaId,
+    serviceAreaName: order.serviceAreaName,
     from: order.from,
     to: order.to,
     receiverPhone: order.receiverPhone,

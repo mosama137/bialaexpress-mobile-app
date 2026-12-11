@@ -95,9 +95,23 @@ class PricingCubit extends Cubit<PricingState> {
     });
   }
 
+  bool get _canLoadForCurrentSession {
+    final storage = _storage;
+    if (storage == null) return true;
+    if (storage.isLoggingOut) return false;
+    final role = storage.getUserRole();
+    return role == null || role == 'customer';
+  }
+
   Future<void> _load() async {
+    final generation = _storage?.sessionGeneration;
+    if (!_canLoadForCurrentSession) return;
     final result = await _getPricingUseCase.call();
     if (isClosed) return;
+    if (generation != null && _storage != null && !_storage.isCurrentSession(generation)) {
+      return;
+    }
+    if (!_canLoadForCurrentSession) return;
     switch (result) {
       case Success(data: final pricing):
         _retryScheduler.reset();
@@ -109,7 +123,7 @@ class PricingCubit extends Cubit<PricingState> {
           emit(PricingError(message));
         }
         _retryScheduler.schedule(() {
-          if (!isClosed) load(force: false);
+          if (!isClosed && _canLoadForCurrentSession) load(force: false);
         });
     }
   }

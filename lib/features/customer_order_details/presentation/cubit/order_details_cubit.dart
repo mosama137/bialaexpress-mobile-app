@@ -37,10 +37,11 @@ class OrderDetailsCubit extends Cubit<OrderDetailsState> {
     final cached = orderId != null ? _store.detailFor(orderId) : null;
 
     // No single-order endpoint exists. Walk the existing pages until found,
-    // stopping offline; never present a creation-time status as a fresh read.
+    // stopping offline or at a bounded page cap to avoid rate-limit storms.
+    const maxSearchPages = 10;
     var page = 1;
     var result = await _listOrdersUseCase.call(page: page, limit: 20);
-    while (true) {
+    while (page < maxSearchPages) {
       if (isClosed || generation != _generation) return;
       if (result case Success(data: final rows, cachedAt: final resultCachedAt)) {
         if (_connectivity.isOffline ||

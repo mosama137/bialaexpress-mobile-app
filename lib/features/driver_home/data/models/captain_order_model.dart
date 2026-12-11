@@ -242,6 +242,8 @@ class CaptainOrderModel {
     'DeliveryCost': deliveryCost.toString(),
     'collectedPrice': collectedPrice.toString(),
     'address': address,
+    if (serviceAreaId != null) 'serviceAreaId': serviceAreaId,
+    if (serviceAreaName != null) 'serviceAreaName': serviceAreaName,
     'from': from,
     'to': to,
     'receiverPhone': receiverPhone,

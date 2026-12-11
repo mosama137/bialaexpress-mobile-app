@@ -1,8 +1,8 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/map_dio_error.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/services/user_profile_service.dart';
 import '../../../customer_profile/presentation/cubit/profile_state.dart';
@@ -41,15 +41,19 @@ class DriverProfileCubit extends Cubit<ProfileState> {
       ),
     );
     if (await _profileService.refresh() && !isClosed) {
-      emit(
-        ProfileLoaded(
-          profile: UserProfile(
-            name: _storageService.getFullName()!,
-            phone: _storageService.getPhoneNumber()!,
-            address: _storageService.getAddress(),
+      final refreshedName = _storageService.getFullName();
+      final refreshedPhone = _storageService.getPhoneNumber();
+      if (refreshedName != null && refreshedPhone != null) {
+        emit(
+          ProfileLoaded(
+            profile: UserProfile(
+              name: refreshedName,
+              phone: refreshedPhone,
+              address: _storageService.getAddress(),
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
   }
 
@@ -74,9 +78,9 @@ class DriverProfileCubit extends Cubit<ProfileState> {
       return;
     }
     if (address != null &&
-        (address.trim().isEmpty || address.trim().length > 50)) {
+        (address.trim().isEmpty || address.trim().length > 255)) {
       emit(
-        ProfileNameUpdateError('أدخل العنوان (حتى 50 حرفاً)', currentProfile),
+        ProfileNameUpdateError('أدخل العنوان (حتى 255 حرفاً)', currentProfile),
       );
       return;
     }
@@ -85,31 +89,26 @@ class DriverProfileCubit extends Cubit<ProfileState> {
           isClosed) {
         return;
       }
-      emit(
-        ProfileLoaded(
-          profile: UserProfile(
-            name: _storageService.getFullName()!,
-            phone: _storageService.getPhoneNumber()!,
-            address: _storageService.getAddress(),
-          ),
-        ),
-      );
-    } on DioException catch (e) {
-      final message = e.response?.data is Map
-          ? e.response?.data['message'] as String?
-          : null;
-      if (!isClosed) {
+      final updatedName = _storageService.getFullName();
+      final updatedPhone = _storageService.getPhoneNumber();
+      if (updatedName != null && updatedPhone != null) {
         emit(
-          ProfileNameUpdateError(
-            message ?? 'تعذر تحديث بيانات الحساب',
-            currentProfile,
+          ProfileLoaded(
+            profile: UserProfile(
+              name: updatedName,
+              phone: updatedPhone,
+              address: _storageService.getAddress(),
+            ),
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (!isClosed) {
         emit(
-          ProfileNameUpdateError('تعذر تحديث بيانات الحساب', currentProfile),
+          ProfileNameUpdateError(
+            mapDioError(e, fallbackMessage: 'تعذر تحديث بيانات الحساب'),
+            currentProfile,
+          ),
         );
       }
     }

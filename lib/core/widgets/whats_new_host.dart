@@ -68,7 +68,8 @@ class _WhatsNewHostState extends State<WhatsNewHost> {
     _storage?.addListener(_scheduleCheck);
     maintenanceNotifier.addListener(_scheduleCheck);
     updateRequiredNotifier.addListener(_scheduleCheck);
-    _scheduleCheck();
+    // Defer initial _scheduleCheck to didChangeDependencies so reading
+    // AppTourBlocker (InheritedWidget) never throws during initState.
   }
 
   @override

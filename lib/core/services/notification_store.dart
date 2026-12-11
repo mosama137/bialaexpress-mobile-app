@@ -101,6 +101,17 @@ class NotificationStore {
 
   int get unreadCount => readAll().where((n) => !n.read).length;
 
+  /// Reloads SharedPreferences from disk so notifications persisted by the
+  /// background FCM isolate become visible immediately on resume.
+  Future<void> reload() async {
+    try {
+      await _prefs.reload();
+    } catch (_) {
+      // Ignore in test environments where reload may be unsupported.
+    }
+    _notifyChanged();
+  }
+
   Future<void> markAllRead() async {
     final all = readAll()..forEach((n) => n.read = true);
     await _writeNewestFirst(all);

@@ -96,8 +96,8 @@ class AuthCubit extends Cubit<AuthState> {
     if (name.isEmpty ||
         name.length > 50 ||
         savedAddress.isEmpty ||
-        savedAddress.length > 50) {
-      emit(const AuthError('أدخل الاسم والعنوان (حتى 50 حرفاً لكل منهما)'));
+        savedAddress.length > 255) {
+      emit(const AuthError('أدخل الاسم (حتى 50 حرفاً) والعنوان (حتى 255 حرفاً)'));
       return;
     }
     if (serviceAreaId == null || serviceAreaId.trim().isEmpty) {
@@ -208,8 +208,6 @@ class AuthCubit extends Cubit<AuthState> {
       emit(const OtpSent());
       return;
     }
-    _otpRetryAt = now.add(const Duration(minutes: 30));
-    _updateGlobalRetryAt(_otpRetryAt);
     emit(const OtpSending());
     try {
       final result = await _requestOtp.call(phoneNumber);
@@ -217,6 +215,8 @@ class AuthCubit extends Cubit<AuthState> {
       switch (result) {
         case Success():
           _needsOtpResend = false;
+          _otpRetryAt = clock.now().add(const Duration(minutes: 30));
+          _updateGlobalRetryAt(_otpRetryAt);
           emit(const OtpSent());
         case Failure(
           message: final message,
@@ -226,8 +226,14 @@ class AuthCubit extends Cubit<AuthState> {
             final delay = Duration(seconds: retryAfter);
             try {
               if (delay.inSeconds == retryAfter) {
-                _otpRetryAt = clock.now().add(delay);
-                _updateGlobalRetryAt(_otpRetryAt);
+                final serverDeadline = clock.now().add(delay);
+                _otpRetryAt = serverDeadline;
+                _updateGlobalRetryAt(
+                  _latestDeadline(
+                    clock.now().add(const Duration(minutes: 30)),
+                    serverDeadline,
+                  ),
+                );
               }
             } on ArgumentError {
               // An invalid server deadline must not hide the original send error.
@@ -239,7 +245,7 @@ class AuthCubit extends Cubit<AuthState> {
       if (!isClosed) {
         emit(
           const OtpSendError(
-            'تعذر إرسال رمز التحقق، حاول مرة أخرى بعد انتهاء المهلة',
+            'تعذر إرسال رمز التحقق، تحقق من اتصالك بالإنترنت وحاول مرة أخرى',
           ),
         );
       }
@@ -278,9 +284,7 @@ class AuthCubit extends Cubit<AuthState> {
         );
         _registrationToken = null;
         _phoneNumber = null;
-
-        // Re-associate this device's FCM token with the freshly logged-in account.
-        unawaited(getIt<FcmService>().syncTokenWithBackend());
+        if (isClosed) return;
 
         // Multi-role accounts (CAPTAIN + USER, or STORE + USER) choose how to enter.
         if (user.availableRoles.length > 1) {
@@ -330,13 +334,18 @@ class AuthCubit extends Cubit<AuthState> {
       if (isClosed || !_storageService.isCurrentSession(generation)) return;
       await _storageService.setUserRole('driver');
       if (isClosed || !_storageService.isCurrentSession(generation)) return;
+      unawaited(getIt<FcmService>().syncTokenWithBackend());
       emit(AuthenticatedAsDriver(user));
     } else if (activeApiRole == 'STORE') {
       await _storageService.setUserRole('store');
-      if (!isClosed) emit(AuthenticatedAsStore(user));
+      if (isClosed) return;
+      unawaited(getIt<FcmService>().syncTokenWithBackend());
+      emit(AuthenticatedAsStore(user));
     } else {
       await _storageService.setUserRole('customer');
-      if (!isClosed) emit(AuthenticatedAsCustomer(user));
+      if (isClosed) return;
+      unawaited(getIt<FcmService>().syncTokenWithBackend());
+      emit(AuthenticatedAsCustomer(user));
     }
   }
 

@@ -98,12 +98,13 @@ class OrderRemoteDataSourceImpl implements OrderRemoteDataSource {
   Future<int?> checkPromoCode(String promoCode) async {
     final response = await _apiClient.dio.get(
       ApiEndpoints.clientCheckPromo,
-      data: {'promoCode': promoCode},
+      queryParameters: {'promoCode': promoCode},
     );
 
-    if (response.data['success'] == true) {
-      final data = response.data['data'];
-      if (data != null && data is Map<String, dynamic>) {
+    final body = response.data;
+    if (body is Map && body['success'] == true) {
+      final data = body['data'];
+      if (data is Map) {
         final discount = data['discount'];
         if (discount is num) {
           return discount.toInt();

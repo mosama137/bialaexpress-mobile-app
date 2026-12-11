@@ -236,9 +236,9 @@ void main() {
     await cubit.completeProfile(' ', 'Address');
     await cubit.completeProfile('a' * 51, 'Address');
     await cubit.completeProfile('Name', ' ');
-    await cubit.completeProfile('Name', 'a' * 51);
+    await cubit.completeProfile('Name', 'a' * 256);
     verifyNever(() => repository.completeRegistration(any(), any(), any()));
-    final address = 'ع' * 50;
+    final address = 'ع' * 255;
     when(
       () => repository.completeRegistration('token', 'Name', address),
     ).thenAnswer((_) async => Success(user('USER', address: address)));
@@ -270,6 +270,28 @@ void main() {
         verifyNever(() => repository.requestOtp('01100000000'));
         now = now.add(const Duration(seconds: 1620));
         await cubit.requestOtp('01000000000');
+        verify(() => repository.requestOtp('01000000000')).called(2);
+      });
+    },
+  );
+
+  test(
+    'transient network failure on requestOtp does not impose a 30-minute lockout',
+    () async {
+      var now = DateTime.utc(2026);
+      await withClock(Clock(() => now), () async {
+        when(() => repository.requestOtp('01000000000')).thenAnswer(
+          (_) async => const Failure('تعذر الاتصال بالإنترنت'),
+        );
+        await cubit.requestOtp('01000000000');
+        expect(cubit.state, isA<OtpSendError>());
+        expect(cubit.otpRetryAt, isNull);
+
+        when(() => repository.requestOtp('01000000000')).thenAnswer(
+          (_) async => const Success(null),
+        );
+        await cubit.requestOtp('01000000000');
+        expect(cubit.state, isA<OtpSent>());
         verify(() => repository.requestOtp('01000000000')).called(2);
       });
     },
