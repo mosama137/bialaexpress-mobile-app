@@ -75,6 +75,8 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
   _PromoStatus _promoStatus = _PromoStatus.none;
   String? _appliedPromoCode;
   late final int _sessionGeneration;
+  Timer? _notesDebounce;
+  bool _hasPendingNotesSave = false;
 
   @override
   void initState() {
@@ -90,11 +92,22 @@ class _ShopCartScreenState extends State<ShopCartScreen> with AppTourMixin {
 
   void _onNotesChanged() {
     if (_sessionGeneration != _storageService.sessionGeneration) return;
+    _hasPendingNotesSave = true;
+    _notesDebounce?.cancel();
+    _notesDebounce = Timer(const Duration(milliseconds: 400), _flushNotesSave);
+  }
+
+  void _flushNotesSave() {
+    if (!_hasPendingNotesSave) return;
+    _hasPendingNotesSave = false;
+    if (_sessionGeneration != _storageService.sessionGeneration) return;
     _storageService.saveCartNotes(_notesController.text);
   }
 
   @override
   void dispose() {
+    _notesDebounce?.cancel();
+    _flushNotesSave();
     _notesController.dispose();
     _promoController.dispose();
     _notesFocusNode.dispose();

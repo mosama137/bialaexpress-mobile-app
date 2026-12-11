@@ -219,19 +219,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
         _senderAddressController.text = refreshed;
       }
     });
-
-    for (final c in [
-      _nameController,
-      _phoneController,
-      _addressController,
-      _descriptionController,
-      _senderNameController,
-      _senderPhoneController,
-      _senderAddressController,
-      _collectedPriceController,
-    ]) {
-      c.addListener(_onFieldChanged);
-    }
   }
 
   void _startStepTour() => startTourOnce(
@@ -302,10 +289,6 @@ class _ShippingRequestScreenState extends State<_LegacyShippingRequestScreen>
     _descriptionFocusNode.dispose();
     _collectedPriceFocusNode.dispose();
     super.dispose();
-  }
-
-  void _onFieldChanged() {
-    setState(() {});
   }
 
   int _promoGeneration = 0;

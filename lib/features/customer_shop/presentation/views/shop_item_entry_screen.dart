@@ -1024,65 +1024,86 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
           textDirection: TextDirection.rtl,
           child: ColoredBox(
             color: AppColors.shopSurface,
-            child: CheckoutLayout(
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_isOther) ...[
-                    _buildPlaceNameCard(),
-                    const SizedBox(height: 12),
-                    _buildProductCard(),
-                  ] else ...[
-                    if (effectiveStore != null) ...[
-                      _buildStoreBannerCard(storesState, effectiveStore),
-                      const SizedBox(height: 12),
-                    ] else if (_hasStoreSection(storesState, storeNames)) ...[
-                      _buildStoreCard(storesState, storeNames),
-                      const SizedBox(height: 12),
-                    ],
-                    BlocBuilder<ProductCatalogCubit, ProductCatalogState>(
-                      bloc: _productCatalog,
-                      builder: (context, catalogState) {
-                        return Column(
+            child: BlocBuilder<ProductCatalogCubit, ProductCatalogState>(
+              bloc: _productCatalog,
+              builder: (context, catalogState) {
+                final isStoreOpen = _isCurrentStoreOpen(storesState);
+                final slivers = <Widget>[
+                  if (_isOther)
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildPlaceNameCard(),
+                          const SizedBox(height: 12),
+                          _buildProductCard(),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (effectiveStore != null) ...[
+                            _buildStoreBannerCard(storesState, effectiveStore),
+                            const SizedBox(height: 12),
+                          ] else if (_hasStoreSection(storesState, storeNames)) ...[
+                            _buildStoreCard(storesState, storeNames),
+                            const SizedBox(height: 12),
+                          ],
+                          _buildOffersSection(
+                            catalogState.products,
+                            existingItems,
+                            isStoreOpen: isStoreOpen,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildModeSelector(),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+                    ),
+                    if (_entryMode == ShopEntryMode.catalog)
+                      ..._buildCatalogSlivers(
+                        catalogState,
+                        existingItems,
+                        isStoreOpen: isStoreOpen,
+                      )
+                    else
+                      SliverToBoxAdapter(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildOffersSection(
-                              catalogState.products,
-                              existingItems,
-                              isStoreOpen: _isCurrentStoreOpen(storesState),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildModeSelector(),
-                            const SizedBox(height: 12),
-                            if (_entryMode == ShopEntryMode.catalog)
-                              _buildCatalogSection(
-                                catalogState,
+                            if (_isPharmacy) ...[
+                              _buildPrescriptionCard(
                                 existingItems,
-                                isStoreOpen: _isCurrentStoreOpen(storesState),
-                              )
-                            else ...[
-                              if (_isPharmacy) ...[
-                                _buildPrescriptionCard(
-                                  existingItems,
-                                  storesState,
-                                  storeNames,
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              _buildProductCard(),
+                                storesState,
+                                storeNames,
+                              ),
+                              const SizedBox(height: 12),
                             ],
+                            _buildProductCard(),
                           ],
-                        );
-                      },
+                        ),
+                      ),
+                  ],
+                  if (hasPurchases)
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: 12),
+                          _buildPurchasesCard(existingItems),
+                        ],
+                      ),
                     ),
-                  ],
-                  if (hasPurchases) ...[
-                    const SizedBox(height: 12),
-                    _buildPurchasesCard(existingItems),
-                  ],
-                ],
-              ),
-              footer: _buildFooter(context),
+                ];
+
+                return CheckoutLayout.slivers(
+                  slivers: slivers,
+                  footer: _buildFooter(context),
+                );
+              },
             ),
           ),
         ),
@@ -2171,14 +2192,14 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     );
   }
 
-  Widget _buildCatalogSection(
+  List<Widget> _buildCatalogSlivers(
     ProductCatalogState catalogState,
     List<ShopItem> liveExisting, {
     bool isStoreOpen = true,
   }) {
     if (catalogState.status == ProductCatalogStatus.loading &&
         catalogState.products.isEmpty) {
-      return const ListSkeleton();
+      return const [SliverToBoxAdapter(child: ListSkeleton())];
     }
 
     if (catalogState.status == ProductCatalogStatus.failed &&
@@ -2191,72 +2212,76 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 storeName,
               )
           : null;
-      return Container(
-        key: const Key('catalog_error_card'),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.wifi_off_rounded,
-              size: 40,
-              color: AppColors.error,
+      return [
+        SliverToBoxAdapter(
+          child: Container(
+            key: const Key('catalog_error_card'),
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
             ),
-            const SizedBox(height: 10),
-            Text(
-              catalogState.errorMessage ??
-                  'تعذر تحميل المنتجات. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            ElevatedButton.icon(
-              onPressed: apiCategory == null
-                  ? null
-                  : () => _productCatalog.load(
-                        apiCategory,
-                        storeId: storeId,
-                        forceRefresh: true,
-                      ),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text(
-                'إعادة المحاولة',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w700,
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.wifi_off_rounded,
+                  size: 40,
+                  color: AppColors.error,
                 ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.primaryDeep,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                const SizedBox(height: 10),
+                Text(
+                  catalogState.errorMessage ??
+                      'تعذر تحميل المنتجات. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  onPressed: apiCategory == null
+                      ? null
+                      : () => _productCatalog.load(
+                            apiCategory,
+                            storeId: storeId,
+                            forceRefresh: true,
+                          ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text(
+                    'إعادة المحاولة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.primaryDeep,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'أو يمكنك التبديل إلى "الطلب الحر" لكتابة طلبك يدوياً.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'أو يمكنك التبديل إلى "الطلب الحر" لكتابة طلبك يدوياً.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 11.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
+          ),
         ),
-      );
+      ];
     }
 
     // Extract unique subcategories in O(N) while preserving first-seen order
@@ -2284,67 +2309,73 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
     final totalFiltered = filtered as List<CatalogProduct>;
     final visibleProducts = totalFiltered.take(_visibleProductCount).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _catalogSearchController,
-          builder: (context, value, _) => TextField(
-            key: _catalogSearchKey,
-            controller: _catalogSearchController,
-            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-            decoration: _decoration(
-              hintText: 'ابحث عن منتج في هذا المتجر...',
-              prefixIcon: const Icon(
-                Icons.search_rounded,
-                size: 18,
-                color: AppColors.textSecondary,
-              ),
-              suffixIcon: value.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 16),
-                      onPressed: () {
-                        _catalogSearchController.clear();
-                        _searchDebounce?.cancel();
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _catalogSearchController,
+              builder: (context, value, _) => TextField(
+                key: _catalogSearchKey,
+                controller: _catalogSearchController,
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                decoration: _decoration(
+                  hintText: 'ابحث عن منتج في هذا المتجر...',
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    size: 18,
+                    color: AppColors.textSecondary,
+                  ),
+                  suffixIcon: value.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 16),
+                          onPressed: () {
+                            _catalogSearchController.clear();
+                            _searchDebounce?.cancel();
+                            setState(() {
+                              _debouncedSearchQuery = '';
+                              _visibleProductCount = 30;
+                            });
+                          },
+                        )
+                      : null,
+                  minHeight: 44,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                ),
+                onChanged: (val) {
+                  _searchDebounce?.cancel();
+                  if (val.trim().isEmpty) {
+                    if (_debouncedSearchQuery.isNotEmpty) {
+                      setState(() {
+                        _debouncedSearchQuery = '';
+                        _visibleProductCount = 30;
+                      });
+                    }
+                  } else {
+                    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+                      if (mounted) {
                         setState(() {
-                          _debouncedSearchQuery = '';
+                          _debouncedSearchQuery = val.trim();
                           _visibleProductCount = 30;
                         });
-                      },
-                    )
-                  : null,
-              minHeight: 44,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 8,
-              ),
-            ),
-            onChanged: (val) {
-              _searchDebounce?.cancel();
-              if (val.trim().isEmpty) {
-                if (_debouncedSearchQuery.isNotEmpty) {
-                  setState(() {
-                    _debouncedSearchQuery = '';
-                    _visibleProductCount = 30;
-                  });
-                }
-              } else {
-                _searchDebounce = Timer(const Duration(milliseconds: 250), () {
-                  if (mounted) {
-                    setState(() {
-                      _debouncedSearchQuery = val.trim();
-                      _visibleProductCount = 30;
+                      }
                     });
                   }
-                });
-              }
-            },
-          ),
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildSubcategoriesChips(subcategories),
+          ],
         ),
-        const SizedBox(height: 12),
-        _buildSubcategoriesChips(subcategories),
-        if (totalFiltered.isEmpty)
-          Container(
+      ),
+      if (totalFiltered.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: AppColors.white,
@@ -2384,19 +2415,18 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 ),
               ],
             ),
-          )
-        else ...[
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.65,
-            ),
-            itemCount: visibleProducts.length,
-            itemBuilder: (context, index) {
+          ),
+        )
+      else ...[
+        SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.65,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
               final product = visibleProducts[index];
               final qty = _getProductQuantity(product, liveExisting);
               return CatalogProductCard(
@@ -2409,36 +2439,40 @@ class _ShopItemEntryScreenState extends State<ShopItemEntryScreen>
                 onDecrement: () => _decrementCatalogProduct(product),
               );
             },
+            childCount: visibleProducts.length,
           ),
-          if (totalFiltered.length > _visibleProductCount) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _visibleProductCount += 30;
-                });
-              },
-              icon: const Icon(Icons.expand_more_rounded, size: 18),
-              label: Text(
-                'عرض المزيد من المنتجات (متبقي ${totalFiltered.length - _visibleProductCount})',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+        ),
+        if (totalFiltered.length > _visibleProductCount)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _visibleProductCount += 30;
+                  });
+                },
+                icon: const Icon(Icons.expand_more_rounded, size: 18),
+                label: Text(
+                  'عرض المزيد من المنتجات (متبقي ${totalFiltered.length - _visibleProductCount})',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primaryDark,
-                side: const BorderSide(color: AppColors.primaryMuted),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryDark,
+                  side: const BorderSide(color: AppColors.primaryMuted),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 10),
               ),
             ),
-          ],
-        ],
+          ),
       ],
-    );
+    ];
   }
 }

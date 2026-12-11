@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -25,6 +27,7 @@ class StoreProductsScreen extends StatefulWidget {
 
 class _StoreProductsScreenState extends State<StoreProductsScreen> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
   int? _selectedSubcategoryId;
   _ProductStatusFilter _statusFilter = _ProductStatusFilter.all;
@@ -32,8 +35,24 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    if (value.trim().isEmpty) {
+      if (_searchQuery.isNotEmpty) {
+        setState(() => _searchQuery = '');
+      }
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted && _searchQuery != value) {
+        setState(() => _searchQuery = value);
+      }
+    });
   }
 
   List<StoreProductModel> _filter(List<StoreProductModel> products) {
@@ -224,61 +243,67 @@ class _StoreProductsScreenState extends State<StoreProductsScreen> {
                     ),
                     const SizedBox(height: 10),
                     // Modern search input
-                    TextField(
-                      controller: _searchController,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 13.5,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'ابحث باسم المنتج...',
-                        hintStyle: const TextStyle(
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (context, value, _) => TextField(
+                        controller: _searchController,
+                        onChanged: _onSearchChanged,
+                        style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 13.5,
-                          color: AppColors.olive,
                         ),
-                        prefixIcon: const Icon(
-                          Icons.search_rounded,
-                          color: AppColors.primaryDark,
-                          size: 20,
-                        ),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: AppColors.olive,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: AppColors.shopSurface,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: AppColors.primaryLightTint,
+                        decoration: InputDecoration(
+                          hintText: 'ابحث باسم المنتج...',
+                          hintStyle: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13.5,
+                            color: AppColors.olive,
                           ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: AppColors.primaryLightTint,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
                             color: AppColors.primaryDark,
-                            width: 1.4,
+                            size: 20,
+                          ),
+                          suffixIcon: value.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: AppColors.olive,
+                                  ),
+                                  onPressed: () {
+                                    _searchDebounce?.cancel();
+                                    _searchController.clear();
+                                    if (_searchQuery.isNotEmpty) {
+                                      setState(() => _searchQuery = '');
+                                    }
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: AppColors.shopSurface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(
+                              color: AppColors.primaryLightTint,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(
+                              color: AppColors.primaryLightTint,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(
+                              color: AppColors.primaryDark,
+                              width: 1.4,
+                            ),
                           ),
                         ),
                       ),

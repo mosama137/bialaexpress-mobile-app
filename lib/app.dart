@@ -59,6 +59,15 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     getIt<CoverageController>().onLifecycleState(state);
+    if (getIt.isRegistered<DriverSessionCubit>()) {
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        getIt<DriverSessionCubit>().setAppForegrounded(false);
+      } else if (state == AppLifecycleState.resumed) {
+        getIt<DriverSessionCubit>().setAppForegrounded(true);
+      }
+    }
     // FirebaseMessaging.onMessage only fires while foregrounded, so a push
     // that arrives while backgrounded never nudges history/home to refetch.
     // Catch up here instead of leaving the UI stale until a manual pull.

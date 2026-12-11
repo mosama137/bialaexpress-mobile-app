@@ -99,7 +99,24 @@ class NotificationStore {
     }
   }
 
-  int get unreadCount => readAll().where((n) => !n.read).length;
+  String? _cachedKey;
+  int? _cachedUnreadCount;
+
+  void _invalidateUnreadCache() {
+    _cachedKey = null;
+    _cachedUnreadCount = null;
+  }
+
+  int get unreadCount {
+    final key = _key;
+    if (_cachedKey == key && _cachedUnreadCount != null) {
+      return _cachedUnreadCount!;
+    }
+    final count = readAll().where((n) => !n.read).length;
+    _cachedKey = key;
+    _cachedUnreadCount = count;
+    return count;
+  }
 
   /// Reloads SharedPreferences from disk so notifications persisted by the
   /// background FCM isolate become visible immediately on resume.
@@ -109,17 +126,22 @@ class NotificationStore {
     } catch (_) {
       // Ignore in test environments where reload may be unsupported.
     }
+    _invalidateUnreadCache();
     _notifyChanged();
   }
 
   Future<void> markAllRead() async {
     final all = readAll()..forEach((n) => n.read = true);
     await _writeNewestFirst(all);
+    _cachedKey = _key;
+    _cachedUnreadCount = 0;
     _notifyChanged();
   }
 
   Future<void> clearAll() async {
     await _prefs.remove(_key);
+    _cachedKey = _key;
+    _cachedUnreadCount = 0;
     _notifyChanged();
   }
 
@@ -134,6 +156,8 @@ class NotificationStore {
     if (index == -1) return -1;
     newestFirst.removeAt(index);
     await _writeNewestFirst(newestFirst);
+    _cachedKey = _key;
+    _cachedUnreadCount = newestFirst.where((n) => !n.read).length;
     _notifyChanged();
     return index;
   }
@@ -144,11 +168,14 @@ class NotificationStore {
     final clampedIndex = index.clamp(0, newestFirst.length);
     newestFirst.insert(clampedIndex, notification);
     await _writeNewestFirst(newestFirst);
+    _cachedKey = _key;
+    _cachedUnreadCount = newestFirst.where((n) => !n.read).length;
     _notifyChanged();
   }
 
   Future<void> add(AppNotification notification) async {
     await addFromPrefs(_prefs, notification);
+    _invalidateUnreadCache();
     _notifyChanged();
   }
 

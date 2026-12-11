@@ -23,20 +23,35 @@ class StoreOrdersScreen extends StatefulWidget {
 
 class _StoreOrdersScreenState extends State<StoreOrdersScreen>
     with SingleTickerProviderStateMixin {
+  static const _tabReloadThrottle = Duration(seconds: 15);
   late final TabController _tabController;
   _ActiveOrderFilter _activeFilter = _ActiveOrderFilter.all;
+  DateTime? _lastActiveTabReload;
+  DateTime? _lastHistoryTabReload;
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _lastActiveTabReload = now;
+    _lastHistoryTabReload = now;
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
+        final currentNow = DateTime.now();
         if (_tabController.index == 0) {
-          context.read<StoreOrdersCubit>().loadActive(silent: true);
+          if (_lastActiveTabReload == null ||
+              currentNow.difference(_lastActiveTabReload!) >= _tabReloadThrottle) {
+            _lastActiveTabReload = currentNow;
+            context.read<StoreOrdersCubit>().loadActive(silent: true);
+          }
         } else {
-          context.read<StoreOrdersCubit>().loadHistory(silent: true);
+          if (_lastHistoryTabReload == null ||
+              currentNow.difference(_lastHistoryTabReload!) >= _tabReloadThrottle) {
+            _lastHistoryTabReload = currentNow;
+            context.read<StoreOrdersCubit>().loadHistory(silent: true);
+          }
         }
       }
     });

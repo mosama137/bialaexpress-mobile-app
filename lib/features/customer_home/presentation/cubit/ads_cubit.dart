@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:injectable/injectable.dart';
@@ -54,11 +56,12 @@ class AdsCubit extends Cubit<List<Ad>> {
     switch (result) {
       case Success(data: final ads):
         _retryScheduler.reset();
-        await _syncCache(previous: baseline, next: ads);
-        if (isClosed) return;
         await _persistAds(ads);
         if (isClosed) return;
         emit(List<Ad>.from(ads)..shuffle());
+        // Pre-fetch/evict ad images in background so banner rendering is never
+        // blocked waiting on remote image downloads.
+        unawaited(_syncCache(previous: baseline, next: ads));
       case Failure():
         if (baseline.isEmpty) {
           emit(const []); // carousel already hides when empty — matches existing UX

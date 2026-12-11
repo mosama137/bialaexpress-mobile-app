@@ -225,4 +225,93 @@ void main() {
     expect(find.text('Submit').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'CheckoutLayout.slivers lazily virtualizes SliverGrid and preserves focus across IME/resizes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+
+      final controller = ScrollController();
+      final focusNode = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focusNode.dispose);
+      final builtIndices = <int>{};
+      var taps = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CheckoutLayout.slivers(
+              controller: controller,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: TextFormField(
+                    focusNode: focusNode,
+                    validator: (_) => 'Review search',
+                  ),
+                ),
+                SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisExtent: 120,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    builtIndices.add(index);
+                    return SizedBox(
+                      height: 120,
+                      child: Text('Product $index'),
+                    );
+                  }, childCount: 100),
+                ),
+              ],
+              footer: SizedBox(
+                height: 120,
+                child: ElevatedButton(
+                  onPressed: () => taps++,
+                  child: const Text('Submit slivers'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // SliverGrid must build only viewport + cacheExtent items, not all 100.
+      expect(builtIndices.length, lessThan(40));
+      expect(find.text('Submit slivers').hitTestable(), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField), 'Milk');
+      final fieldState = tester.state<FormFieldState<String>>(
+        find.byType(TextFormField),
+      );
+      fieldState.validate();
+      await tester.pump();
+
+      for (final (size, keyboardHeight) in [
+        (const Size(900, 400), 0.0),
+        (const Size(900, 400), 320.0),
+        (const Size(400, 800), 0.0),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboardHeight);
+        await tester.pumpAndSettle();
+
+        expect(tester.state(find.byType(TextFormField)), same(fieldState));
+        expect(fieldState.value, 'Milk');
+        expect(fieldState.errorText, 'Review search');
+        expect(focusNode.hasFocus, isTrue);
+        expect(controller.positions.length, 1);
+        expect(tester.takeException(), isNull);
+      }
+
+      controller.jumpTo(controller.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Submit slivers'));
+      expect(taps, 1);
+    },
+  );
 }

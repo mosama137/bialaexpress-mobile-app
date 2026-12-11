@@ -5,13 +5,26 @@ import 'package:flutter/material.dart';
 class CheckoutLayout extends StatefulWidget {
   const CheckoutLayout({
     super.key,
-    required this.content,
+    required Widget content,
     required this.footer,
     this.controller,
     this.padding = const EdgeInsets.all(16),
-  });
+  }) : _content = content,
+       _slivers = null;
 
-  final Widget content;
+  /// Sliver-based layout enabling true lazy viewport virtualization (e.g.
+  /// `SliverGrid` / `SliverList`) without `shrinkWrap: true`.
+  const CheckoutLayout.slivers({
+    super.key,
+    required List<Widget> slivers,
+    required this.footer,
+    this.controller,
+    this.padding = const EdgeInsets.all(16),
+  }) : _content = null,
+       _slivers = slivers;
+
+  final Widget? _content;
+  final List<Widget>? _slivers;
   final Widget footer;
   final ScrollController? controller;
   final EdgeInsetsGeometry padding;
@@ -40,6 +53,33 @@ class _CheckoutLayoutState extends State<CheckoutLayout> {
             constraints.maxHeight <
             480 * MediaQuery.textScalerOf(context).scale(16) / 16;
         final controller = _controller;
+        final slivers = widget._slivers;
+        if (slivers != null) {
+          _shortWindow = shortWindow;
+          // Keep the CustomScrollView and its sliver tree at identical element
+          // positions across short/tall transitions so form fields and focus
+          // remain intact when the soft keyboard opens or the window resizes.
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: CustomScrollView(
+                  controller: controller,
+                  primary: false,
+                  slivers: [
+                    SliverPadding(
+                      padding: widget.padding,
+                      sliver: SliverMainAxisGroup(slivers: slivers),
+                    ),
+                    if (shortWindow) SliverToBoxAdapter(child: widget.footer),
+                  ],
+                ),
+              ),
+              if (!shortWindow) widget.footer,
+            ],
+          );
+        }
+
         if (_shortWindow != null &&
             _shortWindow != shortWindow &&
             controller.hasClients) {
@@ -85,7 +125,7 @@ class _CheckoutLayoutState extends State<CheckoutLayout> {
                         ? const NeverScrollableScrollPhysics()
                         : null,
                     padding: widget.padding,
-                    child: widget.content,
+                    child: widget._content!,
                   ),
                 ),
                 widget.footer,

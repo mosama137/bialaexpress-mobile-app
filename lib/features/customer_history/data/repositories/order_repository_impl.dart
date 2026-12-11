@@ -28,7 +28,14 @@ class OrderRepositoryImpl implements OrderRepository {
     this._connectivity,
     this._history,
     this._storage,
-  );
+  ) {
+    addSessionInvalidationListener(_storage, _clearRevisionMaps);
+  }
+
+  void _clearRevisionMaps() {
+    _observedRevisions.clear();
+    _cacheRevisions.clear();
+  }
 
   /// Public so OrderDetailsCubit's read path for the same underlying list
   /// uses the identical key instead of duplicating the string.

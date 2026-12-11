@@ -159,8 +159,24 @@ class DriverSessionCubit extends Cubit<DriverSessionState> {
     _startPolling();
   }
 
+  bool _isBackgrounded = false;
+
+  /// Pauses periodic polling while the app is backgrounded to save battery
+  /// and network traffic, and resumes cleanly when foregrounded again.
+  void setAppForegrounded(bool foregrounded) {
+    final backgrounded = !foregrounded;
+    if (_isBackgrounded == backgrounded) return;
+    _isBackgrounded = backgrounded;
+    if (backgrounded) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    } else if (state is DriverSessionReady) {
+      _startPolling();
+    }
+  }
+
   void _startPolling() {
-    if (!_isCurrentSession(_sessionEpoch) || _connectivity.isOffline) return;
+    if (_isBackgrounded || !_isCurrentSession(_sessionEpoch) || _connectivity.isOffline) return;
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(pollInterval, (_) => _pollTick());
   }
