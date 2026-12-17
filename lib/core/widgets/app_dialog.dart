@@ -121,12 +121,16 @@ class AppDialog {
     );
   }
 
+  static const int maxAmount = 10000;
+  static const int maxAmountCents = maxAmount * 100;
+
   static Future<String?> amount(
     BuildContext context, {
     required String title,
     required String message,
     required String fieldLabel,
     String? initialValue,
+    int maxAmountCents = AppDialog.maxAmountCents,
     String primaryLabel = 'تأكيد',
     String? secondaryLabel = 'تراجع',
   }) {
@@ -137,6 +141,7 @@ class AppDialog {
         message: message,
         fieldLabel: fieldLabel,
         initialValue: initialValue,
+        maxAmountCents: maxAmountCents,
         primaryLabel: primaryLabel,
         secondaryLabel: secondaryLabel,
       ),
@@ -149,6 +154,7 @@ class _AmountDialog extends StatefulWidget {
   final String message;
   final String fieldLabel;
   final String? initialValue;
+  final int maxAmountCents;
   final String primaryLabel;
   final String? secondaryLabel;
 
@@ -157,6 +163,7 @@ class _AmountDialog extends StatefulWidget {
     required this.message,
     required this.fieldLabel,
     required this.initialValue,
+    required this.maxAmountCents,
     required this.primaryLabel,
     required this.secondaryLabel,
   });
@@ -177,27 +184,34 @@ class _AmountDialogState extends State<_AmountDialog> {
     super.dispose();
   }
 
-  String? _normalizedAmount() {
+  ({String? amount, String? error}) _validateAmount() {
     final raw = _controller.text.trim();
-    if (raw.isEmpty) return '0.00';
+    if (raw.isEmpty) return (amount: '0.00', error: null);
     if (!RegExp(r'^(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$').hasMatch(raw)) {
-      return null;
+      return (amount: null, error: 'أدخل مبلغاً صحيحاً');
     }
     try {
       final cents = moneyCents(raw);
-      return cents < 0 ? null : centsMoney(cents);
+      if (cents < 0) return (amount: null, error: 'أدخل مبلغاً صحيحاً');
+      if (cents > widget.maxAmountCents) {
+        return (
+          amount: null,
+          error: 'الحد الأقصى للمبلغ المدفوع هو 10,000 ج.م',
+        );
+      }
+      return (amount: centsMoney(cents), error: null);
     } on FormatException {
-      return null;
+      return (amount: null, error: 'أدخل مبلغاً صحيحاً');
     }
   }
 
   void _submit() {
-    final amount = _normalizedAmount();
-    if (amount == null) {
-      setState(() => _error = 'أدخل مبلغاً صحيحاً');
+    final validation = _validateAmount();
+    if (validation.amount == null) {
+      setState(() => _error = validation.error ?? 'أدخل مبلغاً صحيحاً');
       return;
     }
-    Navigator.of(context).pop(amount);
+    Navigator.of(context).pop(validation.amount);
   }
 
   @override

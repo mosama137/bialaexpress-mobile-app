@@ -55,7 +55,34 @@ void main() {
     await openDialog();
     await tester.enterText(
       find.byKey(const Key('amount-dialog-field')),
-      'abc',
+      '10000',
+    );
+    await tester.tap(find.text('تأكيد'));
+    await tester.pumpAndSettle();
+    expect(result, '10000.00');
+
+    await openDialog();
+    await tester.enterText(
+      find.byKey(const Key('amount-dialog-field')),
+      '10000.01',
+    );
+    await tester.tap(find.text('تأكيد'));
+    await tester.pump();
+    expect(find.text('الحد الأقصى للمبلغ المدفوع هو 10,000 ج.م'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('amount-dialog-field')),
+      '99999999',
+    );
+    await tester.tap(find.text('تأكيد'));
+    await tester.pump();
+    expect(find.text('الحد الأقصى للمبلغ المدفوع هو 10,000 ج.م'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('amount-dialog-field')),
+      '00',
     );
     await tester.tap(find.text('تأكيد'));
     await tester.pump();
