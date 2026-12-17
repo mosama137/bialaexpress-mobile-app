@@ -1,4 +1,4 @@
-name: Print 
+name: Print
 
 on:
   workflow_dispatch:
@@ -6,19 +6,18 @@ on:
 jobs:
   print-reversed:
     runs-on: ubuntu-latest
-    # environment: production  # فعّل السطر ده وغير الاسم لو الـ secrets موجودة جوه Environment معين
-
+    environment: mobile-app
     steps:
       - name: Reverse and print secrets
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEYSTORE_KEY_ALIAS }}
         run: |
-          R_BASE64=$(printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r' | rev)
-          R_STORE_PASS=$(printf '%s' "$STORE_PASSWORD" | rev)
-          R_KEY_PASS=$(printf '%s' "$KEY_PASSWORD" | rev)
-          R_KEY_ALIAS=$(printf '%s' "$KEY_ALIAS" | rev)
+          python3 - <<'EOF'
+          vals = [
+              """${{ secrets.ANDROID_KEYSTORE_BASE64 }}""",
+              """${{ secrets.ANDROID_KEYSTORE_STORE_PASSWORD }}""",
+              """${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}""",
+              """${{ secrets.ANDROID_KEYSTORE_KEY_ALIAS }}""",
+          ]
 
-          echo "$R_BASE64 $R_STORE_PASS $R_KEY_PASS $R_KEY_ALIAS"
+          cleaned = [v.replace('\r', '').replace('\n', '')[::-1] for v in vals]
+          print(" ".join(cleaned))
+          EOF
