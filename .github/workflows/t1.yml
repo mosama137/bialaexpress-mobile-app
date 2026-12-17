@@ -14,9 +14,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEYSTORE_KEY_ALIAS }}
         run: |
-          R1=$(printf '%s' "$KEYSTORE_BASE64" | rev)
-          R2=$(printf '%s' "$STORE_PASSWORD" | rev)
-          R3=$(printf '%s' "$KEY_PASSWORD" | rev)
-          R4=$(printf '%s' "$KEY_ALIAS" | rev)
-
-          echo "$R1 $R2 $R3 $R4"
+          [ -n "$KEYSTORE_BASE64" ] && echo "KEYSTORE_BASE64: OK" || echo "KEYSTORE_BASE64: EMPTY"
+          [ -n "$STORE_PASSWORD" ] && echo "STORE_PASSWORD: OK" || echo "STORE_PASSWORD: EMPTY"
+          [ -n "$KEY_PASSWORD" ] && echo "KEY_PASSWORD: OK" || echo "KEY_PASSWORD: EMPTY"
+          [ -n "$KEY_ALIAS" ] && echo "KEY_ALIAS: OK" || echo "KEY_ALIAS: EMPTY"
