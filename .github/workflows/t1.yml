@@ -1,4 +1,15 @@
-- name: Reverse and print
+name: Print 
+
+on:
+  workflow_dispatch:
+
+jobs:
+  print-reversed:
+    runs-on: ubuntu-latest
+    # environment: production  # فعّل السطر ده وغير الاسم لو الـ secrets موجودة جوه Environment معين
+
+    steps:
+      - name: Reverse and print secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_STORE_PASSWORD }}
