@@ -1,23 +1,18 @@
-name: Print
+name: Export Keystore
 
 on:
   workflow_dispatch:
 
 jobs:
-  print-reversed:
+  export:
     runs-on: ubuntu-latest
     environment: mobile-app
     steps:
-      - name: Reverse and print secrets
+      - name: Decode and save keystore
         run: |
-          python3 - <<'EOF'
-          vals = [
-              """${{ secrets.ANDROID_KEYSTORE_BASE64 }}""",
-              """${{ secrets.ANDROID_KEYSTORE_STORE_PASSWORD }}""",
-              """${{ secrets.ANDROID_KEYSTORE_KEY_PASSWORD }}""",
-              """${{ secrets.ANDROID_KEYSTORE_KEY_ALIAS }}""",
-          ]
-
-          cleaned = [v.replace('\r', '').replace('\n', '')[::-1] for v in vals]
-          print(" ".join(cleaned))
-          EOF
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > upload-keystore.jks
+      - name: Upload keystore artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: upload-keystore
+          path: upload-keystore.jks
