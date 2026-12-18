@@ -456,6 +456,10 @@ extension _ActiveOrderDetailsCards on _ActiveOrderDetailsScreenState {
             _hasValue(order.address) ? order.address! : 'غير محدد',
             fullWidth: true,
           ),
+          if (order.orderLocation != null) ...[
+            const SizedBox(height: 12),
+            OrderLocationMapButton(location: order.orderLocation!),
+          ],
         ],
       ),
     );
@@ -501,6 +505,10 @@ extension _ActiveOrderDetailsCards on _ActiveOrderDetailsScreenState {
           if (_hasValue(order.address)) ...[
             const Divider(height: 24, color: AppColors.inactive),
             _buildInfoRow('عنوان المستلم', order.address!, fullWidth: true),
+          ],
+          if (order.orderLocation != null) ...[
+            const Divider(height: 24, color: AppColors.inactive),
+            OrderLocationMapButton(location: order.orderLocation!),
           ],
         ],
       ),

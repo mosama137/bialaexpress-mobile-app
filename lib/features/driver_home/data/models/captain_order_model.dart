@@ -132,6 +132,7 @@ class CaptainOrderModel {
   final String? address;
   final String? serviceAreaId;
   final String? serviceAreaName;
+  final CaptainOrderLocation? orderLocation;
   final String? from;
   final String? to;
   final String receiverPhone;
@@ -158,6 +159,7 @@ class CaptainOrderModel {
     this.address,
     this.serviceAreaId,
     this.serviceAreaName,
+    this.orderLocation,
     this.from,
     this.to,
     required this.receiverPhone,
@@ -207,6 +209,7 @@ class CaptainOrderModel {
               : null),
       serviceAreaId: json['serviceAreaId']?.toString(),
       serviceAreaName: json['serviceAreaName']?.toString(),
+      orderLocation: CaptainOrderLocation.tryFromJson(json['orderLocation']),
       from: json['from'] as String?,
       to: json['to'] as String?,
       receiverPhone: json['receiverPhone'] as String? ?? '',
@@ -244,6 +247,7 @@ class CaptainOrderModel {
     'address': address,
     if (serviceAreaId != null) 'serviceAreaId': serviceAreaId,
     if (serviceAreaName != null) 'serviceAreaName': serviceAreaName,
+    if (orderLocation != null) 'orderLocation': orderLocation!.toJson(),
     'from': from,
     'to': to,
     'receiverPhone': receiverPhone,
@@ -274,6 +278,7 @@ class CaptainOrderModel {
     address: address,
     serviceAreaId: serviceAreaId,
     serviceAreaName: serviceAreaName,
+    orderLocation: orderLocation,
     from: from,
     to: to,
     receiverPhone: receiverPhone,

@@ -280,6 +280,76 @@ class CaptainShoppingDetails extends Equatable {
   List<Object?> get props => [id, shopCount, shops];
 }
 
+class CaptainOrderLocation extends Equatable {
+  final double latitude;
+  final double longitude;
+  final double? accuracy;
+  final DateTime? capturedAt;
+
+  const CaptainOrderLocation({
+    required this.latitude,
+    required this.longitude,
+    this.accuracy,
+    this.capturedAt,
+  });
+
+  Uri get googleMapsUri => Uri.https(
+    'www.google.com',
+    '/maps/search/',
+    {
+      'api': '1',
+      'query': '${latitude.toStringAsFixed(7)},${longitude.toStringAsFixed(7)}',
+    },
+  );
+
+  bool get isApproximate => accuracy != null && accuracy! > 100;
+
+  static double? _parseDouble(dynamic value) {
+    if (value is num) {
+      final result = value.toDouble();
+      return result.isFinite ? result : null;
+    }
+    if (value is String) {
+      final result = double.tryParse(value.trim());
+      return result != null && result.isFinite ? result : null;
+    }
+    return null;
+  }
+
+  static CaptainOrderLocation? tryFromJson(dynamic raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final latitude = _parseDouble(raw['latitude']);
+    final longitude = _parseDouble(raw['longitude']);
+    if (latitude == null ||
+        longitude == null ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180) {
+      return null;
+    }
+    final rawAccuracy = _parseDouble(raw['accuracy']);
+    final accuracy = rawAccuracy != null && rawAccuracy > 0 ? rawAccuracy : null;
+    final capturedAt = raw['capturedAt'] != null
+        ? DateTime.tryParse('${raw['capturedAt']}')?.toLocal()
+        : null;
+    return CaptainOrderLocation(
+      latitude: latitude,
+      longitude: longitude,
+      accuracy: accuracy,
+      capturedAt: capturedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'latitude': latitude,
+    'longitude': longitude,
+    if (accuracy != null) 'accuracy': accuracy,
+    if (capturedAt != null) 'capturedAt': capturedAt!.toUtc().toIso8601String(),
+  };
+
+  @override
+  List<Object?> get props => [latitude, longitude, accuracy, capturedAt];
+}
+
 class CaptainOrderEntity extends Equatable {
   final int id;
   final String formattedOrderId;
@@ -290,6 +360,7 @@ class CaptainOrderEntity extends Equatable {
   final String? address;
   final String? serviceAreaId;
   final String? serviceAreaName;
+  final CaptainOrderLocation? orderLocation;
   final String? from;
   final String? to;
   final String receiverPhone;
@@ -320,6 +391,7 @@ class CaptainOrderEntity extends Equatable {
     this.address,
     this.serviceAreaId,
     this.serviceAreaName,
+    this.orderLocation,
     this.from,
     this.to,
     required this.receiverPhone,
@@ -398,6 +470,7 @@ class CaptainOrderEntity extends Equatable {
     address: address,
     serviceAreaId: serviceAreaId,
     serviceAreaName: serviceAreaName,
+    orderLocation: orderLocation,
     from: from,
     to: to,
     receiverPhone: receiverPhone,
@@ -426,6 +499,7 @@ class CaptainOrderEntity extends Equatable {
     address,
     serviceAreaId,
     serviceAreaName,
+    orderLocation,
     from,
     to,
     receiverPhone,

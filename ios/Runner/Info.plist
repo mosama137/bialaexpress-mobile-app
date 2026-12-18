@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>نستخدم موقعك أثناء استخدام التطبيق للتحقق من توفر الخدمة قبل إرسال طلب جديد. يمكنك التصفح ومتابعة طلباتك دون السماح بالموقع.</string>
+	<string>نستخدم موقعك أثناء استخدام التطبيق للتحقق من توفر الخدمة ومساعدة الكابتن في الوصول لموقع الطلب عند إرسال طلب جديد. يمكنك التصفح ومتابعة طلباتك دون السماح بالموقع.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>نحتاج إلى الوصول للكاميرا لتصوير الروشتة وإرفاقها مع طلب الصيدلية.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -10,6 +10,7 @@ import '../../../../core/widgets/app_snackbar.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
 import '../../../driver_home/presentation/cubit/driver_session_cubit.dart';
 import '../../../driver_home/presentation/cubit/driver_session_state.dart';
+import 'order_location_map_button.dart';
 
 /// Accepted shipment details only. Offers must not instantiate this widget.
 class CaptainShipmentsCard extends StatelessWidget {
@@ -352,6 +353,10 @@ class CaptainShipmentsCard extends StatelessWidget {
               _field('اسم الراسل', order.senderName, inline: true),
               _field('رقم الراسل', order.senderPhone, phone: true),
               _field('عنوان الاستلام', order.senderAddress, inline: true),
+              if (order.orderLocation != null) ...[
+                const SizedBox(height: 12),
+                OrderLocationMapButton(location: order.orderLocation!),
+              ],
               if (order.status == 'CANCELLED')
                 _field('حالة الطلب', 'ملغي دون استلام شحنات'),
               if (order.workflow.phase == 'RETURNS') ...[

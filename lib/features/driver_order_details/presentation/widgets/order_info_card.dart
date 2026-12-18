@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../driver_home/domain/entities/captain_order_entity.dart';
+import 'order_location_map_button.dart';
 
 /// Order id/cost/type/status + receiver name/phone/notes — shared between
 /// the active-order details page and the delivery-completion page.
@@ -79,6 +80,10 @@ class OrderInfoCard extends StatelessWidget {
           if (_hasValue(order.address)) ...[
             const Divider(height: 24, color: AppColors.inactive),
             _buildInfoRow('عنوان المستلم', order.address!, fullWidth: true),
+          ],
+          if (order.isInProgress && order.orderLocation != null) ...[
+            const Divider(height: 24, color: AppColors.inactive),
+            OrderLocationMapButton(location: order.orderLocation!),
           ],
           if (_hasValue(order.notes)) ...[
             const Divider(height: 24, color: AppColors.inactive),
